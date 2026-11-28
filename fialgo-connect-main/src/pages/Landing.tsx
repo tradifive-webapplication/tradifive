@@ -5722,6 +5722,58 @@ const PROOF_COLUMNS: ProofReview[][] = [
   ],
 ];
 
+function Star3D({ size = 18 }: { size?: number }) {
+  const uid = React.useId().replace(/:/g, "");
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+      style={{ filter: "drop-shadow(0 2px 3px rgba(180, 83, 9, 0.32))" }}
+    >
+      <defs>
+        <linearGradient id={`star-base-${uid}`} x1="4" y1="2" x2="20" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="45%" stopColor="#FBBF24" />
+          <stop offset="100%" stopColor="#D97706" />
+        </linearGradient>
+        <linearGradient id={`star-edge-${uid}`} x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF9C3" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="#92400E" stopOpacity="0.4" />
+        </linearGradient>
+      </defs>
+      {/* 3D Extruded Bottom Depth */}
+      <path
+        d="M12 2.9l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.71l-5.8 3.05 1.11-6.46-4.7-4.58 6.49-.94L12 2.9z"
+        transform="translate(0, 1.15)"
+        fill="#92400E"
+        opacity="0.38"
+      />
+      {/* Main Sculpted Gold Star Body */}
+      <path
+        d="M12 2.3l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.11l-5.8 3.05 1.11-6.46-4.7-4.58 6.49-.94L12 2.3z"
+        fill={`url(#star-base-${uid})`}
+        stroke={`url(#star-edge-${uid})`}
+        strokeWidth="0.7"
+        strokeLinejoin="round"
+      />
+      {/* Top-Left Specular Jewel Facet */}
+      <path
+        d="M12 2.3l-2.9 5.88-6.49.94 4.7 4.58L12 12.1V2.3z"
+        fill="rgba(255,255,255,0.28)"
+      />
+      {/* Lower-Right Shadow Facet */}
+      <path
+        d="M12 12.1l4.69 1.6 1.11 6.46L12 17.11V12.1z"
+        fill="rgba(146,64,14,0.18)"
+      />
+    </svg>
+  );
+}
+
 function Proof3DCard({
   item,
   colIdx,
@@ -5830,11 +5882,9 @@ function Proof3DCard({
           style={{ transform: "translateZ(18px)" }}
           className="relative flex items-center justify-between gap-2"
         >
-          <div className="flex items-center gap-1 text-amber-400" aria-label="5 out of 5 stars">
+          <div className="flex items-center gap-1" aria-label="5 out of 5 stars">
             {[0, 1, 2, 3, 4].map((s) => (
-              <svg key={s} viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 drop-shadow-sm">
-                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.967a1 1 0 00.95.69h4.172c.969 0 1.371 1.24.588 1.81l-3.375 2.453a1 1 0 00-.364 1.118l1.287 3.966c.3.922-.755 1.688-1.538 1.118l-3.376-2.453a1 1 0 00-1.175 0l-3.376 2.453c-.783.57-1.838-.196-1.538-1.118l1.287-3.966a1 1 0 00-.364-1.118L2.05 9.394c-.783-.57-.38-1.81.588-1.81h4.172a1 1 0 00.95-.69l1.286-3.967z" />
-              </svg>
+              <Star3D key={s} size={17} />
             ))}
           </div>
           <span
@@ -5902,7 +5952,7 @@ function Social() {
   }, [inView]);
 
   const activeTraders = Math.round(12400 * countPct).toLocaleString();
-  const prizePool = (2.8 * countPct).toFixed(1);
+  const loggedSessions = Math.round(380 * countPct);
   const ruleAdherence = Math.round(94 * countPct);
   const reviewCount = Math.round(1420 * countPct).toLocaleString();
 
@@ -5913,14 +5963,14 @@ function Social() {
           badge="Community & Proof"
           icon={Users}
           tone="blue"
-          title="Trusted by traders with"
-          subtitle="verifiable track records."
+          title="Built for traders serious about"
+          subtitle="lasting discipline."
           inlineSubtitle
-          description="Every stat, payout milestone, and review below comes directly from connected MT5 and broker accounts."
+          description="Real stories and session milestones from traders using Smart Journal, Risk Guard boundaries, and AI coaching."
           className="mb-10 sm:mb-12"
         />
 
-        {/* Top Verified Rating & Trust Benchmark Strip (3D Dimensional Dock) */}
+        {/* Top 3D Dimensional Discipline Benchmark Dock */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -5928,52 +5978,58 @@ function Social() {
           transition={{ duration: 0.45, ease: EASE_OUT }}
           style={{
             boxShadow:
-              "0 22px 46px -20px rgba(15,23,42,0.12), 0 7px 0 -2px #E5EAF2, inset 0 1px 0 rgba(255,255,255,1)",
+              "0 24px 50px -20px rgba(15,23,42,0.14), 0 8px 0 -2px #E2E8F0, inset 0 1px 0 rgba(255,255,255,1)",
           }}
-          className="relative overflow-hidden rounded-[26px_12px_26px_12px] border border-[#DDE3EE] bg-gradient-to-br from-[#FAFAFC] via-white to-[#F4F8FF] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center mb-10 sm:mb-12"
+          className="relative overflow-hidden rounded-[28px_14px_28px_14px] border border-[#DCE3EE] bg-gradient-to-br from-[#FFFFFF] via-[#F9FBFF] to-[#F3F7FF] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center mb-10 sm:mb-12"
         >
-          {/* Verified Review Score (Left 4 Cols) */}
-          <div className="lg:col-span-4 lg:border-r lg:border-[#E4E4E4] lg:pr-6 flex items-center justify-between lg:justify-start gap-4">
+          {/* Left 3D Gold Stars & Rating Summary */}
+          <div className="lg:col-span-5 lg:pr-4 flex items-center justify-between sm:justify-start gap-4">
             <div>
-              <div className="flex items-center gap-1 text-amber-500" aria-label="4.9 out of 5 stars">
+              <div className="flex items-center gap-1" aria-label="4.9 out of 5 stars">
                 {[0, 1, 2, 3, 4].map((star) => (
-                  <svg key={star} viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.967a1 1 0 00.95.69h4.172c.969 0 1.371 1.24.588 1.81l-3.375 2.453a1 1 0 00-.364 1.118l1.287 3.966c.3.922-.755 1.688-1.538 1.118l-3.376-2.453a1 1 0 00-1.175 0l-3.376 2.453c-.783.57-1.838-.196-1.538-1.118l1.287-3.966a1 1 0 00-.364-1.118L2.05 9.394c-.783-.57-.38-1.81.588-1.81h4.172a1 1 0 00.95-.69l1.286-3.967z" />
-                  </svg>
+                  <Star3D key={star} size={20} />
                 ))}
-                <span className="ml-1.5 text-[14px] font-bold text-slate-950 font-mono tabular-nums">
+                <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200/90 text-[13px] font-extrabold text-amber-900 font-mono tabular-nums shadow-xs">
                   4.9 / 5
                 </span>
               </div>
-              <div className="text-[12.5px] text-slate-500 mt-1">
-                From <strong className="text-slate-800 font-semibold tabular-nums">{reviewCount}+</strong> verified trader reviews
+              <div className="text-[12.5px] text-slate-500 mt-2">
+                Rated across <strong className="text-slate-800 font-semibold tabular-nums">{reviewCount}+</strong> active trader reviews
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-700 shrink-0 shadow-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-3 py-1 text-[11px] font-semibold text-emerald-700 shrink-0 shadow-xs">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              MT5 Audited
+              Discipline First
             </span>
           </div>
 
-          {/* 3 Headline Proof Metrics (Right 8 Cols) */}
-          <div className="lg:col-span-8 grid grid-cols-3 gap-4 sm:gap-6">
-            <div>
-              <div className="text-[24px] sm:text-[28px] font-bold tracking-tight text-slate-950 tabular-nums leading-none">
+          {/* Right Carved 3D Discipline Stat Wells */}
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-2xl bg-white border border-slate-200/90 px-4 py-3 shadow-[0_6px_14px_-10px_rgba(15,23,42,0.12),inset_0_1px_0_#ffffff]">
+              <div className="text-[22px] sm:text-[25px] font-bold tracking-tight text-slate-950 tabular-nums leading-none">
                 {activeTraders}+
               </div>
-              <div className="text-[12px] text-slate-500 mt-1.5">Connected accounts</div>
-            </div>
-            <div>
-              <div className="text-[24px] sm:text-[28px] font-bold tracking-tight text-[#2563EB] tabular-nums leading-none">
-                ₹{prizePool}M+
+              <div className="text-[11.5px] font-medium text-slate-500 mt-1.5">
+                Traders building habits
               </div>
-              <div className="text-[12px] text-slate-500 mt-1.5">Verified payouts &amp; prizes</div>
             </div>
-            <div>
-              <div className="text-[24px] sm:text-[28px] font-bold tracking-tight text-emerald-600 tabular-nums leading-none">
+
+            <div className="rounded-2xl bg-white border border-blue-200/80 px-4 py-3 shadow-[0_6px_14px_-10px_rgba(37,99,235,0.14),inset_0_1px_0_#ffffff]">
+              <div className="text-[22px] sm:text-[25px] font-bold tracking-tight text-[#2563EB] tabular-nums leading-none">
+                {loggedSessions}K+
+              </div>
+              <div className="text-[11.5px] font-medium text-slate-500 mt-1.5">
+                Cleanly journaled sessions
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white border border-emerald-200/80 px-4 py-3 shadow-[0_6px_14px_-10px_rgba(16,185,129,0.14),inset_0_1px_0_#ffffff]">
+              <div className="text-[22px] sm:text-[25px] font-bold tracking-tight text-emerald-600 tabular-nums leading-none">
                 {ruleAdherence}%
               </div>
-              <div className="text-[12px] text-slate-500 mt-1.5">Avg Rule Guard compliance</div>
+              <div className="text-[11.5px] font-medium text-slate-500 mt-1.5">
+                Avg Rule Guard adherence
+              </div>
             </div>
           </div>
         </motion.div>
