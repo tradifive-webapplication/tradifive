@@ -90,10 +90,10 @@ export function PublicFAQ({
                   : "none",
                 boxShadow: lightMode
                   ? isOpen
-                    ? "0 8px 24px -10px rgba(37,99,235,0.14)"
-                    : "0 2px 8px rgba(15,23,42,0.03)"
+                    ? "0 14px 32px -16px rgba(37,99,235,0.16)"
+                    : "0 4px 14px rgba(15,23,42,0.04)"
                   : "inset 0 1px 0 0 rgba(255,255,255,0.05), 0 0 0 1px rgba(255,255,255,0.05), 0 2px 4px rgba(0,0,0,0.2)",
-                borderRadius: 20,
+                borderRadius: "20px 10px 20px 10px",
                 overflow: "hidden",
                 transition: "box-shadow 0.25s ease, border-color 0.25s ease",
               }}

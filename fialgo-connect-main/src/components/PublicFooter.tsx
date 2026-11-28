@@ -1,38 +1,45 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Twitter, Linkedin, Mail, ArrowUpRight, ArrowUp, ShieldCheck, Check, Sparkles } from "lucide-react";
+import { Twitter, Linkedin, Mail, ArrowUpRight, ArrowUp, Check, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
-const COLS = [
+type FooterLink = {
+  label: string;
+  href: string;
+  isNew?: boolean;
+  isDownload?: boolean;
+};
+
+const COLS: { title: string; links: FooterLink[] }[] = [
   {
     title: "Platform",
     links: [
       { label: "Smart Auto-Journal", href: "/features/smart-journal" },
       { label: "Risk Guard", href: "/features/risk-guard" },
       { label: "TradiFive AI Coach", href: "/features/tradifive-ai" },
-      { label: "Auto-Trade Execution", href: "/features/auto-trade", isNew: true },
-      { label: "Custom Strategies", href: "/features/custom-strategies" },
+      { label: "FiAlgo Auto-Trade", href: "/features/auto-trade", isNew: true },
+      { label: "Pricing Plans", href: "/#pricing" },
     ],
   },
   {
     title: "Community",
     links: [
-      { label: "Pulse Social Feeds", href: "/features/pulse-feeds" },
-      { label: "Creator Channels", href: "/features/channels" },
-      { label: "Trading Competitions", href: "/features/competitions" },
       { label: "Community Hub", href: "/features/community-hub" },
+      { label: "Trading Competitions", href: "/features/competitions" },
+      { label: "Creator Channels", href: "/features/channels" },
+      { label: "Pulse Social Feeds", href: "/features/pulse-feeds" },
       { label: "Discover Traders", href: "/features/discover" },
     ],
   },
   {
-    title: "Resources",
+    title: "Product & Access",
     links: [
-      { label: "Download App (Mac & PC)", href: "/download" },
-      { label: "Prop Firm Integrations", href: "/features/prop-firm-integrations" },
-      { label: "Options Workspace", href: "/features/options-trading" },
-      { label: "Help & Support", href: "/contact" },
-      { label: "Contact Us", href: "/contact" },
+      { label: "Download Apps", href: "/download" },
+      { label: "macOS Installer (.dmg)", href: "/Tradifive_macOS_Installer.dmg", isDownload: true },
+      { label: "Contact & Support", href: "/contact" },
+      { label: "Sign In", href: "/login" },
+      { label: "Create Free Account", href: "/signup" },
     ],
   },
   {
@@ -101,7 +108,7 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
       {/* Subtle Warm Ivory & Champagne Radial Horizon Wash */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[320px] opacity-65"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[300px] opacity-65"
         style={{
           background:
             "radial-gradient(65% 85% at 50% 100%, rgba(254, 243, 199, 0.42) 0%, rgba(239, 246, 255, 0.32) 48%, rgba(255, 255, 255, 0) 100%)",
@@ -158,9 +165,9 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
         <circle cx="1215" cy="124" r="2.6" fill="#D4AF37" opacity="0.65" />
       </svg>
 
-      <div className="max-w-7xl mx-auto px-6 sm:px-10 md:px-12 pt-16 pb-14 relative z-10">
+      <div className="max-w-7xl mx-auto px-6 sm:px-10 md:px-12 pt-16 pb-12 relative z-10">
         {/* Main Brand + 4 Open Architectural Columns */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 pb-14 border-b border-slate-200/80">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 pb-12 border-b border-slate-200/80">
           {/* Left Brand Column */}
           <div className="lg:col-span-4 flex flex-col items-start gap-5">
             <button
@@ -253,22 +260,36 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
                 <ul className="flex flex-col gap-2.5">
                   {col.links.map((link) => (
                     <li key={link.label}>
-                      <Link
-                        to={link.href}
-                        className="text-[13px] font-medium text-slate-600 hover:text-slate-950 hover:translate-x-0.5 inline-flex items-center gap-1.5 transition-all duration-150 group"
-                      >
-                        <span>{link.label}</span>
-                        {"isNew" in link && link.isNew && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold tracking-wider uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <Sparkles size={8} />
-                            NEW
-                          </span>
-                        )}
-                        <ArrowUpRight
-                          size={12}
-                          className="opacity-0 group-hover:opacity-75 transition-opacity"
-                        />
-                      </Link>
+                      {link.isDownload ? (
+                        <a
+                          href={link.href}
+                          download
+                          className="text-[13px] font-medium text-slate-600 hover:text-slate-950 hover:translate-x-0.5 inline-flex items-center gap-1.5 transition-all duration-150 group"
+                        >
+                          <span>{link.label}</span>
+                          <ArrowUpRight
+                            size={12}
+                            className="opacity-0 group-hover:opacity-75 transition-opacity"
+                          />
+                        </a>
+                      ) : (
+                        <Link
+                          to={link.href}
+                          className="text-[13px] font-medium text-slate-600 hover:text-slate-950 hover:translate-x-0.5 inline-flex items-center gap-1.5 transition-all duration-150 group"
+                        >
+                          <span>{link.label}</span>
+                          {link.isNew && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold tracking-wider uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <Sparkles size={8} />
+                              NEW
+                            </span>
+                          )}
+                          <ArrowUpRight
+                            size={12}
+                            className="opacity-0 group-hover:opacity-75 transition-opacity"
+                          />
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -277,37 +298,8 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
           </div>
         </div>
 
-        {/* Sleek Crisp Status & Trust Bar */}
-        <div className="my-7 rounded-2xl bg-white/85 backdrop-blur-sm border border-slate-200/85 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-4 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.08)]">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px]">
-            <span className="inline-flex items-center gap-2 font-semibold text-emerald-700">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-              </span>
-              All Systems Operational
-            </span>
-            <span className="text-slate-300 hidden sm:inline">&bull;</span>
-            <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-              <ShieldCheck size={13.5} className="text-blue-600" />
-              Zero-Custody Architecture
-            </span>
-            <span className="text-slate-300 hidden sm:inline">&bull;</span>
-            <span className="text-slate-600 font-medium">Software Analytics Only</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={scrollToTop}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 hover:text-slate-950 shadow-2xs transition-colors cursor-pointer"
-          >
-            <span>Back to top</span>
-            <ArrowUp size={11.5} />
-          </button>
-        </div>
-
         {/* Complete Legal & Regulatory Disclosures */}
-        <div className="space-y-2.5 text-[11px] text-slate-500 leading-relaxed">
+        <div className="pt-8 space-y-2.5 text-[11px] text-slate-500 leading-relaxed">
           <p>
             <strong className="text-slate-700 font-semibold">Risk &amp; Non-Advisory Disclosure:</strong>{" "}
             Trading forex, futures, options, and leveraged derivatives involves substantial risk of loss and
@@ -326,7 +318,7 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
         {/* Bottom Copyright & Quick Legal Row */}
         <div className="mt-6 pt-5 border-t border-slate-200/75 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-slate-500">
           <p className="font-medium">&copy; {new Date().getFullYear()} TradiFive Technologies Inc. All rights reserved.</p>
-          <div className="flex items-center gap-4 text-[11.5px] font-medium">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-[11.5px] font-medium">
             <Link to="/privacy-policy" className="hover:text-slate-900 transition-colors">
               Privacy
             </Link>
@@ -339,6 +331,14 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
             <Link to="/delete-account" className="hover:text-slate-900 transition-colors">
               Delete Account
             </Link>
+            <button
+              type="button"
+              onClick={scrollToTop}
+              className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-950 font-semibold transition-colors cursor-pointer"
+            >
+              <span>Top</span>
+              <ArrowUp size={11.5} />
+            </button>
           </div>
         </div>
       </div>

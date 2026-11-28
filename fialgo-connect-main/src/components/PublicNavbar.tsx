@@ -23,7 +23,7 @@ export default function PublicNavbar({
   const isAppActive = location.pathname === "/download";
   const isContactActive = location.pathname === "/contact";
   const [scrolled, setScrolled] = useState(false);
-  const [inLightZone, setInLightZone] = useState(alwaysLight);
+  const [inLightZone, setInLightZone] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [inDeepDives, setInDeepDives] = useState(false);
   const [isHoveredTop, setIsHoveredTop] = useState(false);
@@ -111,7 +111,7 @@ export default function PublicNavbar({
       setScrolled(y > 20);
 
       if (alwaysLight) {
-        setInLightZone(true);
+        setInLightZone(false);
       } else if (lightOnScroll) {
         // Flip navbar to White Mode only when the white HeroDashboard scrolls up to the navbar
         const whiteAnchor = document.getElementById("hero-white-zone");
@@ -317,33 +317,29 @@ export default function PublicNavbar({
         onMouseLeave={() => setIsHoveredTop(false)}
         style={{
           position: "fixed",
-          top: scrolled ? 12 : 8,
+          top: !isHome || scrolled ? 12 : 8,
           left: "50%",
           transform: "translateX(-50%) translateY(var(--nav-translate-y, 0%))",
           ["--nav-translate-y" as any]: inDeepDives && !isHoveredTop && !mobileMenuOpen ? "-120%" : "0%",
-          width: scrolled ? "min(94%, 1200px)" : "min(96%, 1280px)",
+          width: !isHome || scrolled ? "min(94%, 1200px)" : "min(96%, 1280px)",
           maxWidth: 1280,
           height: 60,
-          borderRadius: scrolled ? 999 : 0,
+          borderRadius: !isHome || scrolled ? 999 : 0,
           background: inLightZone
             ? scrolled
               ? "rgba(255, 255, 255, 0.90)"
-              : "rgba(255, 255, 255, 0.72)"
-            : scrolled
-              ? "rgba(8, 12, 24, 0.46)"
-              : !(isHome || isAppActive)
-                ? "rgba(8, 12, 22, 0.85)"
-                : "transparent",
-          backdropFilter: scrolled || inLightZone || !(isHome || isAppActive) ? "blur(24px) saturate(1.4)" : "none",
-          WebkitBackdropFilter: scrolled || inLightZone || !(isHome || isAppActive) ? "blur(24px) saturate(1.4)" : "none",
-          border: scrolled
+              : "transparent"
+            : !isHome || scrolled
+              ? "rgba(8, 12, 24, 0.56)"
+              : "transparent",
+          backdropFilter: !isHome || scrolled ? "blur(24px) saturate(1.4)" : "none",
+          WebkitBackdropFilter: !isHome || scrolled ? "blur(24px) saturate(1.4)" : "none",
+          border: !isHome || scrolled
             ? inLightZone
               ? "1px solid rgba(15, 23, 42, 0.09)"
-              : "1px solid rgba(255, 255, 255, 0.12)"
-            : inLightZone
-              ? "1px solid rgba(15, 23, 42, 0.05)"
-              : "1px solid transparent",
-          boxShadow: scrolled
+              : "1px solid rgba(255, 255, 255, 0.14)"
+            : "1px solid transparent",
+          boxShadow: !isHome || scrolled
             ? inLightZone
               ? "0 12px 32px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92)"
               : "0 14px 36px rgba(2, 6, 23, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.08) inset"
@@ -358,7 +354,7 @@ export default function PublicNavbar({
           className="public-nav-container"
           style={{
             width: "100%",
-            padding: scrolled ? "0 18px 0 22px" : "0 24px",
+            padding: !isHome || scrolled ? "0 18px 0 22px" : "0 24px",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",

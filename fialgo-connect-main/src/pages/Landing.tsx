@@ -47,6 +47,9 @@ import {
   Target,
   Zap,
   Lock,
+  Radio,
+  MessageSquare,
+  Heart,
 } from "lucide-react";
 import {
   Home as IconlyHome,
@@ -5739,6 +5742,376 @@ const PROOF_COLUMNS: ProofReview[][] = [
   ],
 ];
 
+function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
+  const [feedLiked, setFeedLiked] = useState(false);
+  const [activeTag, setActiveTag] = useState<"$XAU" | "#NYOpen" | "All">("All");
+  const [activeStory, setActiveStory] = useState(0);
+
+  const stories = [
+    { label: "London", summary: "Skipped choppy pre-open · 0 trades", tone: "from-blue-500 to-cyan-400" },
+    { label: "NY Open", summary: "Clean sweep setup · 0.5% risk", tone: "from-emerald-500 to-teal-400" },
+    { label: "Review", summary: "Rule checklist 5/5 complete", tone: "from-amber-400 to-orange-500" },
+  ];
+
+  return (
+    <section id="social-network" className="py-20 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
+      <div className="max-w-[1160px] mx-auto">
+        {/* Top Two-Side Editorial Header Row */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 mb-10 sm:mb-12">
+          <div>
+            {/* Glossy Tile Trio + Inline Headline */}
+            <div className="flex flex-wrap items-center gap-2.5 mb-3">
+              {[
+                { icon: Flame, bg: "bg-[#0F172A]", ring: "border-slate-700/80" },
+                { icon: Users, bg: "bg-[#172554]", ring: "border-blue-500/40" },
+                { icon: AudioLines, bg: "bg-[#064E3B]", ring: "border-emerald-500/40" },
+              ].map((tile, idx) => {
+                const Icon = tile.icon;
+                return (
+                  <span
+                    key={idx}
+                    className={`w-9 h-9 rounded-[11px] ${tile.bg} border ${tile.ring} text-white inline-flex items-center justify-center shadow-[0_6px_16px_-6px_rgba(15,23,42,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]`}
+                  >
+                    <Icon size={16} />
+                  </span>
+                );
+              })}
+              <span className="ml-1 text-[28px] sm:text-[38px] font-bold tracking-[-0.035em] leading-none text-slate-950" style={{ fontFamily: "'Manrope', 'Plus Jakarta Sans', sans-serif" }}>
+                for traders.
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <h2
+                style={{ fontFamily: "'Manrope', 'Plus Jakarta Sans', sans-serif" }}
+                className="text-[28px] sm:text-[40px] font-normal tracking-[-0.035em] leading-[1.08] text-slate-400"
+              >
+                Built right inside your journal
+              </h2>
+              <span className="w-8 h-8 rounded-[10px] bg-slate-950 text-white inline-flex items-center justify-center shadow-sm">
+                <BookOpen size={15} />
+              </span>
+            </div>
+          </div>
+
+          <div className="lg:max-w-[300px] lg:text-right flex flex-col lg:items-end gap-3.5">
+            <p className="text-[13.5px] text-slate-500 leading-relaxed">
+              Included free on every plan. Post real setups directly from your synced trade log.
+            </p>
+            <button
+              type="button"
+              onClick={onStart}
+              className="tactile-black-pill h-10 px-5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-2 cursor-pointer w-fit"
+            >
+              <span>Try it for yourself</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+        </div>
+
+        {/* Alpine Sky Panoramic Backdrop Holding 2x2 Interactive Ecosystem Matrix */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.12 }}
+          transition={{ duration: 0.55, ease: EASE_OUT }}
+          className="relative overflow-hidden rounded-[30px] sm:rounded-[36px] p-4 sm:p-7 lg:p-8 border border-slate-200/80 shadow-[0_28px_72px_-26px_rgba(15,23,42,0.22)]"
+        >
+          {/* Photorealistic Mountain & Horizon Backdrop */}
+          <img
+            src="/workspace-sky-bg.jpg"
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover object-center scale-[1.02]"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-b from-sky-900/10 via-slate-900/10 to-slate-950/25"
+          />
+
+          {/* 2x2 Frosted Interactive UI Matrix */}
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+            {/* CARD 01: REAL TRADE FEED */}
+            <div className="group rounded-[26px] bg-white/95 backdrop-blur-xl border border-white/90 p-5 sm:p-6 shadow-[0_18px_42px_-18px_rgba(15,23,42,0.2)] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all">
+              {/* Top Interactive Live Feed Preview Stage */}
+              <div className="relative rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 overflow-hidden">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-1.5">
+                    {(["All", "$XAU", "#NYOpen"] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setActiveTag(t)}
+                        className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                          activeTag === t
+                            ? "bg-slate-900 text-white"
+                            : "bg-white text-slate-500 border border-slate-200 hover:text-slate-900"
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-[10px] font-mono text-emerald-600 font-semibold">
+                    From Journal ✓
+                  </span>
+                </div>
+
+                {/* Live Feed Card Snippet */}
+                <div className="rounded-xl bg-white border border-slate-200/90 p-3 space-y-2 shadow-2xs">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-[9px] font-bold inline-flex items-center justify-center">
+                        RM
+                      </span>
+                      <span className="font-semibold text-slate-900">Rohan M.</span>
+                      <span className="text-slate-400 font-mono text-[10px]">$XAUUSD · #NYOpen</span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-bold text-[10px]">
+                      +2.4R
+                    </span>
+                  </div>
+                  <p className="text-[11.5px] text-slate-600 leading-snug">
+                    {activeTag === "#NYOpen"
+                      ? "Patient NY open sweep setup. Held cleanly to 2.4R with zero adds."
+                      : "Two red stops yesterday so I sized down today. Clean process, no revenge clicks."}
+                  </p>
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[10.5px] text-slate-400">
+                    <button
+                      type="button"
+                      onClick={() => setFeedLiked((v) => !v)}
+                      className={`inline-flex items-center gap-1 font-medium cursor-pointer transition-colors ${
+                        feedLiked ? "text-rose-500" : "hover:text-slate-700"
+                      }`}
+                    >
+                      <Heart size={12} fill={feedLiked ? "currentColor" : "none"} />
+                      <span className="tabular-nums">{feedLiked ? 49 : 48}</span>
+                    </button>
+                    <span>Synced execution log</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Lower Sculpted Icon + Editorial Copy */}
+              <div>
+                <div className="flex items-center gap-3 mb-2.5">
+                  <span className="w-10 h-10 rounded-[13px_5px_13px_5px] bg-slate-950 text-white inline-flex items-center justify-center shadow-sm">
+                    <FileText size={17} />
+                  </span>
+                  <div>
+                    <div className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                      Journal Stream
+                    </div>
+                    <h3 className="text-[18px] font-bold tracking-tight text-slate-950 leading-tight">
+                      A feed of real trades
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-[13px] text-slate-600 leading-relaxed mb-4">
+                  Publish straight from your trade log — R-multiple, chart context, and rule notes carry through cleanly so every post reflects real execution.
+                </p>
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11.5px]">
+                  <span className="font-medium text-slate-500">Every post backed by your log</span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                    Rohan M.
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* CARD 02: STORIES & CUSTOM PROFILE */}
+            <div className="group rounded-[26px] bg-white/95 backdrop-blur-xl border border-white/90 p-5 sm:p-6 shadow-[0_18px_42px_-18px_rgba(15,23,42,0.2)] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all">
+              {/* Top Interactive Story Rings + Mini Profile Strip */}
+              <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {stories.map((st, idx) => (
+                      <button
+                        key={st.label}
+                        type="button"
+                        onClick={() => setActiveStory(idx)}
+                        className="flex flex-col items-center gap-1 cursor-pointer group/st"
+                      >
+                        <span
+                          className={`p-[2px] rounded-full bg-gradient-to-tr ${st.tone} transition-transform ${
+                            activeStory === idx ? "scale-105 shadow-sm" : "opacity-65 hover:opacity-100"
+                          }`}
+                        >
+                          <span className="w-7 h-7 rounded-full bg-white text-slate-900 text-[9px] font-bold flex items-center justify-center">
+                            {st.label.slice(0, 2)}
+                          </span>
+                        </span>
+                        <span className="text-[9px] font-semibold text-slate-600">{st.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[11px] font-bold text-slate-900">Priya K.</div>
+                    <div className="text-[10px] font-mono text-emerald-600">Discipline · 96%</div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-white border border-slate-200/80 px-3 py-2 flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-slate-700 truncate">
+                    {stories[activeStory].label}: {stories[activeStory].summary}
+                  </span>
+                  <span className="text-[9.5px] font-mono font-bold text-[#2563EB] shrink-0 ml-2">
+                    Story ✓
+                  </span>
+                </div>
+              </div>
+
+              {/* Lower Editorial Copy */}
+              <div>
+                <div className="flex items-center gap-3 mb-2.5">
+                  <span className="w-10 h-10 rounded-[13px_5px_13px_5px] bg-[#1E3A8A] text-white inline-flex items-center justify-center shadow-sm">
+                    <Users size={17} />
+                  </span>
+                  <div>
+                    <div className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                      Identity &amp; Recaps
+                    </div>
+                    <h3 className="text-[18px] font-bold tracking-tight text-slate-950 leading-tight">
+                      Stories and a profile of your own
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-[13px] text-slate-600 leading-relaxed mb-4">
+                  Share daily session stories in seconds. Showcase your chosen rule consistency, win rate, and setups cleanly inside your personal profile.
+                </p>
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11.5px]">
+                  <span className="font-medium text-slate-500">Your rules, your track record</span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    Priya K.
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* CARD 03: DESKS, CHANNELS & MESSAGES */}
+            <div className="group rounded-[26px] bg-white/95 backdrop-blur-xl border border-white/90 p-5 sm:p-6 shadow-[0_18px_42px_-18px_rgba(15,23,42,0.2)] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all">
+              {/* Top Interactive Desk Chat Snippet */}
+              <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-[10.5px] pb-1.5 border-b border-slate-200/70">
+                  <span className="font-bold text-slate-900">#london-ny-desk</span>
+                  <span className="font-mono text-emerald-600 font-semibold">38 traders active</span>
+                </div>
+                <div className="space-y-1.5 text-[11px]">
+                  <div className="rounded-xl rounded-tl-xs bg-white border border-slate-200/80 px-3 py-1.5 text-slate-700 w-fit max-w-[90%]">
+                    Did you hold through the first 5m ORB pullback or wait cleanly?
+                  </div>
+                  <div className="rounded-xl rounded-tr-xs bg-slate-950 text-white px-3 py-1.5 w-fit ml-auto max-w-[90%]">
+                    Waited for confirmation. Zero impulse re-entries ✓
+                  </div>
+                </div>
+              </div>
+
+              {/* Lower Editorial Copy */}
+              <div>
+                <div className="flex items-center gap-3 mb-2.5">
+                  <span className="w-10 h-10 rounded-[13px_5px_13px_5px] bg-emerald-950 text-emerald-300 inline-flex items-center justify-center shadow-sm">
+                    <MessageSquare size={17} />
+                  </span>
+                  <div>
+                    <div className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                      Desks &amp; DMs
+                    </div>
+                    <h3 className="text-[18px] font-bold tracking-tight text-slate-950 leading-tight">
+                      Desks, channels, and direct chat
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-[13px] text-slate-600 leading-relaxed mb-4">
+                  Join structured accountability desks, exchange private feedback with peers, and keep mentions, replies, and room discussions in one place.
+                </p>
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11.5px]">
+                  <span className="font-medium text-slate-500">Find your accountability desk</span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-800" />
+                    Arjun D.
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* CARD 04: LIVE AUDIO ROOMS & MARKET OPENS */}
+            <div className="group rounded-[26px] bg-white/95 backdrop-blur-xl border border-white/90 p-5 sm:p-6 shadow-[0_18px_42px_-18px_rgba(15,23,42,0.2)] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all">
+              {/* Top Creative Orbital Live Audio Stage */}
+              <div className="relative rounded-2xl bg-[#0B0F19] text-white border border-slate-800 p-3.5 overflow-hidden flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="relative w-12 h-12 rounded-full bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center shrink-0">
+                    <span className="absolute inset-0 rounded-full bg-emerald-400/20 animate-ping" />
+                    <Radio size={18} className="text-emerald-300 relative z-10" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="inline-flex items-center gap-1.5 text-[9.5px] font-mono font-bold uppercase text-rose-400">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                      LIVE · NY OPEN ROOM
+                    </div>
+                    <div className="text-[12.5px] font-bold text-white truncate">
+                      TradiFive Live Audio Desk
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      34 listening · Audio &amp; chart walkthrough
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Sound Equalizer Micro-Bars */}
+                <div className="flex items-end gap-1 h-6 shrink-0" aria-hidden="true">
+                  {[0.55, 0.95, 0.45, 0.85, 0.65].map((h, i) => (
+                    <motion.span
+                      key={i}
+                      animate={{ scaleY: [h, Math.min(1, h + 0.35), Math.max(0.3, h - 0.25), h] }}
+                      transition={{ duration: 1.1 + i * 0.14, repeat: Infinity, ease: "easeInOut" }}
+                      style={{ height: 22, transformOrigin: "bottom" }}
+                      className="w-1 rounded-full bg-gradient-to-t from-emerald-500 to-cyan-300"
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* Lower Editorial Copy */}
+              <div>
+                <div className="flex items-center gap-3 mb-2.5">
+                  <span className="w-10 h-10 rounded-[13px_5px_13px_5px] bg-slate-950 text-amber-300 inline-flex items-center justify-center shadow-sm">
+                    <Radio size={17} />
+                  </span>
+                  <div>
+                    <div className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-slate-400">
+                      Market Open Audio
+                    </div>
+                    <h3 className="text-[18px] font-bold tracking-tight text-slate-950 leading-tight">
+                      Go live at market open
+                    </h3>
+                  </div>
+                </div>
+                <p className="text-[13px] text-slate-600 leading-relaxed mb-4">
+                  Drop into live audio rooms at London or NY open. Listen in, raise your hand, or host clean post-session recaps without leaving your journal.
+                </p>
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11.5px]">
+                  <span className="font-medium text-slate-500">Live audio &amp; session breakdowns</span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    Kavita T.
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-[11.5px] text-slate-400">
+          <span>Interactive preview cards · Synced directly from your personal journal &amp; Risk Guard.</span>
+          <span>Included across Web, macOS, iOS &amp; Android.</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Star3D({ size = 18 }: { size?: number }) {
   const uid = React.useId().replace(/:/g, "");
   return (
@@ -6540,6 +6913,8 @@ export default function TradiFive() {
         <OneSessionShowcase onStart={handleStart} />
         <Sep />
         <HowItWorks />
+        <Sep />
+        <TraderSocialNetwork onStart={handleStart} />
         <Sep />
         <Social />
         <Sep />

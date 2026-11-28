@@ -247,6 +247,7 @@ export default function DownloadAppPublic() {
   const handleStart = () => navigate("/login", { state: { mode: "signup" } });
   const handleSignIn = () => navigate("/login", { state: { mode: "login" } });
   const [activeFeature, setActiveFeature] = useState(0);
+  const [activePocket, setActivePocket] = useState(0);
   const [deviceView, setDeviceView] = useState<"mobile" | "desktop">("mobile");
   const [showQrModal, setShowQrModal] = useState(false);
 
@@ -698,7 +699,7 @@ export default function DownloadAppPublic() {
 
         <GoldSep />
 
-        {/* MOBILE ARCHITECTURE MATRIX */}
+        {/* MOBILE ARCHITECTURE SHOWCASE (HARDWARE PREVIEW + CLEAN OPEN FEATURE MATRIX) */}
         <section className="py-20 sm:py-24 px-4 sm:px-7 bg-white">
           <div className="max-w-[1160px] mx-auto">
             <div className="text-center mb-14">
@@ -707,66 +708,201 @@ export default function DownloadAppPublic() {
               </span>
               <h2
                 style={{ fontFamily: "'Manrope', 'Plus Jakarta Sans', sans-serif" }}
-                className="text-[30px] sm:text-[42px] font-bold tracking-[-0.035em] text-slate-950"
+                className="text-[30px] sm:text-[44px] font-bold tracking-[-0.035em] text-slate-950"
               >
                 Everything <span className="font-normal text-slate-400">in your pocket.</span>
               </h2>
+              <p className="mt-3 text-[15px] text-slate-500 max-w-[520px] mx-auto leading-relaxed">
+                Your live workspace distilled into a calm, thumb-ready companion for monitoring rules and logging notes anywhere.
+              </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* Left 2x2 Sculpted App Tiles */}
-              <div className="lg:col-span-5 grid grid-cols-2 gap-4">
-                {SCREENS.map((s) => {
-                  const Icon = s.icon;
-                  return (
-                    <div
-                      key={s.title}
-                      className="rounded-[24px_12px_24px_12px] bg-[#FAFAFC] border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between gap-4 aspect-[0.9] hover:bg-white hover:border-blue-300/70 hover:-translate-y-1 transition-all shadow-[0_10px_28px_-16px_rgba(15,23,42,0.08)]"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div
-                          className={`w-11 h-11 rounded-[14px_6px_14px_6px] border flex items-center justify-center ${s.accent}`}
-                        >
-                          <Icon size={20} />
-                        </div>
-                        <span className="text-[10px] font-mono font-bold text-slate-400">
-                          {s.num}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
+              {/* Left: Sculpted Interactive Mobile Hardware Showcase (Zero Box Clutter) */}
+              <div className="lg:col-span-5 flex flex-col items-center">
+                {/* Interactive Pill Tabs Above Hardware Frame */}
+                <div className="inline-flex flex-wrap justify-center gap-1.5 p-1 rounded-full bg-slate-100/90 border border-slate-200/80 mb-6">
+                  {SCREENS.map((s, idx) => {
+                    const selected = activePocket === idx;
+                    return (
+                      <button
+                        key={s.title}
+                        type="button"
+                        onClick={() => setActivePocket(idx)}
+                        className={`relative px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                          selected ? "text-slate-950" : "text-slate-500 hover:text-slate-800"
+                        }`}
+                      >
+                        {selected && (
+                          <motion.span
+                            layoutId="pocket-hardware-tab"
+                            transition={{ type: "spring", stiffness: 450, damping: 32 }}
+                            className="absolute inset-0 rounded-full bg-white shadow-xs border border-slate-200/80"
+                          />
+                        )}
+                        <span className="relative z-10">{s.title}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Tactile Sculpted Phone Frame */}
+                <div className="relative w-[290px] sm:w-[310px] rounded-[44px] bg-[#0B0F19] p-3 border border-slate-800 shadow-[0_36px_76px_-22px_rgba(11,15,25,0.48),0_0_0_1px_rgba(255,255,255,0.06)_inset]">
+                  {/* Top Dynamic Notch */}
+                  <div className="w-24 h-5 bg-black rounded-full mx-auto mb-3 border border-white/10" />
+
+                  {/* Inner Crisp Light Screen */}
+                  <div className="rounded-[30px] bg-white text-slate-900 p-5 min-h-[360px] flex flex-col justify-between overflow-hidden relative">
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        <span className="text-[11px] font-bold tracking-tight text-slate-900">
+                          {SCREENS[activePocket].title}
                         </span>
                       </div>
-                      <div>
-                        <div className="text-[15px] font-bold text-slate-950 mb-1">
-                          {s.title}
-                        </div>
-                        <div className="text-[12px] text-slate-500 leading-snug">
-                          {s.desc}
-                        </div>
-                      </div>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {SCREENS[activePocket].num} / 04
+                      </span>
                     </div>
-                  );
-                })}
+
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={activePocket}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        transition={{ duration: 0.22, ease: EASE }}
+                        className="my-auto py-4 space-y-4"
+                      >
+                        {activePocket === 0 && (
+                          <>
+                            <div>
+                              <div className="text-[10.5px] font-mono uppercase tracking-wider text-slate-400">
+                                Active Session Equity
+                              </div>
+                              <div className="text-[28px] font-bold tracking-tight text-slate-950 font-mono tabular-nums mt-0.5">
+                                +3.4%
+                              </div>
+                              <div className="text-[11px] text-emerald-600 font-semibold mt-0.5">
+                                Rule adherence 96 / 100
+                              </div>
+                            </div>
+                            <svg viewBox="0 0 220 56" className="w-full h-14 overflow-visible" aria-hidden="true">
+                              <path
+                                d="M 4 48 C 42 44, 64 28, 106 31 C 145 34, 174 12, 214 6"
+                                fill="none"
+                                stroke="#2563EB"
+                                strokeWidth="2.5"
+                                strokeLinecap="round"
+                              />
+                              <circle cx="214" cy="6" r="3.5" fill="#10B981" />
+                            </svg>
+                            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-[11px]">
+                              <div>
+                                <div className="text-slate-400">Daily Trades</div>
+                                <div className="font-bold text-slate-900 font-mono">2 / 5</div>
+                              </div>
+                              <div>
+                                <div className="text-slate-400">Streak</div>
+                                <div className="font-bold text-emerald-600 font-mono">14 Clean</div>
+                              </div>
+                            </div>
+                          </>
+                        )}
+
+                        {activePocket === 1 && (
+                          <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[12px] font-semibold text-slate-800">Drawdown Shield</span>
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[10px] font-mono font-bold text-emerald-700">
+                                Armed
+                              </span>
+                            </div>
+                            <div className="space-y-1.5">
+                              <div className="flex justify-between text-[11px] font-mono">
+                                <span className="text-slate-500">Current Buffer</span>
+                                <span className="font-bold text-slate-950">0.8% / 3.0%</span>
+                              </div>
+                              <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                                <div className="h-full w-[28%] rounded-full bg-gradient-to-r from-emerald-500 to-blue-500" />
+                              </div>
+                            </div>
+                            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 p-3 text-[11.5px] text-slate-600 leading-snug">
+                              Revenge-trade lock active · Cooldown prevents impulsive entries after red sessions.
+                            </div>
+                          </div>
+                        )}
+
+                        {activePocket === 2 && (
+                          <div className="space-y-3">
+                            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 space-y-2">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-bold text-slate-900">Rohan M.</span>
+                                <span className="font-mono font-bold text-emerald-600">+2.4R</span>
+                              </div>
+                              <p className="text-[11.5px] text-slate-600 leading-snug">
+                                Clean London sweep setup. Closed on rule target without moving stop.
+                              </p>
+                            </div>
+                            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 space-y-1.5">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-bold text-slate-900">Priya K.</span>
+                                <span className="font-mono text-slate-400">NY Desk</span>
+                              </div>
+                              <p className="text-[11.5px] text-slate-600 leading-snug">
+                                Zero trades on choppy CPI morning — protected weekly buffer.
+                              </p>
+                            </div>
+                          </div>
+                        )}
+
+                        {activePocket === 3 && (
+                          <div className="space-y-3">
+                            <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 space-y-2">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-mono font-bold text-[#2563EB]">XAU/USD · Long</span>
+                                <span className="text-emerald-600 font-semibold">Auto-Logged ✓</span>
+                              </div>
+                              <p className="text-[11.5px] text-slate-600">
+                                Chart snapshot, session tag, and rule compliance score synced cleanly.
+                              </p>
+                            </div>
+                            <div className="flex items-center justify-between px-1 text-[11px] text-slate-500">
+                              <span>Setup Quality</span>
+                              <span className="font-bold text-slate-900">A+ Process</span>
+                            </div>
+                          </div>
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
+
+                    {/* Subtle Home Bar Inside Screen */}
+                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[10.5px] text-slate-400">
+                      <span>TradiFive Companion</span>
+                      <span className="font-semibold text-slate-700">Live Sync</span>
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {/* Right 2-Column Systematic Feature Cards */}
-              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Right: Clean Open Architectural 2x3 Capabilities Grid (NO Box Clutter) */}
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-8">
                 {MOBILE_FEATURES.map((f) => {
                   const Icon = f.icon;
                   return (
-                    <div
-                      key={f.title}
-                      className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.06)] hover:border-blue-300/70 transition-all"
-                    >
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200/80 text-[#2563EB] flex items-center justify-center">
+                    <div key={f.title} className="group flex flex-col items-start gap-3 pb-5 border-b border-slate-200/75">
+                      <div className="w-full flex items-center justify-between">
+                        <div className="w-10 h-10 rounded-[13px_5px_13px_5px] bg-[#F4F8FF] border border-blue-200/80 text-[#2563EB] group-hover:bg-[#2563EB] group-hover:text-white group-hover:border-[#2563EB] flex items-center justify-center transition-colors">
                           <Icon size={17} />
                         </div>
-                        <span className="text-[10.5px] font-mono font-bold text-slate-400">
+                        <span className="text-[11px] font-mono font-bold text-slate-300 group-hover:text-[#2563EB] transition-colors">
                           {f.num}
                         </span>
                       </div>
-                      <h4 className="text-[14.5px] font-bold text-slate-950 mb-1.5">
+                      <h4 className="text-[16px] font-bold tracking-tight text-slate-950">
                         {f.title}
                       </h4>
-                      <p className="text-[12.5px] text-slate-600 leading-relaxed">
+                      <p className="text-[13px] text-slate-600 leading-relaxed">
                         {f.desc}
                       </p>
                     </div>
