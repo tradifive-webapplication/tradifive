@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { PricingCards } from "@/components/PricingCards";
 import {
   motion,
   AnimatePresence,
@@ -5350,35 +5349,321 @@ function HowItWorks() {
 }
 
 /* ════════════════
-   PRICING
+   PRICING (BESPOKE PRIVATE-WEALTH LUXURY TIERS)
 ════════════════ */
 function Pricing({ onStart }: { onStart: () => void }) {
-  const [selectedPlan, setSelectedPlan] = useState<"starter" | "pro" | "elite">("pro");
+  const [billing, setBilling] = useState<"monthly" | "annually">("monthly");
+  const [expanded, setExpanded] = useState(false);
+
+  const isAnnual = billing === "annually";
+
+  const TIERS = [
+    {
+      id: "starter" as const,
+      name: "Starter",
+      eyebrow: "Foundation",
+      tagline: "Essential journaling and manual risk tracking for building daily discipline.",
+      monthlyPrice: "₹0",
+      annualPrice: "₹0",
+      period: "forever",
+      billingNote: "Free forever · No card required",
+      cta: "Start Free Account",
+      variant: "alabaster" as const,
+      features: [
+        "Manual trade logging & CSV import",
+        "Basic Journal, Calendar & P&L tracking",
+        "Home Feed · 1 post/day · 3 Watchlist pairs",
+        "Create 1 Public Channel & join all public",
+        "5 AI Coach chats/day",
+        "Basic daily loss limit alert (manual)",
+        "Refer & Earn recurring monthly commission",
+      ],
+    },
+    {
+      id: "pro" as const,
+      name: "Pro",
+      eyebrow: "Most Chosen",
+      tagline: "Automated broker sync, active Revenge-Trade Shield, and daily AI debriefs.",
+      monthlyPrice: "₹1,399",
+      annualPrice: "₹1,119",
+      period: "/ month",
+      billingNote: isAnnual ? "Billed ₹13,428 yearly · Save ₹3,360" : "Billed monthly · Cancel anytime",
+      cta: "Continue with Pro",
+      variant: "obsidian" as const,
+      features: [
+        "1 Live MT5 Account (Auto-sync + Verified)",
+        "Full Smart Journal + Chart Screenshots",
+        "Balance Privacy Hide & PDF Statement Exports",
+        "50 AI Coach credits/day + Live trade review",
+        "Revenge-Trade Shield & Loss Cooldowns",
+        "Up to 3 Private or Public Signal Channels",
+        "Join 1 Competition/month + Refer & Earn",
+      ],
+    },
+    {
+      id: "elite" as const,
+      name: "Elite",
+      eyebrow: "Private Desk",
+      tagline: "Multi-account execution protection, WhatsApp alerts, and VIP channel reach.",
+      monthlyPrice: "₹2,799",
+      annualPrice: "₹2,239",
+      period: "/ month",
+      billingNote: isAnnual ? "Billed ₹26,868 yearly · Save ₹6,720" : "Billed monthly · Cancel anytime",
+      cta: "Unlock Elite Desk",
+      variant: "champagne" as const,
+      features: [
+        "Up to 3 Live MT5 Accounts (Multi-sync)",
+        "Full Risk Guard (Strategy Kill-Switch & News Lock)",
+        "150 AI Coach credits/day + Weekly AI PDF Review",
+        "Unlimited VIP & Paid Signal Channels",
+        "Instant Telegram & WhatsApp Execution Alerts",
+        "Mentor Account Monitoring & Shared Workspace",
+        "AI Auto-Trade Early Access + 2x Competition XP",
+      ],
+    },
+  ];
 
   return (
-    <section id="pricing" className="py-20 sm:py-24 px-4 sm:px-7 relative bg-white">
-      <div className="max-w-[1180px] mx-auto">
+    <section id="pricing" className="py-20 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
+      {/* Subtle Top Luxury Warm-Cool Wash */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-12 bottom-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 68% 45% at 50% 24%, rgba(37,99,235,0.045) 0%, rgba(255,255,255,0) 75%)",
+        }}
+      />
+
+      <div className="relative z-10 max-w-[1160px] mx-auto">
         <SectionHeader
           badge="Pricing"
           icon={Crown}
           tone="blue"
           title="Simple, predictable plans"
           subtitle="built to scale with your edge."
-          description="Start free with core trade journaling and discipline tracking. Upgrade anytime as your capital scales."
-          className="mb-12"
+          description="Start free with core trade journaling and discipline tracking. Upgrade seamlessly as your capital grows."
+          className="mb-9"
         />
 
-        <div className="relative z-10 w-full">
-          <PricingCards
-            selectedPlan={selectedPlan}
-            onSelectPlan={setSelectedPlan}
-            onUpgradeClick={onStart}
-            isStandalone={true}
-          />
+        {/* Sleek Frosted Billing Toggle */}
+        <div className="flex justify-center mb-11 sm:mb-12">
+          <div className="inline-flex items-center p-1 rounded-full bg-slate-100/90 border border-slate-200/90 shadow-2xs">
+            {(
+              [
+                { id: "monthly", label: "Monthly billing" },
+                { id: "annually", label: "Annual billing", badge: "Save 20%" },
+              ] as const
+            ).map((opt) => {
+              const active = billing === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setBilling(opt.id)}
+                  className={`relative px-4 sm:px-5 py-2 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 ${
+                    active ? "text-slate-950" : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="landing-billing-pill"
+                      transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-white shadow-[0_2px_10px_rgba(15,23,42,0.08)] border border-slate-200/70"
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
+                  {"badge" in opt && opt.badge && (
+                    <span className="relative z-10 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[10px] font-mono font-bold text-emerald-700">
+                      {opt.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <p className="text-center mt-10 text-[13px] font-medium text-slate-500">
-          No credit card required to start · Instant access · Cancel anytime
+        {/* 3 Luxury Architectural Tier Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-stretch">
+          {TIERS.map((tier, idx) => {
+            const isObsidian = tier.variant === "obsidian";
+            const isChampagne = tier.variant === "champagne";
+            const shownFeatures = expanded ? tier.features : tier.features.slice(0, 5);
+            const displayPrice = isAnnual ? tier.annualPrice : tier.monthlyPrice;
+
+            return (
+              <motion.div
+                key={tier.id}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.45, delay: idx * 0.08, ease: EASE_OUT }}
+                className={`relative rounded-[26px] p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 ${
+                  isObsidian
+                    ? "bg-[#0B0F19] text-white border border-slate-800 shadow-[0_32px_70px_-20px_rgba(11,15,25,0.52)] lg:-my-3 lg:py-9 overflow-hidden"
+                    : isChampagne
+                    ? "bg-gradient-to-b from-[#FFFCF5] via-white to-white text-slate-950 border border-amber-300/65 ring-1 ring-amber-400/15 shadow-[0_20px_48px_-18px_rgba(180,83,9,0.12)]"
+                    : "bg-[#FAFAFC] text-slate-950 border border-slate-200/90 hover:bg-white shadow-[0_12px_32px_-16px_rgba(15,23,42,0.06)]"
+                }`}
+              >
+                {/* Obsidian ambient specular glow */}
+                {isObsidian && (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-44 rounded-full bg-blue-600/20 blur-3xl"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-blue-400/50 to-transparent"
+                    />
+                  </>
+                )}
+
+                {isChampagne && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/70 to-transparent"
+                  />
+                )}
+
+                <div className="relative z-10">
+                  {/* Top Header + Minimal Eyebrow */}
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <h3
+                      className={`text-[21px] font-bold tracking-tight ${
+                        isObsidian ? "text-white" : "text-slate-950"
+                      }`}
+                    >
+                      {tier.name}
+                    </h3>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-semibold tracking-wide border ${
+                        isObsidian
+                          ? "bg-blue-500/15 border-blue-400/30 text-blue-300"
+                          : isChampagne
+                          ? "bg-amber-50 border-amber-200/80 text-amber-800"
+                          : "bg-white border-slate-200 text-slate-500"
+                      }`}
+                    >
+                      {tier.eyebrow}
+                    </span>
+                  </div>
+
+                  <p
+                    className={`text-[13px] leading-relaxed min-h-[42px] ${
+                      isObsidian ? "text-slate-300" : "text-slate-500"
+                    }`}
+                  >
+                    {tier.tagline}
+                  </p>
+
+                  {/* Tabular Price Readout */}
+                  <div className="mt-5 mb-6">
+                    <div className="flex items-baseline gap-1.5">
+                      <AnimatePresence mode="wait">
+                        <motion.span
+                          key={`${tier.id}-${billing}`}
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -6 }}
+                          transition={{ duration: 0.18, ease: EASE_OUT }}
+                          className={`text-[38px] sm:text-[42px] font-bold tracking-[-0.03em] tabular-nums leading-none ${
+                            isObsidian ? "text-white" : "text-slate-950"
+                          }`}
+                        >
+                          {displayPrice}
+                        </motion.span>
+                      </AnimatePresence>
+                      <span
+                        className={`text-[13px] font-medium ${
+                          isObsidian ? "text-slate-400" : "text-slate-500"
+                        }`}
+                      >
+                        {tier.period}
+                      </span>
+                    </div>
+                    <div
+                      className={`text-[11.5px] font-medium mt-1.5 ${
+                        isObsidian
+                          ? "text-blue-300"
+                          : isChampagne
+                          ? "text-amber-700"
+                          : "text-slate-400"
+                      }`}
+                    >
+                      {tier.billingNote}
+                    </div>
+                  </div>
+
+                  {/* Luxury Tactile CTA Button */}
+                  <button
+                    type="button"
+                    onClick={onStart}
+                    className={`w-full h-11 rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      isObsidian
+                        ? "tactile-blue-pill text-white"
+                        : isChampagne
+                        ? "tactile-black-pill text-white"
+                        : "bg-white hover:bg-slate-50 text-slate-900 border border-slate-200/90 hover:border-slate-300 shadow-2xs"
+                    }`}
+                  >
+                    <span>{tier.cta}</span>
+                    <ArrowRight size={14} />
+                  </button>
+
+                  {/* Hairline Divider + Curated Feature List */}
+                  <div
+                    className={`mt-6 pt-5 border-t space-y-3 ${
+                      isObsidian ? "border-white/10" : "border-slate-200/75"
+                    }`}
+                  >
+                    {shownFeatures.map((feat) => (
+                      <div key={feat} className="flex items-start gap-2.5">
+                        <span
+                          className={`w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 mt-0.5 ${
+                            isObsidian
+                              ? "bg-blue-500/20 text-blue-300"
+                              : isChampagne
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-emerald-50 text-emerald-700"
+                          }`}
+                        >
+                          <Check size={10.5} strokeWidth={2.8} />
+                        </span>
+                        <span
+                          className={`text-[12.8px] leading-snug ${
+                            isObsidian ? "text-slate-200" : "text-slate-600"
+                          }`}
+                        >
+                          {feat}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="relative z-10 mt-5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setExpanded((e) => !e)}
+                    className={`text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                      isObsidian
+                        ? "text-slate-400 hover:text-white"
+                        : "text-slate-400 hover:text-slate-900"
+                    }`}
+                  >
+                    {expanded ? "Show fewer features −" : `View all ${tier.features.length} included features +`}
+                  </button>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+
+        <p className="text-center mt-10 text-[12.5px] font-medium text-slate-400">
+          No credit card required to start · Instant MT5 read/execute access · Cancel anytime in 1 click
         </p>
       </div>
     </section>
