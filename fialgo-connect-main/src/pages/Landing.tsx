@@ -6327,46 +6327,199 @@ function FAQ() {
 }
 
 /* ════════════════
-   CLOSING CTA
+   CLOSING CTA (CREATIVE OBSIDIAN MONOLITH FINALE)
 ════════════════ */
 function CTA({ onStart }: { onStart: () => void }) {
   return (
-    <section className="py-24 sm:py-28 px-4 sm:px-7 relative bg-white">
-      <div className="max-w-[700px] mx-auto text-center">
-        <SectionHeader
-          badge="Start your workspace"
-          icon={Sparkles}
-          tone="blue"
-          title="Become the trader"
-          subtitle="you set out to be."
-          description="Join TradiFive for automated trade journaling, autonomous Risk Guard, AI coaching, and verified community feedback."
-          className="mb-9"
-        />
+    <section className="py-16 sm:py-24 px-4 sm:px-7 relative bg-white overflow-x-clip">
+      <div className="max-w-[1160px] mx-auto">
+        <motion.div
+          initial={{ opacity: 0, y: 22 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.55, ease: EASE_OUT }}
+          className="relative overflow-hidden rounded-[30px_14px_30px_14px] sm:rounded-[36px_18px_36px_18px] bg-[#0B0F19] text-white border border-slate-800/90 shadow-[0_36px_84px_-24px_rgba(11,15,25,0.55)] px-5 sm:px-12 py-14 sm:py-20"
+        >
+          {/* Ambient Cobalt & Emerald Top/Center Backlight */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[520px] h-[260px] rounded-full bg-blue-600/20 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 left-1/3 w-[340px] h-[180px] rounded-full bg-emerald-500/10 blur-3xl"
+          />
+          {/* Subtle Top Brushed Specular Edge */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-blue-400/60 to-transparent"
+          />
 
-        <div className="flex flex-wrap items-center justify-center gap-3 mb-7">
-          <button
-            type="button"
-            onClick={onStart}
-            className="tactile-blue-pill h-11 px-7 rounded-full text-[14px] font-bold inline-flex items-center gap-2 cursor-pointer"
-          >
-            <span>Start Free Today</span>
-            <ArrowRight size={15} strokeWidth={2.2} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const el = document.getElementById("problem");
-              el?.scrollIntoView({ behavior: "smooth" });
+          {/* Faint Architectural Grid Backdrop */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-[0.045]"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
+              backgroundSize: "44px 44px",
+              WebkitMaskImage:
+                "radial-gradient(ellipse 75% 75% at 50% 50%, black 30%, transparent 100%)",
+              maskImage:
+                "radial-gradient(ellipse 75% 75% at 50% 50%, black 30%, transparent 100%)",
             }}
-            className="h-11 px-6 rounded-full text-[14px] font-semibold inline-flex items-center bg-white border border-[#E4E4E4] text-slate-800 hover:bg-slate-50 shadow-2xs transition-colors cursor-pointer"
-          >
-            Explore Capabilities
-          </button>
-        </div>
+          />
 
-        <p className="text-[12px] font-medium text-slate-500">
-          No credit card required · Free community access · Cancel anytime
-        </p>
+          {/* Left Flowing Curly Inked Loop Arc */}
+          <svg
+            viewBox="0 0 180 240"
+            fill="none"
+            aria-hidden="true"
+            className="pointer-events-none hidden md:block absolute left-3 sm:left-8 top-1/2 -translate-y-1/2 w-32 lg:w-44 h-52 opacity-85 overflow-visible"
+          >
+            <path
+              d="M 14 218 C 52 172, 24 114, 72 98 C 106 86, 94 128, 66 116 C 36 102, 74 48, 152 24"
+              stroke="rgba(59, 130, 246, 0.22)"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+            <motion.path
+              d="M 14 218 C 52 172, 24 114, 72 98 C 106 86, 94 128, 66 116 C 36 102, 74 48, 152 24"
+              stroke="#60A5FA"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              initial={{ pathLength: 0 }}
+              whileInView={{ pathLength: 1 }}
+              viewport={{ once: true, amount: 0.35 }}
+              transition={{ duration: 1.2, ease: EASE_OUT }}
+            />
+            <circle cx="14" cy="218" r="3" fill="#60A5FA" />
+            <circle cx="152" cy="24" r="3.5" fill="#10B981" />
+          </svg>
+
+          {/* Right Mirrored Flowing Curly Arc */}
+          <svg
+            viewBox="0 0 180 240"
+            fill="none"
+            aria-hidden="true"
+            className="pointer-events-none hidden md:block absolute right-3 sm:right-8 top-1/2 -translate-y-1/2 w-32 lg:w-44 h-52 opacity-85 overflow-visible -scale-x-100"
+          >
+            <path
+              d="M 14 218 C 52 172, 24 114, 72 98 C 106 86, 94 128, 66 116 C 36 102, 74 48, 152 24"
+              stroke="rgba(16, 185, 129, 0.2)"
+              strokeWidth="4"
+              strokeLinecap="round"
+            />
+            <motion.path
+              d="M 14 218 C 52 172, 24 114, 72 98 C 106 86, 94 128, 66 116 C 36 102, 74 48, 152 24"
+              stroke="#34D399"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              initial={{ pathLength: 0 }}
+              whileInView={{ pathLength: 1 }}
+              viewport={{ once: true, amount: 0.35 }}
+              transition={{ duration: 1.2, delay: 0.15, ease: EASE_OUT }}
+            />
+            <circle cx="14" cy="218" r="3" fill="#34D399" />
+            <circle cx="152" cy="24" r="3.5" fill="#60A5FA" />
+          </svg>
+
+          {/* Floating Telemetry Chips Flanking Center Copy */}
+          <motion.div
+            animate={{ y: [0, -6, 0] }}
+            transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+            className="hidden lg:inline-flex items-center gap-2 rounded-[16px_7px_16px_7px] bg-white/[0.06] backdrop-blur-md border border-white/10 px-3.5 py-2 text-[11px] font-medium text-slate-200 absolute left-10 top-10"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="font-mono font-bold text-emerald-300">14d Clean Streak</span>
+          </motion.div>
+
+          <motion.div
+            animate={{ y: [0, 6, 0] }}
+            transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut", delay: 0.6 }}
+            className="hidden lg:inline-flex items-center gap-2 rounded-[7px_16px_7px_16px] bg-white/[0.06] backdrop-blur-md border border-white/10 px-3.5 py-2 text-[11px] font-medium text-slate-200 absolute right-10 bottom-20"
+          >
+            <ShieldCheck size={13} className="text-blue-400" />
+            <span className="font-mono font-bold text-blue-300">MT5 4ms · Armed</span>
+          </motion.div>
+
+          {/* Center Editorial Finale Content */}
+          <div className="relative z-10 max-w-[660px] mx-auto text-center">
+            <div className="inline-flex items-center justify-center rounded-full bg-white/[0.08] border border-white/15 px-4 py-1.5 text-[12px] font-semibold tracking-[-0.01em] text-blue-200 mb-5 shadow-inner">
+              Start your workspace
+            </div>
+
+            <h2
+              style={{ fontFamily: "'Manrope', 'Plus Jakarta Sans', sans-serif" }}
+              className="text-[30px] sm:text-[46px] font-bold tracking-[-0.035em] leading-[1.08] text-white"
+            >
+              <BlurText
+                as="span"
+                text="Become the trader"
+                effect="blur"
+                animateBy="words"
+                direction="top"
+                trigger="view"
+                threshold={0.05}
+                delay={55}
+                stepDuration={0.3}
+                blur={8}
+                distance={22}
+                className="justify-center font-bold tracking-[-0.035em] text-white"
+              />
+              <BlurText
+                as="span"
+                text="you set out to be."
+                effect="blur"
+                animateBy="words"
+                direction="top"
+                trigger="view"
+                threshold={0.05}
+                delay={55}
+                initialDelay={180}
+                stepDuration={0.3}
+                blur={8}
+                distance={22}
+                className="justify-center font-normal tracking-[-0.03em] text-slate-400 mt-1"
+              />
+            </h2>
+
+            <p className="mt-4 text-[14px] sm:text-[15.5px] font-normal text-slate-300/90 leading-relaxed max-w-[540px] mx-auto mb-8">
+              Join TradiFive for automated trade journaling, autonomous Risk Guard, AI coaching, and verified community feedback.
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 mb-9">
+              <button
+                type="button"
+                onClick={onStart}
+                className="tactile-blue-pill h-11 px-7 rounded-full text-[14px] font-bold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span>Start Free Today</span>
+                <ArrowRight size={15} strokeWidth={2.2} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById("features");
+                  el?.scrollIntoView({ behavior: "smooth" });
+                }}
+                className="h-11 px-6 rounded-full text-[14px] font-semibold inline-flex items-center bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-white transition-colors cursor-pointer"
+              >
+                Explore Capabilities
+              </button>
+            </div>
+
+            {/* Clean Bottom Assurance Row */}
+            <div className="pt-6 border-t border-white/10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[12px] font-medium text-slate-400">
+              {["No credit card required", "Zero fund custody", "Free core workspace"].map((item) => (
+                <span key={item} className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 size={13} className="text-emerald-400" />
+                  <span>{item}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </motion.div>
       </div>
     </section>
   );
