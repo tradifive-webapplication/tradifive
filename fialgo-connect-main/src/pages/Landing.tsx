@@ -5677,90 +5677,49 @@ function Pricing({ onStart }: { onStart: () => void }) {
 ════════════════ */
 interface ProofReview {
   name: string;
-  role: string;
   init: string;
-  broker: string;
-  outcome: string;
   text: string;
   featured?: boolean;
-  equitySpark?: boolean;
-  winRateJump?: boolean;
-  cleanStreak?: boolean;
-  ruleBar?: boolean;
-  verifiedLedger?: boolean;
 }
 
 const PROOF_COLUMNS: ProofReview[][] = [
   [
     {
       name: "Priya Mehra",
-      role: "Day Trader, Pune",
       init: "PM",
-      broker: "Exness MT5 · XAU/USD",
-      outcome: "42% → 67% Win Rate",
-      winRateJump: true,
-      text: "Seeing real verified P&Ls from other traders keeps me accountable. My win rate jumped from 42% to 67% in two months without changing my strategy.",
+      text: "Having my trades auto-logged without touching a spreadsheet changed my routine completely. Reviewing honest numbers every evening kept me grounded.",
     },
     {
       name: "Arjun Das",
-      role: "Software Engineer, Bengaluru",
       init: "AD",
-      broker: "IC Markets · NAS100",
-      outcome: "2.42 Profit Factor",
-      equitySpark: true,
-      text: "Auto-Sync Journal eliminated manual logging completely. The AI coach caught that I was overleveraging every Monday open.",
+      text: "Auto-Sync Journal saved me hours every week. The AI coach quietly pointed out that my weakest decisions were happening right at the Monday open.",
     },
   ],
   [
     {
       name: "Kavita Trivedi",
-      role: "Swing Trader, Mumbai",
       init: "KT",
-      broker: "FundedNext · $100K Evaluation",
-      outcome: "Rank #1 · Funded Pass",
       featured: true,
-      text: "Won the November trading competition and qualified for a funded $100K account in 24 trading days. Seeing your discipline score ranked alongside real verified traders keeps your focus sharp every morning.",
+      text: "Risk Guard and the daily review checklist helped me slow down and actually stick to my own plan. My morning sessions feel calmer and far more structured now.",
     },
     {
       name: "Vikram Singh",
-      role: "Full-Time Trader, Delhi",
       init: "VS",
-      broker: "Vantage MT5 · XAU/USD",
-      outcome: "+$4,120 / Mo Verified",
-      verifiedLedger: true,
-      text: "Everyone here connects live MT5 accounts so numbers can't be faked. No screenshots, no hindsight bias — just real execution logs.",
+      text: "Zero hype, no edited screenshots — just a focused workspace to review real execution and stay accountable alongside disciplined people.",
     },
   ],
   [
     {
       name: "Rahul Sharma",
-      role: "IIT Delhi Graduate",
       init: "RS",
-      broker: "Zerodha · NIFTY 50",
-      outcome: "19d Clean Streak",
-      cleanStreak: true,
-      text: "Risk Guard locked my terminal after two consecutive losses and stopped me from revenge trading. It literally saved my capital twice.",
+      text: "The cooldown lock stepped in after two quick losses and forced me to close the charts for the day. That single habit protected my week more than anything else.",
     },
     {
       name: "Sneha Kapoor",
-      role: "Forex Trader, Hyderabad",
       init: "SK",
-      broker: "Pepperstone · GBP/USD",
-      outcome: "96 / 100 Rule Score",
-      ruleBar: true,
-      text: "Following broker-verified setups and daily tape breakdowns taught me more execution discipline than any course ever did.",
+      text: "Doing post-session breakdowns and reviewing daily checklists with serious traders taught me patience faster than any course I had ever taken.",
     },
   ],
-];
-
-const SUPPORTED_DESKS = [
-  "Exness MT5",
-  "IC Markets",
-  "FundedNext",
-  "Pepperstone",
-  "FTMO",
-  "Zerodha",
-  "Vantage",
 ];
 
 function Proof3DCard({
@@ -5814,7 +5773,6 @@ function Proof3DCard({
       ? "rounded-[28px]"
       : "rounded-[28px_14px_28px_14px]";
 
-  const cardNumber = `0${colIdx * 2 + cardIdx + 1}`;
   const isDark = Boolean(item.featured);
 
   return (
@@ -5867,172 +5825,61 @@ function Proof3DCard({
           }`}
         />
 
-        {/* Top Header: Raised 3D Stamp + Outcome Receipt Pill */}
+        {/* Top Header: Clean 5-Star Rating Row */}
         <div
           style={{ transform: "translateZ(18px)" }}
           className="relative flex items-center justify-between gap-2"
         >
-          <div className="flex items-center gap-2">
-            <span
-              className={`inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider border ${
-                isDark
-                  ? "bg-white/10 border-white/15 text-blue-200"
-                  : "bg-slate-100 border-slate-200/80 text-slate-500"
-              }`}
-            >
-              #{cardNumber}
-            </span>
-            <div className="flex items-center gap-0.5 text-amber-400" aria-hidden="true">
-              {[0, 1, 2, 3, 4].map((s) => (
-                <svg key={s} viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5 drop-shadow-sm">
-                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.967a1 1 0 00.95.69h4.172c.969 0 1.371 1.24.588 1.81l-3.375 2.453a1 1 0 00-.364 1.118l1.287 3.966c.3.922-.755 1.688-1.538 1.118l-3.376-2.453a1 1 0 00-1.175 0l-3.376 2.453c-.783.57-1.838-.196-1.538-1.118l1.287-3.966a1 1 0 00-.364-1.118L2.05 9.394c-.783-.57-.38-1.81.588-1.81h4.172a1 1 0 00.95-.69l1.286-3.967z" />
-                </svg>
-              ))}
-            </div>
+          <div className="flex items-center gap-1 text-amber-400" aria-label="5 out of 5 stars">
+            {[0, 1, 2, 3, 4].map((s) => (
+              <svg key={s} viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 drop-shadow-sm">
+                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.967a1 1 0 00.95.69h4.172c.969 0 1.371 1.24.588 1.81l-3.375 2.453a1 1 0 00-.364 1.118l1.287 3.966c.3.922-.755 1.688-1.538 1.118l-3.376-2.453a1 1 0 00-1.175 0l-3.376 2.453c-.783.57-1.838-.196-1.538-1.118l1.287-3.966a1 1 0 00-.364-1.118L2.05 9.394c-.783-.57-.38-1.81.588-1.81h4.172a1 1 0 00.95-.69l1.286-3.967z" />
+              </svg>
+            ))}
           </div>
-
           <span
-            className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold shrink-0 border shadow-sm ${
-              isDark
-                ? "bg-emerald-400/15 border-emerald-400/35 text-emerald-300"
-                : "bg-emerald-50 border-emerald-200/90 text-emerald-700"
+            aria-hidden="true"
+            className={`text-[28px] leading-none font-serif select-none ${
+              isDark ? "text-blue-300/20" : "text-slate-300/70"
             }`}
           >
-            {item.outcome}
+            &rdquo;
           </span>
         </div>
 
-        {/* Quote */}
+        {/* Authentic Review Quote */}
         <p
           style={{ transform: "translateZ(12px)" }}
-          className={`relative text-[13.8px] leading-relaxed font-normal ${
+          className={`relative text-[14px] leading-relaxed font-normal ${
             isDark ? "text-slate-200" : "text-slate-700"
           }`}
         >
           &ldquo;{item.text}&rdquo;
         </p>
 
-        {/* Bespoke Raised 3D Proof Telemetry Well */}
-        <div style={{ transform: "translateZ(20px)" }} className="relative">
-          {item.winRateJump && (
-            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 flex items-center justify-between text-[10.5px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
-              <span className="text-slate-500">
-                Before: <strong className="text-slate-700 font-mono">42%</strong>
-              </span>
-              <span className="h-px flex-1 mx-2 bg-gradient-to-r from-slate-300 to-emerald-500" />
-              <span className="text-emerald-700 font-bold font-mono">Now: 67% (+25%)</span>
-            </div>
-          )}
-
-          {item.equitySpark && (
-            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 flex items-center justify-between gap-3 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
-              <div>
-                <div className="text-[9.5px] font-mono uppercase text-slate-400">30d Curve</div>
-                <div className="text-[12px] font-bold font-mono text-emerald-600">+18.4% Net</div>
-              </div>
-              <svg viewBox="0 0 96 28" className="w-24 h-6 overflow-visible" aria-hidden="true">
-                <motion.path
-                  d="M 2 24 L 18 19 L 34 21 L 50 13 L 68 9 L 82 5 L 94 2"
-                  fill="none"
-                  stroke="#10B981"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  initial={{ pathLength: 0 }}
-                  whileInView={{ pathLength: 1 }}
-                  viewport={{ once: true, amount: 0.5 }}
-                  transition={{ duration: 0.9, ease: EASE_OUT }}
-                />
-                <circle cx="94" cy="2" r="2.5" fill="#10B981" />
-              </svg>
-            </div>
-          )}
-
-          {item.featured && (
-            <div className="rounded-xl bg-white/[0.07] border border-white/15 backdrop-blur-sm px-3.5 py-2.5 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-white">Nov 2026 Leaderboard Certificate</span>
-                <span className="font-mono font-bold text-emerald-300">Rank #1 ✓</span>
-              </div>
-              <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  whileInView={{ width: "96%" }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.9, ease: EASE_OUT }}
-                  className="h-full rounded-full bg-gradient-to-r from-blue-400 via-cyan-300 to-emerald-400"
-                />
-              </div>
-            </div>
-          )}
-
-          {item.verifiedLedger && (
-            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 flex items-center justify-between text-[10.5px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
-              <span className="font-medium text-slate-600">Broker Execution Sync</span>
-              <span className="font-mono font-bold text-[#2563EB]">48 Trades · 0 Edits</span>
-            </div>
-          )}
-
-          {item.cleanStreak && (
-            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 flex items-center justify-between text-[10.5px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
-              <span className="font-medium text-slate-600">Cooldown Locks Respected</span>
-              <span className="inline-flex items-center gap-1">
-                {[0, 1, 2, 3, 4].map((d) => (
-                  <span key={d} className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]" />
-                ))}
-              </span>
-            </div>
-          )}
-
-          {item.ruleBar && (
-            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 space-y-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
-              <div className="flex justify-between text-[10px]">
-                <span className="text-slate-500 font-medium">Discipline Consistency</span>
-                <span className="font-mono font-bold text-[#2563EB]">96 / 100</span>
-              </div>
-              <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full w-[96%] rounded-full bg-gradient-to-r from-[#2563EB] to-sky-400" />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Author Row + Broker Tag */}
+        {/* Simple Author Name Row */}
         <div
           style={{ transform: "translateZ(14px)" }}
-          className={`relative flex items-center justify-between gap-2 pt-3 border-t ${
+          className={`relative flex items-center gap-3 pt-3.5 border-t ${
             isDark ? "border-white/10" : "border-slate-200/70"
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              className={`w-8 h-8 rounded-[12px_5px_12px_5px] text-[10.5px] font-bold inline-flex items-center justify-center shrink-0 shadow-sm ${
-                isDark
-                  ? "bg-gradient-to-br from-blue-500 to-indigo-600 text-white border border-blue-300/30"
-                  : "bg-slate-900 text-white"
-              }`}
-            >
-              {item.init}
-            </span>
-            <div className="min-w-0">
-              <div
-                className={`text-[13px] font-semibold truncate leading-tight ${
-                  isDark ? "text-white" : "text-slate-950"
-                }`}
-              >
-                {item.name}
-              </div>
-              <div className={`text-[11px] truncate ${isDark ? "text-slate-400" : "text-slate-500"}`}>
-                {item.role}
-              </div>
-            </div>
-          </div>
           <span
-            className={`text-[10px] font-mono shrink-0 ${
-              isDark ? "text-blue-200/75" : "text-slate-400"
+            className={`w-8 h-8 rounded-[12px_5px_12px_5px] text-[11px] font-bold inline-flex items-center justify-center shrink-0 shadow-sm ${
+              isDark
+                ? "bg-gradient-to-br from-blue-500 to-indigo-600 text-white border border-blue-300/30"
+                : "bg-slate-900 text-white"
             }`}
           >
-            {item.broker}
+            {item.init}
           </span>
+          <div
+            className={`text-[13.5px] font-semibold truncate ${
+              isDark ? "text-white" : "text-slate-950"
+            }`}
+          >
+            {item.name}
+          </div>
         </div>
       </motion.div>
     </motion.div>
@@ -6148,20 +5995,6 @@ function Social() {
               </div>
             );
           })}
-        </div>
-
-        {/* Clean Broker & Prop Firm Verification Strip */}
-        <div className="mt-12 pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
-          <span className="text-[12px] font-medium text-slate-400">
-            Verified execution feeds across 40+ brokers &amp; prop desks
-          </span>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px] font-semibold text-slate-500">
-            {SUPPORTED_DESKS.map((desk) => (
-              <span key={desk} className="hover:text-slate-900 transition-colors">
-                {desk}
-              </span>
-            ))}
-          </div>
         </div>
       </div>
     </section>
