@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import PublicNavbar from "@/components/PublicNavbar";
 import PublicFooter from "@/components/PublicFooter";
+import { GoldSep, Scroll3DStage } from "@/components/PublicChrome";
 import {
   Sparkles,
   Brain,
@@ -19,51 +20,61 @@ import { motion, AnimatePresence } from "framer-motion";
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
+const CARD_THEMES = [
+  "bg-gradient-to-br from-[#EFF6FF] via-[#F7FAFF] to-white border-blue-200/80 text-slate-900",
+  "bg-[#0B0F19] border-slate-800 text-white shadow-[0_20px_44px_-16px_rgba(11,15,25,0.45)]",
+  "bg-gradient-to-br from-[#ECFDF5] via-[#F7FCFA] to-white border-emerald-200/80 text-slate-900",
+  "bg-gradient-to-br from-[#FEF9E7] via-[#FFFCF5] to-white border-[#D4AF37]/30 text-slate-900",
+  "bg-gradient-to-br from-[#EFF6FF] via-[#F7FAFF] to-white border-blue-200/80 text-slate-900",
+  "bg-gradient-to-br from-[#ECFDF5] via-[#F7FCFA] to-white border-emerald-200/80 text-slate-900",
+];
+
 const aiCoachFeatures = [
   {
     icon: Brain,
-    color: "text-violet-600",
-    bg: "bg-violet-50 border-violet-200",
+    color: "text-[#2563EB]",
+    bg: "bg-white border-blue-200",
     title: "Real-Time Behavioral Interventions",
     description:
       "Detects position sizing spikes, rapid re-entries after losses, and tilt patterns before damage compounds across your live account.",
   },
   {
     icon: Shield,
-    color: "text-[#2563EB]",
-    bg: "bg-blue-50 border-blue-200",
+    color: "text-blue-300",
+    bg: "bg-white/10 border-white/15",
     title: "Risk Guard Integration",
     description:
       "Works hand-in-hand with your daily drawdown guardrails. Warns with full trade context rather than generic alert noise.",
+    dark: true,
   },
   {
     icon: MessageCircle,
     color: "text-emerald-600",
-    bg: "bg-emerald-50 border-emerald-200",
+    bg: "bg-white border-emerald-200",
     title: "Natural Language Session Audits",
     description:
       "Ask \"Why did I miss my target on Tuesday?\" or \"Compare NY Open vs London fills\" and receive structured debriefs in seconds.",
   },
   {
     icon: BarChart3,
-    color: "text-amber-600",
-    bg: "bg-amber-50 border-amber-200",
+    color: "text-[#9A710B]",
+    bg: "bg-white border-[#D4AF37]/35",
     title: "Psychological Edge Diagnostics",
     description:
       "Quantifies whether you cut winners early, move stops wider under stress, or overtrade during choppy low-volume sessions.",
   },
   {
     icon: Zap,
-    color: "text-rose-600",
-    bg: "bg-rose-50 border-rose-200",
+    color: "text-[#2563EB]",
+    bg: "bg-white border-blue-200",
     title: "Instant Voice & Chat Mode",
     description:
       "Switch between text coaching and Psychology Talks voice mode during pre-market prep or right after a tense close.",
   },
   {
     icon: Target,
-    color: "text-sky-600",
-    bg: "bg-sky-50 border-sky-200",
+    color: "text-emerald-600",
+    bg: "bg-white border-emerald-200",
     title: "Adaptive Pattern Memory",
     description:
       "Builds a living playbook around your real broker history — reinforcing winning behaviors as your capital scales.",
@@ -128,14 +139,15 @@ function FAQItem({
   return (
     <div
       onClick={onToggle}
-      className={`rounded-2xl border p-5 sm:p-6 cursor-pointer transition-colors ${
+      style={{ borderRadius: "20px 10px 20px 10px" }}
+      className={`border p-5 sm:p-6 cursor-pointer transition-all ${
         isOpen
-          ? "bg-[#F8FAFC] border-blue-200 shadow-sm"
-          : "bg-white border-slate-200/90 hover:border-slate-300 shadow-2xs"
+          ? "bg-[#EFF6FF]/65 border-blue-200 shadow-sm"
+          : "bg-[#FAFBFD] border-slate-200/90 hover:border-slate-300 shadow-2xs"
       }`}
     >
       <div className="flex justify-between items-center gap-4">
-        <h4 className="text-[15px] font-bold text-slate-900">{item.question}</h4>
+        <h4 className="text-[15px] font-bold text-slate-950">{item.question}</h4>
         <motion.div animate={{ rotate: isOpen ? 180 : 0 }} transition={{ duration: 0.2 }}>
           <ChevronDown size={17} className="text-slate-400 shrink-0" />
         </motion.div>
@@ -175,7 +187,7 @@ export default function TradifiveAIPublic() {
   const currentSample = SAMPLE_PROMPTS[promptIdx];
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
+    <div className="min-h-screen bg-white text-slate-900 overflow-x-hidden">
       <PublicNavbar
         alwaysLight
         onSignIn={handleSignIn}
@@ -185,28 +197,36 @@ export default function TradifiveAIPublic() {
 
       <main>
         {/* HERO */}
-        <section className="pt-28 sm:pt-36 pb-14 sm:pb-20 px-4 sm:px-7">
-          <div className="max-w-[1100px] mx-auto text-center">
+        <section className="pt-28 sm:pt-36 pb-14 sm:pb-20 px-4 sm:px-7 relative">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 w-[720px] h-[300px] rounded-full opacity-55"
+            style={{
+              background:
+                "radial-gradient(60% 70% at 50% 45%, rgba(219, 234, 254, 0.78) 0%, rgba(255, 255, 255, 0) 100%)",
+            }}
+          />
+
+          <div className="max-w-[1100px] mx-auto text-center relative z-10">
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, ease: EASE }}
             >
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-violet-50 border border-violet-200 text-violet-700 text-[11px] font-bold uppercase tracking-wider mb-6">
-                <Sparkles size={13} />
-                <span>TradiFive AI Coach</span>
-              </div>
+              <span className="tactile-black-pill inline-flex items-center justify-center rounded-full px-4 py-1.5 text-[12px] font-semibold tracking-[-0.01em] text-white mb-6">
+                TradiFive AI Coach
+              </span>
 
               <h1
                 style={{ fontFamily: "'Manrope', 'Plus Jakarta Sans', sans-serif" }}
-                className="text-[36px] sm:text-[54px] lg:text-[62px] tracking-[-0.035em] leading-[1.06] text-slate-900 max-w-[820px] mx-auto mb-5"
+                className="text-[36px] sm:text-[54px] lg:text-[60px] tracking-[-0.036em] leading-[1.06] text-slate-950 max-w-[820px] mx-auto mb-5"
               >
                 <span className="font-bold">Meet your AI </span>
-                <span className="font-extralight text-slate-500">trading </span>
-                <span className="font-semibold text-[#2563EB]">psychologist.</span>
+                <span className="font-normal text-slate-400">trading </span>
+                <span className="font-bold text-[#2563EB]">psychologist.</span>
               </h1>
 
-              <p className="text-[15.5px] sm:text-[17.5px] font-light text-slate-500 leading-relaxed max-w-[600px] mx-auto mb-9">
+              <p className="text-[15.5px] sm:text-[17.5px] font-normal text-slate-600 leading-relaxed max-w-[600px] mx-auto mb-9">
                 TradiFive AI reads every trade across your broker history, spots discipline leaks before they escalate, and coaches you back to peak execution.
               </p>
 
@@ -231,109 +251,117 @@ export default function TradifiveAIPublic() {
               </div>
             </motion.div>
 
-            {/* Interactive Live Prompt Simulator Box */}
+            {/* Flagship Obsidian Interactive Prompt Console */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.1, ease: EASE }}
-              className="max-w-[780px] mx-auto text-left rounded-[24px] bg-[#F8FAFC] border border-slate-200/95 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.12)] p-4 sm:p-6 mb-14"
+              className="relative overflow-hidden max-w-[800px] mx-auto text-left rounded-[26px] bg-[#0B0F19] border border-slate-800 shadow-[0_30px_70px_-20px_rgba(11,15,25,0.55)] p-5 sm:p-6 mb-14 text-white"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Interactive AI Preview
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {SAMPLE_PROMPTS.map((sp, idx) => (
-                    <button
-                      key={sp.label}
-                      type="button"
-                      onClick={() => setPromptIdx(idx)}
-                      className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
-                        promptIdx === idx
-                          ? "bg-slate-900 text-white border-slate-900"
-                          : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                      }`}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-44 rounded-full bg-blue-600/20 blur-3xl"
+              />
+              <div className="relative z-10">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-300">
+                    Interactive AI Preview
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SAMPLE_PROMPTS.map((sp, idx) => (
+                      <button
+                        key={sp.label}
+                        type="button"
+                        onClick={() => setPromptIdx(idx)}
+                        className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                          promptIdx === idx
+                            ? "bg-white text-slate-950 border-white"
+                            : "bg-white/[0.06] text-slate-300 border-white/10 hover:bg-white/[0.12]"
+                        }`}
+                      >
+                        {sp.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/10">
+                    <div className="flex items-center gap-2 text-[14px] font-semibold text-white">
+                      <Sparkles size={15} className="text-blue-400 shrink-0" />
+                      <span>{currentSample.q}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="w-8 h-8 rounded-full bg-white/10 border border-white/15 inline-flex items-center justify-center text-white">
+                        <AudioLines size={13} />
+                      </span>
+                      <span className="tactile-blue-pill w-8 h-8 rounded-full inline-flex items-center justify-center">
+                        <ArrowUp size={13} />
+                      </span>
+                    </div>
+                  </div>
+
+                  <AnimatePresence mode="wait">
+                    <motion.p
+                      key={promptIdx}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.2 }}
+                      className="text-[13.5px] sm:text-[14.5px] leading-relaxed text-slate-200"
                     >
-                      {sp.label}
-                    </button>
-                  ))}
+                      {currentSample.a}
+                    </motion.p>
+                  </AnimatePresence>
                 </div>
-              </div>
-
-              <div className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2 text-[14px] font-semibold text-slate-900">
-                    <Sparkles size={15} className="text-[#2563EB] shrink-0" />
-                    <span>{currentSample.q}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="tactile-black-pill w-8 h-8 rounded-full inline-flex items-center justify-center">
-                      <AudioLines size={13} />
-                    </span>
-                    <span className="tactile-blue-pill w-8 h-8 rounded-full inline-flex items-center justify-center">
-                      <ArrowUp size={13} />
-                    </span>
-                  </div>
-                </div>
-
-                <AnimatePresence mode="wait">
-                  <motion.p
-                    key={promptIdx}
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.2 }}
-                    className="text-[13.5px] sm:text-[14.5px] leading-relaxed text-slate-600"
-                  >
-                    {currentSample.a}
-                  </motion.p>
-                </AnimatePresence>
               </div>
             </motion.div>
 
-            {/* Desktop Platform Preview */}
-            <div className="rounded-[24px] bg-white border border-slate-200/95 shadow-[0_24px_64px_-20px_rgba(15,23,42,0.12)] overflow-hidden p-3 sm:p-4">
-              <div className="flex items-center justify-between px-3 pb-3 border-b border-slate-100">
-                <div className="flex gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-slate-200" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-slate-200" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-slate-200" />
+            {/* 3D Scroll Desktop Preview */}
+            <Scroll3DStage>
+              <div className="rounded-[28px] bg-[#0B0F19] border border-slate-800 shadow-[0_32px_72px_-20px_rgba(11,15,25,0.45)] overflow-hidden p-3 sm:p-4 text-white text-left">
+                <div className="flex items-center justify-between px-3 pb-3 border-b border-white/10">
+                  <div className="flex gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-white/20" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-white/20" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-white/20" />
+                  </div>
+                  <span className="text-[11px] font-semibold text-slate-300">
+                    TradiFive Terminal · AI Coach Workspace
+                  </span>
+                  <span className="text-[10.5px] font-mono text-blue-300">Active Memory</span>
                 </div>
-                <span className="text-[11px] font-semibold text-slate-500">
-                  TradiFive Terminal · AI Coach Workspace
-                </span>
-                <span className="text-[10.5px] font-semibold text-[#2563EB]">
-                  Active Memory
-                </span>
+                <div className="rounded-2xl overflow-hidden mt-3 bg-slate-950 border border-white/10">
+                  <img
+                    src="/aicoachdesktop.png"
+                    alt="TradiFive AI Coach Dashboard"
+                    className="w-full h-auto block object-contain"
+                  />
+                </div>
               </div>
-              <div className="rounded-2xl overflow-hidden mt-3 bg-slate-900 border border-slate-200/80">
-                <img
-                  src="/aicoachdesktop.png"
-                  alt="TradiFive AI Coach Dashboard"
-                  className="w-full h-auto block object-contain"
-                />
-              </div>
-            </div>
+            </Scroll3DStage>
           </div>
         </section>
 
+        <GoldSep />
+
         {/* MINI AI COACH SPOTLIGHT */}
-        <section className="py-16 sm:py-20 px-4 sm:px-7 bg-[#F8FAFC] border-y border-slate-200/70">
+        <section className="py-16 sm:py-20 px-4 sm:px-7">
           <div className="max-w-[1100px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-6">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-50 border border-violet-200 text-violet-700 text-[11px] font-bold uppercase tracking-wider mb-5">
+              <span className="tactile-black-pill inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[11px] font-semibold text-white mb-5">
                 Always with you
               </span>
               <h2
                 style={{ fontFamily: "'Manrope', 'Plus Jakarta Sans', sans-serif" }}
-                className="text-[30px] sm:text-[42px] font-bold tracking-[-0.03em] leading-[1.1] text-slate-900 mb-4"
+                className="text-[30px] sm:text-[42px] font-bold tracking-[-0.03em] leading-[1.1] text-slate-950 mb-4"
               >
                 Mini AI Coach.{" "}
-                <span className="block font-extralight text-slate-500">
+                <span className="block font-normal text-slate-400">
                   Always ready on every screen.
                 </span>
               </h2>
-              <p className="text-[15px] text-slate-500 leading-relaxed mb-6">
+              <p className="text-[15px] text-slate-600 leading-relaxed mb-6">
                 Summon instant coaching directly inside your journal, dashboard, or Risk Guard panel the moment hesitation or FOMO hits — no context switching required.
               </p>
               <button
@@ -346,32 +374,34 @@ export default function TradifiveAIPublic() {
             </div>
 
             <div className="lg:col-span-6 flex justify-center">
-              <div className="rounded-[24px] bg-white border border-slate-200/90 p-4 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.12)] max-w-[380px] w-full">
+              <div className="rounded-[26px] bg-[#0B0F19] border border-slate-800 p-4 shadow-[0_26px_60px_-20px_rgba(11,15,25,0.45)] max-w-[380px] w-full">
                 <img
                   src="/minicoach.png"
                   alt="Mini AI Coach Preview"
-                  className="w-full h-auto rounded-2xl block border border-slate-100"
+                  className="w-full h-auto rounded-2xl block border border-white/10"
                 />
               </div>
             </div>
           </div>
         </section>
 
+        <GoldSep />
+
         {/* CAPABILITIES */}
         <section id="ai-capabilities" className="py-16 sm:py-24 px-4 sm:px-7">
           <div className="max-w-[1160px] mx-auto">
             <div className="text-center mb-14">
-              <p className="text-[12.5px] font-semibold text-[#2563EB] uppercase tracking-wider mb-2">
+              <span className="tactile-black-pill inline-flex items-center justify-center rounded-full px-4 py-1.5 text-[11px] font-semibold text-white mb-4">
                 AI Capabilities
-              </p>
+              </span>
               <h2
                 style={{ fontFamily: "'Manrope', 'Plus Jakarta Sans', sans-serif" }}
-                className="text-[28px] sm:text-[42px] font-bold tracking-[-0.03em] text-slate-900 mb-3"
+                className="text-[28px] sm:text-[42px] font-bold tracking-[-0.03em] text-slate-950 mb-3"
               >
                 Your trading psychology,{" "}
-                <span className="font-extralight text-slate-500">decoded &amp; coached.</span>
+                <span className="font-normal text-slate-400">decoded &amp; coached.</span>
               </h2>
-              <p className="text-[15px] text-slate-500 max-w-[520px] mx-auto">
+              <p className="text-[15px] text-slate-600 max-w-[520px] mx-auto">
                 Six intelligent systems working together to shift your execution from impulsive to systematic.
               </p>
             </div>
@@ -379,24 +409,42 @@ export default function TradifiveAIPublic() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {aiCoachFeatures.map((feat, i) => {
                 const Icon = feat.icon;
+                const num = String(i + 1).padStart(2, "0");
                 return (
                   <motion.div
                     key={feat.title}
                     initial={{ opacity: 0, y: 16 }}
                     whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true }}
+                    viewport={{ once: false, amount: 0.2 }}
                     transition={{ duration: 0.45, delay: i * 0.05, ease: EASE }}
-                    className="rounded-2xl bg-white border border-slate-200/90 p-6 shadow-2xs hover:border-blue-200 transition-colors"
+                    className={`rounded-[24px_12px_24px_12px] border p-6 hover:-translate-y-0.5 transition-all ${CARD_THEMES[i]}`}
                   >
-                    <div
-                      className={`w-11 h-11 rounded-xl border flex items-center justify-center mb-4 ${feat.bg} ${feat.color}`}
-                    >
-                      <Icon size={20} />
+                    <div className="flex items-center justify-between mb-4">
+                      <div
+                        className={`w-10 h-10 rounded-[13px_5px_13px_5px] border flex items-center justify-center ${feat.bg} ${feat.color}`}
+                      >
+                        <Icon size={18} />
+                      </div>
+                      <span
+                        className={`text-[10.5px] font-mono font-bold ${
+                          feat.dark ? "text-blue-300" : "text-slate-400"
+                        }`}
+                      >
+                        {num}
+                      </span>
                     </div>
-                    <h4 className="text-[16.5px] font-bold text-slate-900 mb-2">
+                    <h4
+                      className={`text-[16.5px] font-bold mb-2 ${
+                        feat.dark ? "text-white" : "text-slate-950"
+                      }`}
+                    >
                       {feat.title}
                     </h4>
-                    <p className="text-[13.5px] text-slate-500 leading-relaxed">
+                    <p
+                      className={`text-[13.5px] leading-relaxed ${
+                        feat.dark ? "text-slate-300" : "text-slate-600"
+                      }`}
+                    >
                       {feat.description}
                     </p>
                   </motion.div>
@@ -406,18 +454,20 @@ export default function TradifiveAIPublic() {
           </div>
         </section>
 
+        <GoldSep />
+
         {/* FAQ */}
-        <section className="py-16 sm:py-20 px-4 sm:px-7 bg-[#F8FAFC] border-t border-slate-200/70">
+        <section className="py-16 sm:py-20 px-4 sm:px-7">
           <div className="max-w-[780px] mx-auto">
             <div className="text-center mb-12">
               <h2
                 style={{ fontFamily: "'Manrope', 'Plus Jakarta Sans', sans-serif" }}
-                className="text-[28px] sm:text-[38px] font-bold tracking-[-0.03em] text-slate-900 mb-3"
+                className="text-[28px] sm:text-[38px] font-bold tracking-[-0.03em] text-slate-950 mb-3"
               >
                 Frequently Asked{" "}
-                <span className="font-extralight text-slate-500">Questions</span>
+                <span className="font-normal text-slate-400">Questions</span>
               </h2>
-              <p className="text-[14.5px] text-slate-500">
+              <p className="text-[14.5px] text-slate-600">
                 Everything you need to know about TradiFive AI Coach.
               </p>
             </div>
@@ -434,7 +484,7 @@ export default function TradifiveAIPublic() {
             </div>
 
             <div className="text-center mt-14">
-              <p className="text-[14.5px] text-slate-500 mb-4">
+              <p className="text-[14.5px] text-slate-600 mb-4">
                 Start free and test the AI Coach on your own trade log.
               </p>
               <button
