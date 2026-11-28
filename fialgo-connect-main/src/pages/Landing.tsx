@@ -348,6 +348,7 @@ function AnimatedMetric({
   decimals = 0,
   startFrom = 0,
   comma = true,
+  duration = 3.2,
 }: {
   value: number;
   active: boolean;
@@ -356,18 +357,22 @@ function AnimatedMetric({
   decimals?: number;
   startFrom?: number;
   comma?: boolean;
+  duration?: number;
 }) {
   const [display, setDisplay] = useState(startFrom);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      setDisplay(startFrom);
+      return;
+    }
     const controls = animate(startFrom, value, {
-      duration: 3.2,
+      duration,
       ease: [0.16, 1, 0.3, 1],
       onUpdate: (latest) => setDisplay(latest),
     });
     return () => controls.stop();
-  }, [value, active, startFrom]);
+  }, [value, active, startFrom, duration]);
 
   const formatted =
     decimals > 0
@@ -483,8 +488,8 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
   const circumference = 2 * Math.PI * radius;
   const strokeOffset = circumference - (stats.winRate / 100) * circumference;
 
-  // Trigger slow count-up numbers & graph animations cleanly when scrolled into view
-  const isDashInView = useInView(dashRef, { once: true, amount: 0.2 });
+  // Trigger slow count-up numbers & graph animations cleanly whenever scrolled into view
+  const isDashInView = useInView(dashRef, { once: false, amount: 0.08 });
 
   return (
     <motion.div
@@ -2017,7 +2022,7 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
   const [activeId, setActiveId] = useState<SessionModuleId>("dashboard");
   const [liveTick, setLiveTick] = useState(0);
   const sectionRef = useRef<HTMLElement | null>(null);
-  const showcaseInView = useInView(sectionRef, { once: true, amount: 0.22 });
+  const showcaseInView = useInView(sectionRef, { once: false, amount: 0.05 });
   const [rollPct, setRollPct] = useState(0);
 
   const { scrollYProgress } = useScroll({
@@ -2028,9 +2033,12 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
   const mountainScale = useTransform(scrollYProgress, [0, 0.45, 1], [1.12, 1.0, 1.03]);
 
   useEffect(() => {
-    if (!showcaseInView) return;
+    if (!showcaseInView) {
+      setRollPct(0);
+      return;
+    }
     const ctrl = animate(0, 1, {
-      duration: 1.45,
+      duration: 1.35,
       ease: [0.16, 1, 0.3, 1],
       onUpdate: (v) => setRollPct(v),
     });
@@ -4178,6 +4186,8 @@ function WhyTradiFive() {
    THE PROBLEM
 ════════════════ */
 function ProblemSection() {
+  const problemRef = useRef<HTMLElement | null>(null);
+  const problemInView = useInView(problemRef, { once: false, amount: 0.15 });
   const PROBLEMS = [
     {
       num: "01",
@@ -4206,7 +4216,7 @@ function ProblemSection() {
   ];
 
   return (
-    <section id="problem" className="py-20 sm:py-24 px-4 sm:px-7 relative bg-white overflow-hidden">
+    <section ref={problemRef} id="problem" className="py-20 sm:py-24 px-4 sm:px-7 relative bg-white overflow-hidden">
       {/* Vivid alpine mountain backdrop with crisp peak visibility + gentle top/bottom white dissolves */}
       <div className="pointer-events-none absolute inset-0 select-none" aria-hidden="true">
         <motion.img
@@ -4256,7 +4266,7 @@ function ProblemSection() {
             >
               <span className="w-2 h-2 rounded-full bg-rose-500 mt-1.5 shrink-0" />
               <span>
-                Over <strong className="text-slate-900">70% of monthly equity drawdowns</strong> occur during unscheduled post-loss sessions.
+                Over <strong className="text-slate-900 tabular-nums"><AnimatedMetric value={70} active={problemInView} suffix="%" duration={1.15} /> of monthly equity drawdowns</strong> occur during unscheduled post-loss sessions.
               </span>
             </motion.div>
           </div>
@@ -5354,6 +5364,8 @@ function HowItWorks() {
    PRICING (BESPOKE PRIVATE-WEALTH LUXURY TIERS)
 ════════════════ */
 function Pricing({ onStart }: { onStart: () => void }) {
+  const pricingRef = useRef<HTMLElement | null>(null);
+  const pricingInView = useInView(pricingRef, { once: false, amount: 0.14 });
   const [billing, setBilling] = useState<"monthly" | "annually">("monthly");
   const [expanded, setExpanded] = useState(false);
 
@@ -5365,8 +5377,8 @@ function Pricing({ onStart }: { onStart: () => void }) {
       name: "Starter",
       eyebrow: "Foundation",
       tagline: "Essential journaling and manual risk tracking for building daily discipline.",
-      monthlyPrice: "₹0",
-      annualPrice: "₹0",
+      monthlyNum: 0,
+      annualNum: 0,
       period: "forever",
       billingNote: "Free forever · No card required",
       cta: "Start Free Account",
@@ -5386,8 +5398,8 @@ function Pricing({ onStart }: { onStart: () => void }) {
       name: "Pro",
       eyebrow: "Most Chosen",
       tagline: "Automated broker sync, active Revenge-Trade Shield, and daily AI debriefs.",
-      monthlyPrice: "₹1,399",
-      annualPrice: "₹1,119",
+      monthlyNum: 1399,
+      annualNum: 1119,
       period: "/ month",
       billingNote: isAnnual ? "Billed ₹13,428 yearly · Save ₹3,360" : "Billed monthly · Cancel anytime",
       cta: "Continue with Pro",
@@ -5407,8 +5419,8 @@ function Pricing({ onStart }: { onStart: () => void }) {
       name: "Elite",
       eyebrow: "Private Desk",
       tagline: "Multi-account execution protection, WhatsApp alerts, and VIP channel reach.",
-      monthlyPrice: "₹2,799",
-      annualPrice: "₹2,239",
+      monthlyNum: 2799,
+      annualNum: 2239,
       period: "/ month",
       billingNote: isAnnual ? "Billed ₹26,868 yearly · Save ₹6,720" : "Billed monthly · Cancel anytime",
       cta: "Unlock Elite Desk",
@@ -5426,7 +5438,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
   ];
 
   return (
-    <section id="pricing" className="py-20 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
+    <section ref={pricingRef} id="pricing" className="py-20 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
       {/* Subtle Top Luxury Warm-Cool Wash */}
       <div
         aria-hidden="true"
@@ -5492,7 +5504,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
             const isObsidian = tier.variant === "obsidian";
             const isChampagne = tier.variant === "champagne";
             const shownFeatures = expanded ? tier.features : tier.features.slice(0, 5);
-            const displayPrice = isAnnual ? tier.annualPrice : tier.monthlyPrice;
+            const targetPrice = isAnnual ? tier.annualNum : tier.monthlyNum;
 
             return (
               <motion.div
@@ -5575,7 +5587,12 @@ function Pricing({ onStart }: { onStart: () => void }) {
                             isObsidian ? "text-white" : "text-slate-950"
                           }`}
                         >
-                          {displayPrice}
+                          <AnimatedMetric
+                            value={targetPrice}
+                            active={pricingInView}
+                            prefix="₹"
+                            duration={0.95}
+                          />
                         </motion.span>
                       </AnimatePresence>
                       <span
@@ -5938,19 +5955,24 @@ function Proof3DCard({
 
 function Social() {
   const proofRef = useRef<HTMLElement | null>(null);
-  const inView = useInView(proofRef, { once: true, amount: 0.16 });
+  const statsDockRef = useRef<HTMLDivElement | null>(null);
+  const statsInView = useInView(statsDockRef, { once: false, amount: 0.25 });
   const [countPct, setCountPct] = useState(0);
 
   useEffect(() => {
-    if (!inView) return;
+    if (!statsInView) {
+      setCountPct(0);
+      return;
+    }
     const ctrl = animate(0, 1, {
-      duration: 1.35,
+      duration: 1.25,
       ease: [0.16, 1, 0.3, 1],
       onUpdate: (v) => setCountPct(v),
     });
     return () => ctrl.stop();
-  }, [inView]);
+  }, [statsInView]);
 
+  const ratingNum = (4.9 * countPct).toFixed(1);
   const activeTraders = Math.round(12400 * countPct).toLocaleString();
   const loggedSessions = Math.round(380 * countPct);
   const ruleAdherence = Math.round(94 * countPct);
@@ -5970,64 +5992,57 @@ function Social() {
           className="mb-10 sm:mb-12"
         />
 
-        {/* Top 3D Dimensional Discipline Benchmark Dock */}
+        {/* Top Human Editorial Ledger Strip (Zero Nested AI Boxes) */}
         <motion.div
+          ref={statsDockRef}
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
+          viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.45, ease: EASE_OUT }}
-          style={{
-            boxShadow:
-              "0 24px 50px -20px rgba(15,23,42,0.14), 0 8px 0 -2px #E2E8F0, inset 0 1px 0 rgba(255,255,255,1)",
-          }}
-          className="relative overflow-hidden rounded-[28px_14px_28px_14px] border border-[#DCE3EE] bg-gradient-to-br from-[#FFFFFF] via-[#F9FBFF] to-[#F3F7FF] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center mb-10 sm:mb-12"
+          className="rounded-2xl border border-slate-200/90 bg-white px-6 py-5 sm:px-8 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-0 items-center shadow-[0_10px_30px_-18px_rgba(15,23,42,0.08)] mb-12"
         >
-          {/* Left 3D Gold Stars & Rating Summary */}
-          <div className="lg:col-span-5 lg:pr-4 flex items-center justify-between sm:justify-start gap-4">
-            <div>
-              <div className="flex items-center gap-1" aria-label="4.9 out of 5 stars">
+          {/* Left Rating Block */}
+          <div className="lg:col-span-4 lg:border-r lg:border-slate-200/80 lg:pr-8 flex flex-col gap-1.5">
+            <div className="flex items-center gap-2.5" aria-label="4.9 out of 5 stars">
+              <div className="flex items-center gap-1">
                 {[0, 1, 2, 3, 4].map((star) => (
-                  <Star3D key={star} size={20} />
+                  <Star3D key={star} size={19} />
                 ))}
-                <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200/90 text-[13px] font-extrabold text-amber-900 font-mono tabular-nums shadow-xs">
-                  4.9 / 5
-                </span>
               </div>
-              <div className="text-[12.5px] text-slate-500 mt-2">
-                Rated across <strong className="text-slate-800 font-semibold tabular-nums">{reviewCount}+</strong> active trader reviews
+              <div className="text-[15px] font-bold text-slate-950 font-mono tabular-nums">
+                {ratingNum} <span className="text-slate-400 font-normal text-[13px]">/ 5</span>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-3 py-1 text-[11px] font-semibold text-emerald-700 shrink-0 shadow-xs">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Discipline First
-            </span>
+            <p className="text-[12.5px] text-slate-500">
+              Rated across <strong className="text-slate-800 font-semibold tabular-nums">{reviewCount}+</strong> active trader reviews
+            </p>
           </div>
 
-          {/* Right Carved 3D Discipline Stat Wells */}
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-2xl bg-white border border-slate-200/90 px-4 py-3 shadow-[0_6px_14px_-10px_rgba(15,23,42,0.12),inset_0_1px_0_#ffffff]">
-              <div className="text-[22px] sm:text-[25px] font-bold tracking-tight text-slate-950 tabular-nums leading-none">
+          {/* Right Open Metric Columns Separated by Quiet Hairline Dividers */}
+          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 sm:divide-x sm:divide-slate-200/80">
+            <div className="sm:px-6 lg:pl-8 lg:pr-6">
+              <div className="text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-slate-950 tabular-nums leading-none">
                 {activeTraders}+
               </div>
-              <div className="text-[11.5px] font-medium text-slate-500 mt-1.5">
-                Traders building habits
+              <div className="text-[12.5px] text-slate-500 mt-1.5">
+                Traders building discipline
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white border border-blue-200/80 px-4 py-3 shadow-[0_6px_14px_-10px_rgba(37,99,235,0.14),inset_0_1px_0_#ffffff]">
-              <div className="text-[22px] sm:text-[25px] font-bold tracking-tight text-[#2563EB] tabular-nums leading-none">
+            <div className="sm:px-6">
+              <div className="text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#2563EB] tabular-nums leading-none">
                 {loggedSessions}K+
               </div>
-              <div className="text-[11.5px] font-medium text-slate-500 mt-1.5">
+              <div className="text-[12.5px] text-slate-500 mt-1.5">
                 Cleanly journaled sessions
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white border border-emerald-200/80 px-4 py-3 shadow-[0_6px_14px_-10px_rgba(16,185,129,0.14),inset_0_1px_0_#ffffff]">
-              <div className="text-[22px] sm:text-[25px] font-bold tracking-tight text-emerald-600 tabular-nums leading-none">
+            <div className="sm:pl-6">
+              <div className="text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-emerald-600 tabular-nums leading-none">
                 {ruleAdherence}%
               </div>
-              <div className="text-[11.5px] font-medium text-slate-500 mt-1.5">
+              <div className="text-[12.5px] text-slate-500 mt-1.5">
                 Avg Rule Guard adherence
               </div>
             </div>
@@ -6391,8 +6406,44 @@ function CTA({ onStart }: { onStart: () => void }) {
 
 function Sep() {
   return (
-    <div className="w-full max-w-[1160px] mx-auto px-4 sm:px-7">
-      <div className="h-px w-full bg-[#E4E4E4]" />
+    <div className="w-full max-w-[1160px] mx-auto px-4 sm:px-7 py-1">
+      <motion.div
+        initial={{ opacity: 0.35, scaleX: 0.55 }}
+        whileInView={{ opacity: 1, scaleX: 1 }}
+        viewport={{ once: false, amount: 0.5 }}
+        transition={{ duration: 0.7, ease: EASE_OUT }}
+        className="relative flex items-center justify-center origin-center"
+      >
+        {/* Soft Warm Champagne Ambient Aura */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute w-56 h-3 rounded-full bg-amber-300/20 blur-md"
+        />
+
+        {/* Hairline Brushed Champagne-Gold Metallic Rule */}
+        <div
+          className="h-[1.5px] w-full"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(212,175,55,0) 0%, rgba(212,175,55,0.22) 16%, rgba(234,179,8,0.68) 44%, rgba(254,240,138,0.95) 50%, rgba(234,179,8,0.68) 56%, rgba(212,175,55,0.22) 84%, rgba(212,175,55,0) 100%)",
+          }}
+        />
+
+        {/* Center Sculpted Champagne-Gold Rhombus & Pin-Dot Medallion */}
+        <div
+          aria-hidden="true"
+          className="absolute flex items-center gap-2.5 px-3 bg-white"
+        >
+          <span className="w-1 h-1 rounded-full bg-[#D4AF37]/65" />
+          <span
+            className="w-2.5 h-2.5 rotate-45 rounded-[2px] border border-[#FEF08A]/90 shadow-[0_0_12px_rgba(212,175,55,0.65)]"
+            style={{
+              background: "linear-gradient(135deg, #FEF9C3 0%, #D4AF37 52%, #92660A 100%)",
+            }}
+          />
+          <span className="w-1 h-1 rounded-full bg-[#D4AF37]/65" />
+        </div>
+      </motion.div>
     </div>
   );
 }
@@ -6479,6 +6530,7 @@ export default function TradiFive() {
       <main style={{ position: "relative", zIndex: 1 }}>
         <Hero onStart={handleStart} onSignIn={handleSignIn} />
         <PlatformPillars />
+        <Sep />
         <WhyTradiFive />
         <Sep />
         <ProblemSection />
