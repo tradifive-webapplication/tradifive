@@ -6119,26 +6119,32 @@ function Social() {
 ════════════════ */
 const FAQS = [
   {
+    tag: "Security",
     q: "How is my MT5 connection secured?",
     a: "Tradifive connects via MetaAPI with read/execute permissions only — we can never withdraw funds or modify account ownership. All traffic is encrypted with TLS 1.3 in transit and AES-256 at rest.",
   },
   {
+    tag: "Verification",
     q: "Is my trading performance verified?",
     a: "Yes. When you connect your MT5 broker account, your trade history and live positions sync directly from the broker feed so your profile reflects verifiable execution.",
   },
   {
+    tag: "Accounts",
     q: "What is the minimum account size?",
     a: "You can start free on any demo account. For live trading, we recommend sufficient capital to support conservative 0.5% to 1.0% risk sizing per trade.",
   },
   {
+    tag: "Brokers",
     q: "Which brokers are supported?",
     a: "Tradifive works with 40+ MT5-compatible brokers including IC Markets, Pepperstone, FP Markets, XM, Exness, Tickmill, Vantage, and prop firm accounts.",
   },
   {
+    tag: "Competitions",
     q: "How do trading competitions work?",
     a: "Monthly competitions track P&L and rule adherence directly from connected accounts on a transparent leaderboard. Top disciplined performers earn prizes and funded challenges.",
   },
   {
+    tag: "AI Coach",
     q: "What does the AI Coach analyze?",
     a: "The AI Coach audits your synced trade journal, flags behavioral patterns such as overleveraging or revenge entries after losses, and summarizes actionable weekly adjustments.",
   },
@@ -6150,7 +6156,7 @@ function FAQItem({
   open,
   setOpen,
 }: {
-  f: { q: string; a: string };
+  f: { tag: string; q: string; a: string };
   i: number;
   open: number | null;
   setOpen: (i: number | null) => void;
@@ -6158,61 +6164,162 @@ function FAQItem({
   const isOpen = open === i;
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.2 }}
+      transition={{ duration: 0.38, delay: i * 0.04, ease: EASE_OUT }}
       onClick={() => setOpen(isOpen ? null : i)}
-      className={`rounded-2xl border p-5 sm:p-6 cursor-pointer transition-colors duration-150 ${isOpen
-          ? "bg-[#E4E4E4]/30 border-blue-300 shadow-xs"
-          : "bg-white border-[#E4E4E4] hover:border-slate-300 shadow-2xs"
-        }`}
+      className={`group relative overflow-hidden rounded-[22px_10px_22px_10px] border p-5 sm:p-6 cursor-pointer transition-all duration-200 ${
+        isOpen
+          ? "bg-gradient-to-br from-[#F5F8FF] via-white to-white border-[#2563EB]/45 ring-1 ring-[#2563EB]/12 shadow-[0_20px_44px_-18px_rgba(37,99,235,0.2)]"
+          : "bg-white border-[#E4E4E4] hover:border-blue-300/70 shadow-[0_6px_18px_-12px_rgba(15,23,42,0.06)]"
+      }`}
     >
+      {/* Subtle active left accent bar */}
+      <span
+        aria-hidden="true"
+        className={`absolute left-0 top-4 bottom-4 w-[3px] rounded-r-full transition-opacity duration-200 ${
+          isOpen ? "bg-[#2563EB] opacity-100" : "opacity-0"
+        }`}
+      />
+
       <div className="flex justify-between items-center gap-4">
-        <h4 className="text-[15px] font-semibold text-slate-900">{f.q}</h4>
-        <ChevronDown
-          size={16}
-          strokeWidth={1.75}
-          className={`text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180 text-slate-900" : ""
+        <div className="flex items-center gap-3 min-w-0">
+          <span
+            className={`text-[11px] font-mono font-bold tabular-nums shrink-0 ${
+              isOpen ? "text-[#2563EB]" : "text-slate-400"
             }`}
-        />
+          >
+            0{i + 1}
+          </span>
+          <h4
+            className={`text-[15px] sm:text-[15.5px] font-semibold leading-snug transition-colors ${
+              isOpen ? "text-slate-950" : "text-slate-800 group-hover:text-slate-950"
+            }`}
+          >
+            {f.q}
+          </h4>
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <span
+            className={`hidden sm:inline-flex px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border transition-colors ${
+              isOpen
+                ? "bg-blue-50 border-blue-200 text-[#2563EB]"
+                : "bg-slate-50 border-slate-200/80 text-slate-400"
+            }`}
+          >
+            {f.tag}
+          </span>
+          <span
+            className={`w-7 h-7 rounded-full inline-flex items-center justify-center border transition-all duration-200 ${
+              isOpen
+                ? "bg-[#2563EB] border-[#2563EB] text-white"
+                : "bg-[#FAFAFC] border-slate-200 text-slate-500 group-hover:border-slate-300"
+            }`}
+          >
+            <ChevronDown
+              size={14}
+              strokeWidth={2}
+              className={`transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+            />
+          </span>
+        </div>
       </div>
+
       <AnimatePresence initial={false}>
         {isOpen && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: EASE_OUT }}
+            transition={{ duration: 0.24, ease: EASE_OUT }}
             className="overflow-hidden"
           >
-            <div className="pt-4 mt-4 border-t border-[#E4E4E4] text-[14px] text-slate-600 leading-relaxed">
+            <div className="pt-4 mt-4 pl-7 border-t border-slate-200/75 text-[13.5px] sm:text-[14px] text-slate-600 leading-relaxed">
               {f.a}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 }
 
 function FAQ() {
-  const [open, setOpen] = useState<number | null>(null);
-  return (
-    <section className="py-20 sm:py-24 px-4 sm:px-7 relative bg-white">
-      <div className="max-w-[780px] mx-auto">
-        <SectionHeader
-          badge="FAQ"
-          icon={Info}
-          tone="blue"
-          title="Answers for"
-          subtitle="serious traders."
-          inlineSubtitle
-          description="Security, broker integrations, and platform mechanics."
-          className="mb-12"
-        />
+  const [open, setOpen] = useState<number | null>(0);
+  const navigate = useNavigate();
 
-        <div className="grid gap-3">
-          {FAQS.map((f, i) => (
-            <FAQItem key={f.q} f={f} i={i} open={open} setOpen={setOpen} />
-          ))}
+  return (
+    <section className="py-20 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
+      <div className="max-w-[1160px] mx-auto">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          {/* Left Sticky Editorial Header + Security & Support Card */}
+          <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6">
+            <SectionHeader
+              badge="FAQ"
+              icon={Info}
+              tone="blue"
+              align="left"
+              title="Answers for"
+              subtitle="serious traders."
+              description="Everything you need to know about broker custody, encrypted MT5 syncing, competitions, and Risk Guard mechanics."
+              className="mb-0"
+            />
+
+            {/* Decorative Curly Flow Flourish */}
+            <svg
+              viewBox="0 0 180 28"
+              fill="none"
+              aria-hidden="true"
+              className="w-36 h-6 opacity-65"
+            >
+              <path
+                d="M 4 18 C 28 2, 46 26, 68 12 C 84 2, 78 24, 96 18 C 118 11, 140 6, 174 14"
+                stroke="#2563EB"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+              <circle cx="4" cy="18" r="2.5" fill="#2563EB" />
+              <circle cx="174" cy="14" r="2.5" fill="#10B981" />
+            </svg>
+
+            {/* Trust & Security Assurance Card */}
+            <div className="rounded-[24px_12px_24px_12px] border border-[#E4E4E4] bg-[#FAFAFC] p-5 space-y-4 shadow-[0_12px_32px_-16px_rgba(15,23,42,0.06)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13.5px] font-bold text-slate-950">
+                  Zero-Custody Architecture
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 text-[10px] font-mono font-bold text-emerald-700">
+                  TLS 1.3 · AES-256
+                </span>
+              </div>
+              <p className="text-[12.5px] text-slate-500 leading-relaxed">
+                Your funds remain 100% inside your broker account. MetaAPI bridges only execute and read authorized risk controls.
+              </p>
+              <div className="pt-3 border-t border-slate-200/75 flex items-center justify-between gap-3">
+                <span className="text-[11.5px] text-slate-500 font-medium">
+                  Still have questions?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigate("/contact")}
+                  className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#2563EB] hover:text-blue-700 transition-colors cursor-pointer"
+                >
+                  <span>Contact support</span>
+                  <ArrowRight size={13} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Interactive Sculpted FAQ Stack */}
+          <div className="lg:col-span-7 grid gap-3.5">
+            {FAQS.map((f, i) => (
+              <FAQItem key={f.q} f={f} i={i} open={open} setOpen={setOpen} />
+            ))}
+          </div>
         </div>
       </div>
     </section>
