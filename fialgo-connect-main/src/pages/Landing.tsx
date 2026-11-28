@@ -8,6 +8,8 @@ import {
   useScroll,
   useTransform,
   useSpring,
+  useMotionValue,
+  useMotionTemplate,
 } from "framer-motion";
 import {
   Users,
@@ -5685,6 +5687,7 @@ interface ProofReview {
   winRateJump?: boolean;
   cleanStreak?: boolean;
   ruleBar?: boolean;
+  verifiedLedger?: boolean;
 }
 
 const PROOF_COLUMNS: ProofReview[][] = [
@@ -5724,6 +5727,7 @@ const PROOF_COLUMNS: ProofReview[][] = [
       init: "VS",
       broker: "Vantage MT5 · XAU/USD",
       outcome: "+$4,120 / Mo Verified",
+      verifiedLedger: true,
       text: "Everyone here connects live MT5 accounts so numbers can't be faked. No screenshots, no hindsight bias — just real execution logs.",
     },
   ],
@@ -5759,21 +5763,286 @@ const SUPPORTED_DESKS = [
   "Vantage",
 ];
 
+function Proof3DCard({
+  item,
+  colIdx,
+  cardIdx,
+}: {
+  item: ProofReview;
+  colIdx: number;
+  cardIdx: number;
+}) {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const rawX = useMotionValue(0);
+  const rawY = useMotionValue(0);
+  const rotateX = useSpring(useTransform(rawY, [-0.5, 0.5], [6.5, -6.5]), {
+    stiffness: 220,
+    damping: 22,
+  });
+  const rotateY = useSpring(useTransform(rawX, [-0.5, 0.5], [-7.5, 7.5]), {
+    stiffness: 220,
+    damping: 22,
+  });
+  const shineX = useSpring(useTransform(rawX, [-0.5, 0.5], [15, 85]), {
+    stiffness: 180,
+    damping: 24,
+  });
+  const shineY = useSpring(useTransform(rawY, [-0.5, 0.5], [15, 85]), {
+    stiffness: 180,
+    damping: 24,
+  });
+  const spotlightBg = useMotionTemplate`radial-gradient(300px circle at ${shineX}% ${shineY}%, ${
+    item.featured ? "rgba(96,165,250,0.22)" : "rgba(37,99,235,0.09)"
+  }, transparent 72%)`;
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = cardRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    rawX.set((e.clientX - rect.left) / rect.width - 0.5);
+    rawY.set((e.clientY - rect.top) / rect.height - 0.5);
+  };
+
+  const handleMouseLeave = () => {
+    rawX.set(0);
+    rawY.set(0);
+  };
+
+  const corners =
+    colIdx === 2
+      ? "rounded-[14px_28px_14px_28px]"
+      : colIdx === 1 && item.featured
+      ? "rounded-[28px]"
+      : "rounded-[28px_14px_28px_14px]";
+
+  const cardNumber = `0${colIdx * 2 + cardIdx + 1}`;
+  const isDark = Boolean(item.featured);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.2 }}
+      transition={{
+        duration: 0.5,
+        delay: colIdx * 0.08 + cardIdx * 0.1,
+        ease: EASE_OUT,
+      }}
+      style={{ perspective: 1150 }}
+      className="group relative"
+    >
+      <motion.div
+        ref={cardRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        style={{
+          rotateX,
+          rotateY,
+          transformStyle: "preserve-3d",
+          boxShadow: isDark
+            ? "0 28px 54px -18px rgba(15,23,42,0.48), 0 10px 0 -2px #091020, 0 10px 0 -1px rgba(59,130,246,0.38), inset 0 1px 0 rgba(255,255,255,0.18)"
+            : "0 22px 42px -18px rgba(15,23,42,0.13), 0 8px 0 -2px #E5EAF2, 0 9px 0 -2px rgba(148,163,184,0.22), inset 0 1px 0 rgba(255,255,255,1)",
+        }}
+        whileHover={{ y: -6, scale: 1.012 }}
+        transition={{ type: "spring", stiffness: 260, damping: 22 }}
+        className={`relative overflow-hidden ${corners} border p-5 sm:p-6 flex flex-col justify-between gap-4 will-change-transform ${
+          isDark
+            ? "bg-gradient-to-br from-[#0A1120] via-[#0F1B33] to-[#0B1426] border-blue-400/30 text-white"
+            : "bg-gradient-to-br from-[#FFFFFF] via-[#FCFDFF] to-[#F4F7FC] border-[#DDE3EE] hover:border-blue-300/80 text-slate-900"
+        }`}
+      >
+        {/* Dynamic Cursor-Tracked Specular 3D Sheen */}
+        <motion.div
+          aria-hidden="true"
+          style={{ background: spotlightBg }}
+          className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+        />
+
+        {/* Subtle Architectural Grid & Corner Ink Flourish */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 opacity-[0.03] ${
+            isDark
+              ? "bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px]"
+              : "bg-[radial-gradient(#0f172a_1px,transparent_1px)] [background-size:18px_18px]"
+          }`}
+        />
+
+        {/* Top Header: Raised 3D Stamp + Outcome Receipt Pill */}
+        <div
+          style={{ transform: "translateZ(18px)" }}
+          className="relative flex items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider border ${
+                isDark
+                  ? "bg-white/10 border-white/15 text-blue-200"
+                  : "bg-slate-100 border-slate-200/80 text-slate-500"
+              }`}
+            >
+              #{cardNumber}
+            </span>
+            <div className="flex items-center gap-0.5 text-amber-400" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((s) => (
+                <svg key={s} viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5 drop-shadow-sm">
+                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.967a1 1 0 00.95.69h4.172c.969 0 1.371 1.24.588 1.81l-3.375 2.453a1 1 0 00-.364 1.118l1.287 3.966c.3.922-.755 1.688-1.538 1.118l-3.376-2.453a1 1 0 00-1.175 0l-3.376 2.453c-.783.57-1.838-.196-1.538-1.118l1.287-3.966a1 1 0 00-.364-1.118L2.05 9.394c-.783-.57-.38-1.81.588-1.81h4.172a1 1 0 00.95-.69l1.286-3.967z" />
+                </svg>
+              ))}
+            </div>
+          </div>
+
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold shrink-0 border shadow-sm ${
+              isDark
+                ? "bg-emerald-400/15 border-emerald-400/35 text-emerald-300"
+                : "bg-emerald-50 border-emerald-200/90 text-emerald-700"
+            }`}
+          >
+            {item.outcome}
+          </span>
+        </div>
+
+        {/* Quote */}
+        <p
+          style={{ transform: "translateZ(12px)" }}
+          className={`relative text-[13.8px] leading-relaxed font-normal ${
+            isDark ? "text-slate-200" : "text-slate-700"
+          }`}
+        >
+          &ldquo;{item.text}&rdquo;
+        </p>
+
+        {/* Bespoke Raised 3D Proof Telemetry Well */}
+        <div style={{ transform: "translateZ(20px)" }} className="relative">
+          {item.winRateJump && (
+            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 flex items-center justify-between text-[10.5px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
+              <span className="text-slate-500">
+                Before: <strong className="text-slate-700 font-mono">42%</strong>
+              </span>
+              <span className="h-px flex-1 mx-2 bg-gradient-to-r from-slate-300 to-emerald-500" />
+              <span className="text-emerald-700 font-bold font-mono">Now: 67% (+25%)</span>
+            </div>
+          )}
+
+          {item.equitySpark && (
+            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 flex items-center justify-between gap-3 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
+              <div>
+                <div className="text-[9.5px] font-mono uppercase text-slate-400">30d Curve</div>
+                <div className="text-[12px] font-bold font-mono text-emerald-600">+18.4% Net</div>
+              </div>
+              <svg viewBox="0 0 96 28" className="w-24 h-6 overflow-visible" aria-hidden="true">
+                <motion.path
+                  d="M 2 24 L 18 19 L 34 21 L 50 13 L 68 9 L 82 5 L 94 2"
+                  fill="none"
+                  stroke="#10B981"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  initial={{ pathLength: 0 }}
+                  whileInView={{ pathLength: 1 }}
+                  viewport={{ once: true, amount: 0.5 }}
+                  transition={{ duration: 0.9, ease: EASE_OUT }}
+                />
+                <circle cx="94" cy="2" r="2.5" fill="#10B981" />
+              </svg>
+            </div>
+          )}
+
+          {item.featured && (
+            <div className="rounded-xl bg-white/[0.07] border border-white/15 backdrop-blur-sm px-3.5 py-2.5 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-white">Nov 2026 Leaderboard Certificate</span>
+                <span className="font-mono font-bold text-emerald-300">Rank #1 ✓</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  whileInView={{ width: "96%" }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.9, ease: EASE_OUT }}
+                  className="h-full rounded-full bg-gradient-to-r from-blue-400 via-cyan-300 to-emerald-400"
+                />
+              </div>
+            </div>
+          )}
+
+          {item.verifiedLedger && (
+            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 flex items-center justify-between text-[10.5px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
+              <span className="font-medium text-slate-600">Broker Execution Sync</span>
+              <span className="font-mono font-bold text-[#2563EB]">48 Trades · 0 Edits</span>
+            </div>
+          )}
+
+          {item.cleanStreak && (
+            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 flex items-center justify-between text-[10.5px] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
+              <span className="font-medium text-slate-600">Cooldown Locks Respected</span>
+              <span className="inline-flex items-center gap-1">
+                {[0, 1, 2, 3, 4].map((d) => (
+                  <span key={d} className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.5)]" />
+                ))}
+              </span>
+            </div>
+          )}
+
+          {item.ruleBar && (
+            <div className="rounded-xl bg-white border border-slate-200/90 px-3 py-2 space-y-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="flex justify-between text-[10px]">
+                <span className="text-slate-500 font-medium">Discipline Consistency</span>
+                <span className="font-mono font-bold text-[#2563EB]">96 / 100</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                <div className="h-full w-[96%] rounded-full bg-gradient-to-r from-[#2563EB] to-sky-400" />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Author Row + Broker Tag */}
+        <div
+          style={{ transform: "translateZ(14px)" }}
+          className={`relative flex items-center justify-between gap-2 pt-3 border-t ${
+            isDark ? "border-white/10" : "border-slate-200/70"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className={`w-8 h-8 rounded-[12px_5px_12px_5px] text-[10.5px] font-bold inline-flex items-center justify-center shrink-0 shadow-sm ${
+                isDark
+                  ? "bg-gradient-to-br from-blue-500 to-indigo-600 text-white border border-blue-300/30"
+                  : "bg-slate-900 text-white"
+              }`}
+            >
+              {item.init}
+            </span>
+            <div className="min-w-0">
+              <div
+                className={`text-[13px] font-semibold truncate leading-tight ${
+                  isDark ? "text-white" : "text-slate-950"
+                }`}
+              >
+                {item.name}
+              </div>
+              <div className={`text-[11px] truncate ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+                {item.role}
+              </div>
+            </div>
+          </div>
+          <span
+            className={`text-[10px] font-mono shrink-0 ${
+              isDark ? "text-blue-200/75" : "text-slate-400"
+            }`}
+          >
+            {item.broker}
+          </span>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
 function Social() {
   const proofRef = useRef<HTMLElement | null>(null);
   const inView = useInView(proofRef, { once: true, amount: 0.16 });
   const [countPct, setCountPct] = useState(0);
-
-  const { scrollYProgress } = useScroll({
-    target: proofRef,
-    offset: ["start 82%", "end 38%"],
-  });
-  const smoothScroll = useSpring(scrollYProgress, {
-    stiffness: 95,
-    damping: 26,
-    restDelta: 0.001,
-  });
-  const proofRibbonLen = useTransform(smoothScroll, [0.06, 0.85], [0.05, 1]);
 
   useEffect(() => {
     if (!inView) return;
@@ -5790,9 +6059,6 @@ function Social() {
   const ruleAdherence = Math.round(94 * countPct);
   const reviewCount = Math.round(1420 * countPct).toLocaleString();
 
-  const proofRibbonPath =
-    "M 185 52 C 255 52, 278 12, 316 20 C 344 26, 330 48, 308 40 C 288 32, 326 10, 405 18 C 468 24, 520 14, 580 14 C 640 14, 695 24, 755 18 C 834 10, 872 32, 852 40 C 830 48, 816 26, 844 20 C 882 12, 905 58, 975 58";
-
   return (
     <section ref={proofRef} id="wall-of-fame" className="py-20 sm:py-28 relative overflow-x-clip bg-white">
       <div className="max-w-[1160px] mx-auto px-4 sm:px-7">
@@ -5807,29 +6073,18 @@ function Social() {
           className="mb-10 sm:mb-12"
         />
 
-        {/* Top Verified Rating & Trust Benchmark Strip (Sculpted Leaf Geometry) */}
+        {/* Top Verified Rating & Trust Benchmark Strip (3D Dimensional Dock) */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.45, ease: EASE_OUT }}
-          className="relative overflow-hidden rounded-[26px_12px_26px_12px] border border-[#E4E4E4] bg-gradient-to-br from-[#FAFAFC] via-white to-[#F6F9FF] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-[0_14px_36px_-18px_rgba(15,23,42,0.08)]"
+          style={{
+            boxShadow:
+              "0 22px 46px -20px rgba(15,23,42,0.12), 0 7px 0 -2px #E5EAF2, inset 0 1px 0 rgba(255,255,255,1)",
+          }}
+          className="relative overflow-hidden rounded-[26px_12px_26px_12px] border border-[#DDE3EE] bg-gradient-to-br from-[#FAFAFC] via-white to-[#F4F8FF] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center mb-10 sm:mb-12"
         >
-          {/* Decorative Corner Curl Flourish */}
-          <svg
-            viewBox="0 0 72 24"
-            fill="none"
-            aria-hidden="true"
-            className="pointer-events-none absolute top-2.5 right-4 w-14 h-5 opacity-30"
-          >
-            <path
-              d="M 4 20 C 16 4, 30 4, 38 12 C 44 18, 35 22, 31 17 C 27 12, 36 5, 52 9 C 60 11, 65 15, 68 12"
-              stroke="#2563EB"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-          </svg>
-
           {/* Verified Review Score (Left 4 Cols) */}
           <div className="lg:col-span-4 lg:border-r lg:border-[#E4E4E4] lg:pr-6 flex items-center justify-between lg:justify-start gap-4">
             <div>
@@ -5847,7 +6102,7 @@ function Social() {
                 From <strong className="text-slate-800 font-semibold tabular-nums">{reviewCount}+</strong> verified trader reviews
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-700 shrink-0">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-700 shrink-0 shadow-sm">
               <CheckCircle2 className="w-3.5 h-3.5" />
               MT5 Audited
             </span>
@@ -5876,228 +6131,27 @@ function Social() {
           </div>
         </motion.div>
 
-        {/* Scroll-Drawn Curly Connecting Arc Between Benchmark & Columns */}
-        <div className="hidden md:block relative max-w-[1160px] mx-auto -my-1">
-          <svg viewBox="0 0 1160 66" fill="none" className="w-full h-[58px] overflow-visible" aria-hidden="true">
-            <defs>
-              <linearGradient id="proofCurlyInk" x1="180" y1="0" x2="980" y2="0" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#2563EB" />
-                <stop offset="50%" stopColor="#3B82F6" />
-                <stop offset="100%" stopColor="#10B981" />
-              </linearGradient>
-            </defs>
-            <path d={proofRibbonPath} stroke="#E2E8F0" strokeWidth="1.8" strokeLinecap="round" />
-            <motion.path
-              d={proofRibbonPath}
-              stroke="rgba(37,99,235,0.14)"
-              strokeWidth="6"
-              strokeLinecap="round"
-              style={{ pathLength: proofRibbonLen }}
-            />
-            <motion.path
-              d={proofRibbonPath}
-              stroke="url(#proofCurlyInk)"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              style={{ pathLength: proofRibbonLen }}
-            />
-            {[
-              { cx: 185, cy: 52, c: "#2563EB" },
-              { cx: 580, cy: 14, c: "#3B82F6" },
-              { cx: 975, cy: 58, c: "#10B981" },
-            ].map((node, i) => (
-              <g key={i}>
-                <circle cx={node.cx} cy={node.cy} r="10" fill="rgba(37,99,235,0.12)" />
-                <circle cx={node.cx} cy={node.cy} r="5.5" fill={node.c} stroke="#FFFFFF" strokeWidth="2" />
-              </g>
-            ))}
-          </svg>
-        </div>
-
-        {/* Staggered Wave 3-Column Masonry Wall with Curly Vertical Threading */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 items-start">
+        {/* Staggered 3D Tactile Proof Cards Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-7 items-start">
           {PROOF_COLUMNS.map((col, colIdx) => {
             const colStagger = colIdx === 1 ? "md:mt-0" : colIdx === 0 ? "md:mt-6" : "md:mt-8";
             return (
-              <div key={colIdx} className={`flex flex-col ${colStagger}`}>
-                {col.map((item, cardIdx) => {
-                  const corners =
-                    colIdx === 2
-                      ? "rounded-[12px_24px_12px_24px]"
-                      : colIdx === 1 && item.featured
-                      ? "rounded-[26px]"
-                      : "rounded-[24px_12px_24px_12px]";
-
-                  return (
-                    <React.Fragment key={item.name}>
-                      <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        viewport={{ once: true, amount: 0.2 }}
-                        transition={{
-                          duration: 0.48,
-                          delay: colIdx * 0.1 + cardIdx * 0.12,
-                          ease: EASE_OUT,
-                        }}
-                        className={`relative overflow-hidden ${corners} border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 hover:shadow-[0_20px_44px_-18px_rgba(37,99,235,0.18)] ${
-                          item.featured
-                            ? "bg-gradient-to-b from-[#F4F8FF] via-white to-white border-[#2563EB]/35 ring-1 ring-[#2563EB]/10 shadow-[0_22px_48px_-18px_rgba(37,99,235,0.22)]"
-                            : "bg-white border-[#E4E4E4] hover:border-blue-300/70 shadow-[0_8px_24px_-14px_rgba(15,23,42,0.06)]"
-                        }`}
-                      >
-                        {/* Subtle Curly Flourish Accent on Each Card */}
-                        <svg
-                          viewBox="0 0 26 16"
-                          fill="none"
-                          aria-hidden="true"
-                          className={`pointer-events-none absolute top-2 ${
-                            colIdx === 2 ? "left-3 -scale-x-100" : "right-3"
-                          } w-5 h-3 opacity-25`}
-                        >
-                          <path
-                            d="M 2 12 C 6 2, 14 2, 17 7 C 19 10, 15 12, 13 10 C 11 8, 14 5, 22 6"
-                            stroke="#2563EB"
-                            strokeWidth="1.35"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-
-                        {/* Card Top: Stars + Outcome Receipt Badge */}
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-0.5 text-amber-500" aria-hidden="true">
-                            {[0, 1, 2, 3, 4].map((s) => (
-                              <svg key={s} viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5">
-                                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.967a1 1 0 00.95.69h4.172c.969 0 1.371 1.24.588 1.81l-3.375 2.453a1 1 0 00-.364 1.118l1.287 3.966c.3.922-.755 1.688-1.538 1.118l-3.376-2.453a1 1 0 00-1.175 0l-3.376 2.453c-.783.57-1.838-.196-1.538-1.118l1.287-3.966a1 1 0 00-.364-1.118L2.05 9.394c-.783-.57-.38-1.81.588-1.81h4.172a1 1 0 00.95-.69l1.286-3.967z" />
-                              </svg>
-                            ))}
-                          </div>
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[10.5px] font-mono font-bold text-emerald-700 shrink-0">
-                            {item.outcome}
-                          </span>
-                        </div>
-
-                        {/* Quote */}
-                        <p className="text-[13.8px] leading-relaxed text-slate-700 font-normal">
-                          &ldquo;{item.text}&rdquo;
-                        </p>
-
-                        {/* Bespoke Proof Telemetry Widget per Card */}
-                        {item.winRateJump && (
-                          <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 px-3 py-2 flex items-center justify-between text-[10.5px]">
-                            <span className="text-slate-500">Before: <strong className="text-slate-700 font-mono">42%</strong></span>
-                            <span className="h-px flex-1 mx-2 bg-gradient-to-r from-slate-300 to-emerald-500" />
-                            <span className="text-emerald-700 font-bold font-mono">Now: 67% (+25%)</span>
-                          </div>
-                        )}
-
-                        {item.equitySpark && (
-                          <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 px-3 py-2 flex items-center justify-between gap-3">
-                            <div>
-                              <div className="text-[9.5px] font-mono uppercase text-slate-400">30d Curve</div>
-                              <div className="text-[12px] font-bold font-mono text-emerald-600">+18.4% Net</div>
-                            </div>
-                            <svg viewBox="0 0 96 28" className="w-24 h-6 overflow-visible" aria-hidden="true">
-                              <motion.path
-                                d="M 2 24 L 18 19 L 34 21 L 50 13 L 68 9 L 82 5 L 94 2"
-                                fill="none"
-                                stroke="#10B981"
-                                strokeWidth="1.9"
-                                strokeLinecap="round"
-                                initial={{ pathLength: 0 }}
-                                whileInView={{ pathLength: 1 }}
-                                viewport={{ once: true, amount: 0.5 }}
-                                transition={{ duration: 0.9, ease: EASE_OUT }}
-                              />
-                              <circle cx="94" cy="2" r="2.3" fill="#10B981" />
-                            </svg>
-                          </div>
-                        )}
-
-                        {item.featured && (
-                          <div className="rounded-xl bg-white border border-blue-200/80 px-3.5 py-2.5 space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="font-semibold text-slate-900">Nov 2026 Leaderboard Certificate</span>
-                              <span className="font-mono font-bold text-[#2563EB]">Rank #1 ✓</span>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                              <motion.div
-                                initial={{ width: 0 }}
-                                whileInView={{ width: "96%" }}
-                                viewport={{ once: true }}
-                                transition={{ duration: 0.9, ease: EASE_OUT }}
-                                className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-emerald-500"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {item.cleanStreak && (
-                          <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 px-3 py-2 flex items-center justify-between text-[10.5px]">
-                            <span className="font-medium text-slate-600">Cooldown Locks Respected</span>
-                            <span className="inline-flex items-center gap-1">
-                              {[0, 1, 2, 3, 4].map((d) => (
-                                <span key={d} className="w-2 h-2 rounded-full bg-emerald-500" />
-                              ))}
-                            </span>
-                          </div>
-                        )}
-
-                        {item.ruleBar && (
-                          <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 px-3 py-2 space-y-1">
-                            <div className="flex justify-between text-[10px]">
-                              <span className="text-slate-500 font-medium">Discipline Consistency</span>
-                              <span className="font-mono font-bold text-[#2563EB]">96 / 100</span>
-                            </div>
-                            <div className="h-1 rounded-full bg-slate-200 overflow-hidden">
-                              <div className="h-full w-[96%] rounded-full bg-[#2563EB]" />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Author Row + Broker Tag */}
-                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-8 h-8 rounded-[12px_5px_12px_5px] bg-slate-900 text-white text-[10.5px] font-bold inline-flex items-center justify-center shrink-0">
-                              {item.init}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-[13px] font-semibold text-slate-950 truncate leading-tight">
-                                {item.name}
-                              </div>
-                              <div className="text-[11px] text-slate-500 truncate">{item.role}</div>
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                            {item.broker}
-                          </span>
-                        </div>
-                      </motion.div>
-
-                      {/* Vertical Curly Loop Thread Connecting Top & Bottom Proof Card in Column */}
-                      {cardIdx === 0 && (
-                        <div className="flex justify-center py-0.5" aria-hidden="true">
-                          <svg viewBox="0 0 36 28" fill="none" className="w-8 h-6 overflow-visible">
-                            <path
-                              d="M 18 1 C 18 8, 28 9, 25 14 C 22 19, 10 15, 13 10 C 15 6, 18 16, 18 27"
-                              stroke="#CBD5E1"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                            />
-                            <circle cx="18" cy="2" r="2" fill="#2563EB" />
-                            <circle cx="18" cy="26" r="2" fill="#10B981" />
-                          </svg>
-                        </div>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
+              <div key={colIdx} className={`flex flex-col gap-6 sm:gap-7 ${colStagger}`}>
+                {col.map((item, cardIdx) => (
+                  <Proof3DCard
+                    key={item.name}
+                    item={item}
+                    colIdx={colIdx}
+                    cardIdx={cardIdx}
+                  />
+                ))}
               </div>
             );
           })}
         </div>
 
         {/* Clean Broker & Prop Firm Verification Strip */}
-        <div className="mt-10 pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
+        <div className="mt-12 pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
           <span className="text-[12px] font-medium text-slate-400">
             Verified execution feeds across 40+ brokers &amp; prop desks
           </span>
