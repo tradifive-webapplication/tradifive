@@ -20,12 +20,8 @@ export default function PublicNavbar({
   const location = useLocation();
   const isHome = location.pathname === "/";
   const isFeaturesActive = location.pathname === "/" && location.hash === "#features";
-  const isJournalActive = location.pathname === "/features/smart-journal";
-  const isRiskGuardActive = location.pathname === "/features/risk-guard";
   const isAppActive = location.pathname === "/download";
   const isContactActive = location.pathname === "/contact";
-  const isAiActive = location.pathname === "/features/tradifive-ai";
-  const isCommunityActive = location.pathname === "/features/community-hub";
   const [scrolled, setScrolled] = useState(false);
   const [inLightZone, setInLightZone] = useState(alwaysLight);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -403,34 +399,6 @@ export default function PublicNavbar({
             >
               Features
             </a>
-
-            <Link
-              to="/features/smart-journal"
-              className={`nav-link-item ${isJournalActive ? "active" : ""}`}
-            >
-              Journal
-            </Link>
-
-            <Link
-              to="/features/risk-guard"
-              className={`nav-link-item ${isRiskGuardActive ? "active" : ""}`}
-            >
-              Risk Guard
-            </Link>
-
-            <Link
-              to="/features/tradifive-ai"
-              className={`nav-link-item ${isAiActive ? "active" : ""}`}
-            >
-              TradiFive AI
-            </Link>
-
-            <Link
-              to="/features/community-hub"
-              className={`nav-link-item ${isCommunityActive ? "active" : ""}`}
-            >
-              Community
-            </Link>
 
             <a
               href={isHome ? "#pricing" : "/#pricing"}
