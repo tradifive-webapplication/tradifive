@@ -661,12 +661,12 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
             <div className="flex items-center justify-between px-1.5 pt-1.5 border-t border-slate-200/60">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="relative w-7 h-7 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                  NH
+                  RM
                   <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 border border-white" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-[10.5px] font-semibold text-slate-900 truncate">
-                    Nikhil Harake
+                    Rohan Mehta
                   </div>
                   <div className="text-[9px] text-emerald-600 font-medium">
                     Online
@@ -2600,7 +2600,7 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
                     })()}
                   </div>
 
-                  {/* Elite + Nikhil Harake Footer */}
+                  {/* Elite + User Profile Footer */}
                   <div className="space-y-2">
                     <div
                       className={`rounded-xl border p-2 space-y-1.5 ${
@@ -2623,11 +2623,11 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
                     <div className="flex items-center justify-between px-1 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <div className="relative w-6 h-6 rounded-full bg-slate-900 text-white text-[8.5px] font-bold flex items-center justify-center shrink-0">
-                          NH
+                          RM
                           <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500 border border-white" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-[9.5px] font-semibold truncate">Nikhil Harake</div>
+                          <div className="text-[9.5px] font-semibold truncate">Rohan Mehta</div>
                           <div className="text-[8px] text-emerald-600 font-medium">Online</div>
                         </div>
                       </div>
@@ -3288,7 +3288,7 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
                               <div className={`rounded-[13px] p-2.5 border space-y-1.5 ${isDarkFocus ? "bg-[#17171A] border-white/[0.08]" : "bg-white border-[#E4E4E4]"}`}>
                                 <div className="text-[9px] font-bold">Top Disciplined</div>
                                 {[
-                                  { n: "Nikhil H.", sub: "42 trades", s: `${94 + (liveTick % 2)} Score` },
+                                  { n: "Rohan M.", sub: "42 trades", s: `${94 + (liveTick % 2)} Score` },
                                   { n: "Arjun M.", sub: "31 trades", s: "91% Win" },
                                   { n: "Sara K.", sub: "28 trades", s: "89 Score" },
                                 ].map((t) => (
@@ -5092,14 +5092,14 @@ function HowItWorks() {
         <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 p-3 space-y-2">
           <div className="flex items-center gap-2.5">
             <span className="w-7 h-7 rounded-full bg-slate-900 text-white text-[10px] font-bold inline-flex items-center justify-center shrink-0">
-              NH
+              RM
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[11.5px] font-semibold text-slate-900 leading-tight truncate">
-                Nikhil Harake
+                Rohan Mehta
               </div>
               <div className="text-[10px] text-slate-400 font-mono truncate">
-                @nikhil_harake · USD
+                @rohan_mehta · USD
               </div>
             </div>
             <span
