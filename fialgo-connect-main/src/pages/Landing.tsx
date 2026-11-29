@@ -1707,7 +1707,7 @@ function Hero({
       {/* Top Space Horizon Image + Crisp Twinkling Cosmic Starfield */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[830px] sm:h-[1020px] overflow-hidden"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[890px] sm:h-[1080px] overflow-hidden"
         style={{ backgroundColor: "#01030A" }}
       >
         <img
@@ -1719,7 +1719,7 @@ function Hero({
             maskImage:
               "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.4) 14%, black 32%, black 100%)",
           }}
-          className="w-full h-full object-cover object-center translate-y-[78px] sm:translate-y-[150px] scale-[1.12] sm:scale-[1.14] select-none"
+          className="w-full h-full object-cover object-center translate-y-[104px] sm:translate-y-[172px] scale-[1.12] sm:scale-[1.14] select-none"
         />
 
         {/* Soft Full-Container Atmospheric Glow (zero sharp box edges, fades completely to transparent) */}
@@ -1871,8 +1871,8 @@ function Hero({
         />
       </div>
 
-      {/* Centered Hero Stack (shifted gently lower with balanced subheadline & generous space above Dashboard) */}
-      <div className="relative z-10 max-w-[1220px] mx-auto px-3.5 sm:px-6 pt-28 sm:pt-44 pb-10 sm:pb-16 flex flex-col items-center text-center">
+      {/* Centered Hero Stack (shifted lower with generous space above Dashboard) */}
+      <div className="relative z-10 max-w-[1220px] mx-auto px-3.5 sm:px-6 pt-32 sm:pt-48 pb-10 sm:pb-16 flex flex-col items-center text-center">
         {/* Dynamic Announcement & Launch Offer Pill */}
         <motion.button
           type="button"
@@ -2031,12 +2031,12 @@ function Hero({
         </motion.p>
 
         {/* Lowered Sleek Glass AI Coach Composer */}
-        <div className="w-full mt-7 sm:mt-12">
+        <div className="w-full mt-8 sm:mt-14">
           <HeroAICoachBox onStart={onStart} />
         </div>
 
         {/* Lowered Crisp Steady Live HD Dashboard Showcase */}
-        <div id="hero-white-zone" className="w-full mt-9 sm:mt-[92px]">
+        <div id="hero-white-zone" className="w-full mt-16 sm:mt-[116px]">
           <HeroDashboard onStart={onStart} />
         </div>
       </div>
