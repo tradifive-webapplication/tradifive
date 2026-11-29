@@ -192,6 +192,7 @@ export default function Settings() {
       if (!rawTab) return 'profile';
       if (rawTab === 'plan') return 'subscription';
       if (rawTab === 'profiles') return 'profile';
+      if (rawTab === 'security') return 'account';
       if (rawTab === 'privacy' || rawTab === 'data' || rawTab === 'data-privacy') return 'data-privacy';
       if (rawTab === 'delete-history' || rawTab === 'history') return 'delete-history';
       if (rawTab === 'channel') return 'profile';
@@ -1451,10 +1452,28 @@ export default function Settings() {
             return;
          }
          const userId = user.id;
+         let serverErased = false;
          try {
-            await supabase.rpc('delete_user_account');
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session?.access_token) {
+               const delRes = await fetch('/api/delete-account', {
+                  method: 'POST',
+                  headers: {
+                     'Content-Type': 'application/json',
+                     Authorization: `Bearer ${session.access_token}`,
+                  },
+               });
+               if (delRes.ok) serverErased = true;
+            }
          } catch {
-            // Fallback row cleanup below
+            // Fall back to RPC / client cleanup below
+         }
+         if (!serverErased) {
+            try {
+               await supabase.rpc('delete_user_account');
+            } catch {
+               // Fallback row cleanup below
+            }
          }
          await Promise.allSettled([
             supabase.from('social_follows').delete().or(`follower_id.eq.${userId},following_id.eq.${userId}`),
@@ -1793,15 +1812,20 @@ export default function Settings() {
          });
 
          try {
-            const { data: { user } } = await supabase.auth.getUser();
+            const { data: { session } } = await supabase.auth.getSession();
+            const user = session?.user;
             let deployed = false;
             let deployData: any = null;
             let errMsg = '';
 
             try {
+               const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+               if (session?.access_token) {
+                  headers.Authorization = `Bearer ${session.access_token}`;
+               }
                const res = await fetch('/api/deploy-metaapi', {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
+                  headers,
                   body: JSON.stringify({
                      accountNumber: cleanAccount,
                      masterPassword: cleanPassword,

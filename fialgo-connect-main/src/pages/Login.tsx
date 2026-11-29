@@ -49,6 +49,7 @@ export default function Login() {
   const [isResetSent, setIsResetSent] = useState(false);
   const [lockoutSeconds, setLockoutSeconds] = useState(0);
   const [tempUser, setTempUser] = useState<any>(null);
+  const [mfaChallenge, setMfaChallenge] = useState<{ factorId: string; challengeId: string } | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
   useEffect(() => {
@@ -78,9 +79,9 @@ export default function Login() {
       }
     }
 
-    // CRITICAL: Never sign out if returning from OAuth (OAuth may contain type=signup or access_token)
-    const isOAuth = hash.includes('access_token=') || searchParams.has('code');
-    const isSignupCallback = !isOAuth && (verifiedParam === 'true' || (hash.includes('type=signup') && !hash.includes('access_token=')) || hash.includes('confirmation_token'));
+    // Handle explicit email verification redirects before checking generic OAuth callbacks
+    const isOAuth = (hash.includes('access_token=') || searchParams.has('code')) && verifiedParam !== 'true';
+    const isSignupCallback = verifiedParam === 'true' || (!isOAuth && ((hash.includes('type=signup') && !hash.includes('access_token=')) || hash.includes('confirmation_token')));
     if (isSignupCallback) {
       setIsLogin(true);
       setStep('auth');
@@ -140,9 +141,10 @@ export default function Login() {
       }
     }
 
-    // Only auto-finalize if an explicit OAuth callback code or access_token is present in URL hash/params
+    const verifiedParam = params.get('verified');
+    // Only auto-finalize if an explicit OAuth callback code or access_token is present and NOT an email signup confirmation
     const hash = window.location.hash || '';
-    const hasOAuthReturn = hash.includes('access_token=') || params.has('code');
+    const hasOAuthReturn = verifiedParam !== 'true' && (hash.includes('access_token=') || params.has('code'));
 
     if (hasOAuthReturn) {
       const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
@@ -299,8 +301,29 @@ export default function Login() {
     }
 
     try {
-      const isSignup = step === 'verify_signup';
       const cleanToken = otpCode.trim();
+
+      // Supabase TOTP MFA verification flow
+      if (step === 'otp' && mfaChallenge) {
+        const { error: mfaError } = await supabase.auth.mfa.verify({
+          factorId: mfaChallenge.factorId,
+          challengeId: mfaChallenge.challengeId,
+          code: cleanToken,
+        });
+        if (mfaError) {
+          otpLimiter.recordFailedAttempt();
+          const remaining = otpLimiter.attemptsRemaining();
+          toast.error(`Invalid authenticator code. ${remaining > 0 ? `${remaining} attempt${remaining === 1 ? '' : 's'} remaining.` : 'Temporarily locked.'}`);
+          setIsLoading(false);
+          return;
+        }
+        otpLimiter.reset();
+        setMfaChallenge(null);
+        await finalizeLogin(tempUser);
+        return;
+      }
+
+      const isSignup = step === 'verify_signup';
 
       // Verify using Supabase server-side email OTP
       let { data, error } = await supabase.auth.verifyOtp({
@@ -333,16 +356,9 @@ export default function Login() {
         // Create profile now that the user is actually authenticated
         if (isSignup && tempUser.profileData) {
           await supabase.from('profiles').upsert(tempUser.profileData, { onConflict: 'id' });
-          if (tempUser.referralCode) {
-            await supabase.rpc('register_referral', { 
-              referral_code_input: tempUser.referralCode, 
-              new_user_id: tempUser.profileData.id 
-            });
-          }
         }
 
         if (isSignup) {
-          // As requested: Once email is verified, sign out and transition to Login so they log in with credentials
           await supabase.auth.signOut().catch(() => {});
           setStep('auth');
           setIsLogin(true);
@@ -465,25 +481,16 @@ export default function Login() {
             created_at: new Date().toISOString(),
           };
 
-          // Pre-populate profile record
-          try {
-            await supabase.from('profiles').upsert(profileData, { onConflict: 'id' });
-          } catch (profileErr) {
-            console.warn("Profile pre-creation warning:", profileErr);
-          }
-
-          if (referralCode) {
+          // Only upsert profile immediately if signup returned an authenticated session
+          if (data.session) {
             try {
-              await supabase.rpc('register_referral', {
-                referral_code_input: referralCode,
-                new_user_id: data.user.id
-              });
-            } catch (refErr) {
-              console.warn("Referral registration warning:", refErr);
+              await supabase.from('profiles').upsert(profileData, { onConflict: 'id' });
+            } catch (profileErr) {
+              console.warn("Profile pre-creation warning:", profileErr);
             }
           }
 
-          // In all cases, sign out immediately so the user verifies email and logs in as requested
+          // Sign out so user verifies email and signs in cleanly
           await supabase.auth.signOut().catch(() => {});
 
           setTempUser({ 
@@ -531,37 +538,33 @@ export default function Login() {
             }
           }
         } else {
-          // Check if 2FA is enabled for this user
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('two_factor_enabled')
-            .eq('id', data.user.id)
-            .single();
+          // Enforce real Supabase TOTP MFA if the user has a verified authenticator factor
+          const { data: mfaList } = await supabase.auth.mfa.listFactors();
+          const verifiedTotp = mfaList?.totp?.find((f: any) => f.status === 'verified');
 
-          if (profile?.two_factor_enabled) {
-            // Send a server-side email OTP via Supabase Auth
-            const { error: otpError } = await supabase.auth.signInWithOtp({
-              email: cleanEmail,
-              options: { shouldCreateUser: false },
+          if (verifiedTotp) {
+            const { data: challengeData, error: challengeError } = await supabase.auth.mfa.challenge({
+              factorId: verifiedTotp.id,
             });
-
-            if (otpError) {
-              toast.error("Failed to send verification code. Please try again.");
+            if (challengeError || !challengeData?.id) {
+              await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+              toast.error("Could not start 2FA verification challenge. Please try again.");
               setIsLoading(false);
               return;
             }
-
+            setMfaChallenge({ factorId: verifiedTotp.id, challengeId: challengeData.id });
             setTempUser(data.user);
+            setOtpCode("");
             setStep('otp');
-            toast.info("2FA Verification Required", {
-              description: "A 6-digit verification code has been sent to your email.",
+            toast.info("2FA Authenticator Required", {
+              description: "Enter the 6-digit code from your authenticator app.",
               duration: 10000,
             });
             setIsLoading(false);
             return;
           }
 
-          // No 2FA — proceed as normal
+          // No TOTP MFA enabled — proceed cleanly
           await finalizeLogin(data.user);
         }
       }
@@ -1111,6 +1114,9 @@ export default function Login() {
                     <button
                       type="button"
                       onClick={() => {
+                        setMfaChallenge(null);
+                        setTempUser(null);
+                        supabase.auth.signOut({ scope: 'local' }).catch(() => {});
                         setStep('auth');
                         setOtpCode("");
                       }}

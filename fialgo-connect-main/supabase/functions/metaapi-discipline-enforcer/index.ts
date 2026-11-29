@@ -414,8 +414,19 @@ serve(async (req) => {
 
         // Only proceed to close if we have a confirmed violation
         if (violationReason) {
-          console.log(`[SHIELD] Termination command initiated for ticket ${ticketId} on account ${accountId}. Reason: ${violationReason}`);
-          await connection.closePosition(String(ticketId));
+          if (String(ticketId) === 'KILL_SWITCH') {
+            console.log(`[SHIELD] Emergency KILL_SWITCH initiated on account ${accountId}`);
+            const openPositions = await connection.getPositions().catch(() => []);
+            for (const pos of openPositions || []) {
+              const posId = String(pos.id || pos.positionId || pos.ticket || '');
+              if (posId) {
+                await connection.closePosition(posId).catch((e: any) => console.warn('Close position error:', posId, e));
+              }
+            }
+          } else {
+            console.log(`[SHIELD] Termination command initiated for ticket ${ticketId} on account ${accountId}. Reason: ${violationReason}`);
+            await connection.closePosition(String(ticketId));
+          }
           
           // 4. Log the forceful closure in system_logs & risk_breach_logs
           const logMessage = `Discipline Shield Activated: Trade [${ticketId}] auto-closed for rule violation (${violationReason}).`;

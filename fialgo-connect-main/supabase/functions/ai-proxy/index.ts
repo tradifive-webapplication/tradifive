@@ -50,9 +50,14 @@ function isRateLimited(identifier: string): { limited: boolean; retryAfter?: num
 }
 
 function getCorsHeaders(req: Request) {
-  const origin = req.headers.get('origin') || '*';
+  const origin = req.headers.get('origin') || '';
+  const allowed =
+    origin === 'https://www.tradifive.in' ||
+    origin === 'https://tradifive.in' ||
+    origin.endsWith('.vercel.app') ||
+    origin.startsWith('http://localhost:');
   return {
-    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Origin': allowed ? origin : 'https://www.tradifive.in',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   };
@@ -87,7 +92,14 @@ serve(async (req) => {
       user = data.user;
     }
     
-    const userId = user?.id || 'anonymous';
+    if (!user) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Valid user session required for AI Coach.' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const userId = user.id;
 
     // ── Rate limiting (per user) ───────────────────────────────────────────────
     const rlResult = isRateLimited(userId);

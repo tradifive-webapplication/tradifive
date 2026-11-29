@@ -97,24 +97,7 @@ serve(async (req) => {
         }
       }
 
-      // If still not resolved and activation_key has valid format, bind to the most recent user profile
-      if (!user_id && (activation_key?.startsWith('TF-') || account_number)) {
-        const { data: latestProfile } = await supabaseAdmin
-          .from('profiles')
-          .select('id')
-          .order('updated_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (latestProfile) {
-          user_id = latestProfile.id;
-          if (activation_key) {
-            await supabaseAdmin
-              .from('profiles')
-              .update({ activation_key })
-              .eq('id', user_id);
-          }
-        }
-      }
+      // Never bind unmatched activation keys or account numbers to another user's profile
     }
 
     // Step B: Return 401 if neither authorization method is successful
@@ -498,6 +481,8 @@ serve(async (req) => {
               .delete()
               .eq('user_id', user_id)
               .eq('is_pending', true);
+          }
+        }
         // Save real MT5 expert logs to system_logs
         if (expert_logs && Array.isArray(expert_logs) && expert_logs.length > 0) {
           try {

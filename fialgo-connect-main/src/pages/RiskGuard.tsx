@@ -1264,14 +1264,14 @@ export default function RiskGuard() {
           })
           .catch(() => {});
 
-        // Trigger MetaAPI discipline enforcer if live MT5 broker & open trades exist
+        // Trigger MetaAPI discipline enforcer if a live MT5 MetaAPI account is linked
         try {
           const { data: mt5Acct } = await (supabase.from("mt5_accounts") as any)
             .select("metaapi_account_id")
             .eq("user_id", user.id)
             .maybeSingle();
           const metaAccountId = mt5Acct?.metaapi_account_id;
-          if (metaAccountId && openTradesCount > 0) {
+          if (metaAccountId) {
             await supabase.functions
               .invoke("metaapi-discipline-enforcer", {
                 body: { accountId: metaAccountId, ticketId: "KILL_SWITCH" },

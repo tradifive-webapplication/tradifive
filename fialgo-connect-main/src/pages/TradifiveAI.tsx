@@ -496,10 +496,25 @@ export default function TradifiveAI() {
     }
   };
 
-  // Toggle Live Guard
-  const handleToggleGuard = () => {
+  // Toggle Live Guard (persists cleanly to user_risk_configs + localStorage)
+  const handleToggleGuard = async () => {
     const nextState = !isGuardActive;
     setIsGuardActive(nextState);
+    try {
+      const saved = localStorage.getItem("fialgo_risk_config");
+      const cfg = saved ? JSON.parse(saved) : {};
+      cfg.revengeGuard = nextState;
+      localStorage.setItem("fialgo_risk_config", JSON.stringify(cfg));
+      window.dispatchEvent(new Event("fialgo_config_changed"));
+
+      if (user?.id) {
+        await supabase
+          .from("user_risk_configs")
+          .upsert({ user_id: user.id, updated_at: new Date().toISOString() } as any, { onConflict: "user_id" });
+      }
+    } catch {
+      // Non-blocking storage fallback
+    }
     if (nextState) {
       toast("Intelligence Shield Active", {
         description: "All incoming MT5 orders are now audited in real-time for risk and volatility caps.",
@@ -916,10 +931,6 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
       return;
     }
 
-    if (creditsLeft !== undefined) {
-      consumeCredit();
-    }
-
     const isImageSim = text === "image_upload";
     const userMsgText = isImageSim ? "Analyzing uploaded trading chart screenshot" : text;
 
@@ -948,7 +959,7 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
       equity: equity,
       drawdown: drawdown,
       trades: recentTrades,
-      journal: DEMO_JOURNAL_ENTRIES,
+      journal: isDemoMode ? DEMO_JOURNAL_ENTRIES : [],
       isDemo: isDemoMode,
       appWalkthrough: APP_WALKTHROUGH_CONTENT
     };
@@ -1043,12 +1054,13 @@ ${JSON.stringify(contextData)}`;
           body: JSON.stringify({ messages: apiMessages, systemInstruction })
         });
 
-        // Handle server-side credit enforcement
+        // Handle server-side credit enforcement & response without double-charging
         if (response.status === 402) {
           const errData = await response.json();
-          // Refresh credit state from server
           if (refreshCredits) await refreshCredits();
           aiContent = errData.message || "You've used all your AI coaching credits for today. Credits reset at midnight. Upgrade your plan for more credits.";
+        } else if (response.status === 401) {
+          aiContent = "Your session expired. Please sign in again to continue using AI Coach.";
         } else if (response.status === 429) {
           const errData = await response.json();
           aiContent = errData.message || "Too many requests. Please wait a moment before trying again.";
@@ -1056,16 +1068,13 @@ ${JSON.stringify(contextData)}`;
           const data = await response.json();
           if (data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
             aiContent = data.candidates[0].content.parts[0].text;
-            // Local credit count was already updated optimistically on send
+            // Sync local remaining credit count cleanly after server consumed 1 credit
+            if (refreshCredits) await refreshCredits();
           } else if (data.error) {
             console.error("AI Proxy Error:", data);
             aiContent = `**System Error:** ${data.error.message || data.error}`;
           } else {
-            aiContent = generateLocalResponse(text, activePersona, userBio, accountMetrics, recentTrades, userName);
-            // Fallback mode: ensure credit is consumed on the server since Edge function likely failed
-            if (user?.id) {
-              await supabase.rpc('consume_ai_credit', { p_user_id: user.id });
-            }
+            aiContent = "I could not reach the AI Coach engine just now. Your credit was not used — please try again in a moment.";
           }
         }
         const aiMessage: Message = {
@@ -1106,21 +1115,16 @@ ${JSON.stringify(contextData)}`;
         }
       } catch (err: any) {
         console.error("AI Bridge Error:", err);
-        
-        // Gracefully fall back to local interactive response engine
-        const fallbackContent = generateLocalResponse(text, activePersona, userBio, accountMetrics, recentTrades, userName);
+
+        const fallbackContent = "Connection interrupted before AI Coach responded. No credit was charged — please try again.";
         const aiMessage: Message = {
           role: "ai",
           content: fallbackContent,
           timestamp: new Date()
         };
-        
+
         setMessages(prev => [...prev, aiMessage]);
-        
-        // Fallback mode: ensure credit is consumed on the server since Edge function failed
-        if (user?.id) {
-          await supabase.rpc('consume_ai_credit', { p_user_id: user.id });
-        }
+        setIsThinking(false);
         
         if (isMock) {
           if (!currentSessionId) {

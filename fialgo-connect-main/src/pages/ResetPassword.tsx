@@ -4,6 +4,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Lock, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, Eye, EyeOff, Smartphone } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { validatePassword } from "@/lib/sanitize";
 import { toast } from "sonner";
 
 export default function ResetPassword() {
@@ -13,49 +14,81 @@ export default function ResetPassword() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isReady, setIsReady] = useState(true);
+  const [isReady, setIsReady] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
     document.documentElement.classList.remove("dark");
 
-    const search = window.location.search || '';
-    const hash = window.location.hash || '';
-    const params = new URLSearchParams((search || hash).replace(/^#/, '?'));
+    const searchParams = new URLSearchParams(window.location.search || '');
+    const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
 
-    // Check for errors passed in redirect (e.g. expired link)
-    const errorDesc = params.get('error_description') || params.get('error');
+    const errorDesc =
+      searchParams.get('error_description') ||
+      searchParams.get('error') ||
+      hashParams.get('error_description') ||
+      hashParams.get('error');
     if (errorDesc) {
       setErrorMessage(decodeURIComponent(errorDesc.replace(/\+/g, ' ')));
+      setIsReady(false);
       return;
     }
 
-    // If a PKCE authorization code was returned, exchange it for a session
-    const code = params.get('code');
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session) {
+        setIsReady(true);
+        setErrorMessage(null);
+      }
+    });
+
+    const code = searchParams.get('code');
     if (code) {
       setIsLoading(true);
-      supabase.auth.exchangeCodeForSession(code)
-        .then(({ error }) => {
-          if (error) {
-            console.warn('[ResetPassword Exchange Warning]:', error.message);
-            setErrorMessage(error.message);
-          }
-        })
-        .catch((err) => {
-          console.error('[ResetPassword Exchange Error]:', err);
-        })
-        .finally(() => {
+      supabase.auth.getSession().then(async ({ data: { session } }) => {
+        if (session) {
+          setIsReady(true);
           setIsLoading(false);
-        });
+          return;
+        }
+        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        if (error) {
+          setErrorMessage(error.message);
+          setIsReady(false);
+        } else {
+          setIsReady(true);
+        }
+        setIsLoading(false);
+      }).catch((err) => {
+        console.error('[ResetPassword Exchange Error]:', err);
+        setIsLoading(false);
+      });
+    } else {
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session) {
+          setIsReady(true);
+        } else if (!hashParams.get('access_token')) {
+          setErrorMessage('Recovery link is missing or expired. Please request a new password reset link.');
+        }
+      });
     }
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    if (password.length < 6) {
-      toast.error("Password must be at least 6 characters.");
+    if (!isReady) {
+      toast.error("Active password recovery session not found. Request a new reset link.");
+      return;
+    }
+
+    const pwError = validatePassword(password);
+    if (pwError) {
+      toast.error(pwError);
       return;
     }
 

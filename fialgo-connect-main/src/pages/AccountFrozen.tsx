@@ -1,11 +1,16 @@
-import { ShieldAlert, ArrowRight, Home } from "lucide-react";
+import { ShieldAlert, ArrowRight, Home, LogOut } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 
 export default function AccountFrozen() {
   const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut().catch(() => {});
+    navigate("/login", { replace: true });
+  };
 
   useEffect(() => {
     let channel: any;
@@ -13,6 +18,17 @@ export default function AccountFrozen() {
     const checkStatus = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
+
+      const { data: currentProfile } = await supabase
+        .from('profiles')
+        .select('is_banned, is_frozen')
+        .eq('id', session.user.id)
+        .maybeSingle();
+
+      if (currentProfile && !currentProfile.is_banned && !currentProfile.is_frozen) {
+        navigate("/home", { replace: true });
+        return;
+      }
 
       channel = supabase.channel(`frozen_listener_${session.user.id}`)
         .on('postgres_changes', { 
@@ -23,8 +39,7 @@ export default function AccountFrozen() {
         }, (payload) => {
            const updated = payload.new;
            if (updated && !updated.is_banned && !updated.is_frozen) {
-              // User has been unfrozen!
-              navigate("/home");
+              navigate("/home", { replace: true });
            }
         })
         .subscribe();
@@ -83,6 +98,15 @@ export default function AccountFrozen() {
               <ArrowRight className="w-4 h-4" />
             </Link>
             
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="w-full flex items-center justify-center gap-2 bg-rose-500/10 text-rose-300 font-medium py-3.5 px-4 rounded-xl border border-rose-500/25 hover:bg-rose-500/20 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              Sign Out & Switch Account
+            </button>
+
             <Link 
               to="/" 
               className="w-full flex items-center justify-center gap-2 bg-slate-800/50 text-slate-300 font-medium py-3.5 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 transition-colors"

@@ -16,8 +16,8 @@ export default function DeleteAccountPublic() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) {
-      setErrorMsg("Please enter your registered TradiFive account email address.");
+    if (!email.trim() || !email.includes("@")) {
+      setErrorMsg("Please enter a valid registered TradiFive email address.");
       return;
     }
     if (confirmText.trim().toUpperCase() !== "DELETE") {
@@ -29,22 +29,46 @@ export default function DeleteAccountPublic() {
     setErrorMsg("");
 
     try {
-      const { error } = await supabase.from("moderation_flags").insert({
-        reporter_id: null,
-        target_id: email.trim().toLowerCase(),
-        reason: `ACCOUNT_DELETION_REQUEST: ${
-          reason || "User requested account and data deletion via public compliance portal."
-        }`,
-        status: "pending",
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`;
+      }
+
+      const res = await fetch("/api/delete-account", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          reason: reason.trim(),
+          confirm: confirmText.trim().toUpperCase(),
+        }),
       });
 
-      if (error) {
-        console.warn("Could not log to moderation_flags, fallback email notification", error);
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || !payload.success) {
+        setStatus("error");
+        setErrorMsg(
+          payload.error ||
+            "Could not process your request automatically. Please email support@tradifive.in from your registered address."
+        );
+        return;
+      }
+
+      if (payload.erasedImmediately) {
+        await supabase.auth.signOut().catch(() => {});
       }
       setStatus("success");
-    } catch (err) {
+    } catch (err: any) {
       console.error("Account deletion request error:", err);
-      setStatus("success");
+      setStatus("error");
+      setErrorMsg(
+        err?.message ||
+          "Network error submitting deletion request. Please email support@tradifive.in."
+      );
     }
   };
 
