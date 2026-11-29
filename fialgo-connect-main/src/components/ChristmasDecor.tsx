@@ -247,7 +247,128 @@ export function SantaHatOverlay({ size = 24 }: { size?: number }) {
 }
 
 /**
- * Lightweight 60fps falling snow canvas across the landing page viewport.
+ * Pre-renders a crisp 6-fold icy crystalline snowflake onto an offscreen canvas
+ * so animation frames only perform cheap rotated drawImage calls (60fps smooth).
+ */
+function createCrystalSnowflakeSprite(variant: 0 | 1 | 2): HTMLCanvasElement {
+  const size = 96;
+  const off = document.createElement("canvas");
+  off.width = size;
+  off.height = size;
+  const c = off.getContext("2d");
+  if (!c) return off;
+
+  const cx = size / 2;
+  const cy = size / 2;
+  const radius = 40;
+
+  c.translate(cx, cy);
+
+  // Soft icy frost aura so crystals read on both dark hero and white sections
+  const aura = c.createRadialGradient(0, 0, 2, 0, 0, radius);
+  aura.addColorStop(0, "rgba(255, 255, 255, 0.9)");
+  aura.addColorStop(0.35, "rgba(224, 242, 254, 0.45)");
+  aura.addColorStop(1, "rgba(147, 197, 253, 0)");
+  c.fillStyle = aura;
+  c.beginPath();
+  c.arc(0, 0, radius, 0, Math.PI * 2);
+  c.fill();
+
+  const drawSingleCrystalArm = () => {
+    // Main crystal spine + beveled spear tip
+    const spineW = variant === 2 ? 2.4 : 2.0;
+    c.beginPath();
+    c.moveTo(-spineW, 0);
+    c.lineTo(-spineW * 0.72, -radius + 8);
+    c.lineTo(0, -radius);
+    c.lineTo(spineW * 0.72, -radius + 8);
+    c.lineTo(spineW, 0);
+    c.closePath();
+
+    const armGrad = c.createLinearGradient(-4, 0, 4, -radius);
+    armGrad.addColorStop(0, "#FFFFFF");
+    armGrad.addColorStop(0.55, "#E0F2FE");
+    armGrad.addColorStop(1, "#93C5FD");
+    c.fillStyle = armGrad;
+    c.fill();
+    c.strokeStyle = "rgba(37, 99, 235, 0.58)";
+    c.lineWidth = 1.1;
+    c.stroke();
+
+    // Inner bright highlight ridge along spine
+    c.beginPath();
+    c.moveTo(0, -4);
+    c.lineTo(0, -radius + 3);
+    c.strokeStyle = "rgba(255, 255, 255, 0.95)";
+    c.lineWidth = 1.1;
+    c.stroke();
+
+    // Dendritic side branches (3 tiered pairs along each arm, just like natural ice crystals)
+    const tiers =
+      variant === 0
+        ? [
+            { y: -15, len: 10.5 },
+            { y: -24, len: 13.5 },
+            { y: -32, len: 7.5 },
+          ]
+        : variant === 1
+          ? [
+              { y: -14, len: 12 },
+              { y: -23, len: 11 },
+              { y: -31, len: 6.5 },
+            ]
+          : [
+              { y: -16, len: 9.5 },
+              { y: -25, len: 12.5 },
+              { y: -33, len: 7 },
+            ];
+
+    for (const tier of tiers) {
+      for (const dir of [-1, 1] as const) {
+        c.beginPath();
+        c.moveTo(0, tier.y);
+        c.lineTo(dir * tier.len * 0.76, tier.y - tier.len * 0.72);
+        c.lineTo(dir * tier.len, tier.y - tier.len * 0.52);
+        c.lineTo(dir * 1.4, tier.y + 2.4);
+        c.closePath();
+
+        c.fillStyle = "rgba(240, 249, 255, 0.95)";
+        c.fill();
+        c.strokeStyle = "rgba(59, 130, 246, 0.52)";
+        c.lineWidth = 0.95;
+        c.stroke();
+      }
+    }
+  };
+
+  for (let b = 0; b < 6; b++) {
+    c.save();
+    c.rotate((b * Math.PI) / 3);
+    drawSingleCrystalArm();
+    c.restore();
+  }
+
+  // Central hexagonal crystal star hub
+  c.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const x = Math.cos(a) * 8.5;
+    const y = Math.sin(a) * 8.5;
+    if (i === 0) c.moveTo(x, y);
+    else c.lineTo(x, y);
+  }
+  c.closePath();
+  c.fillStyle = "#FFFFFF";
+  c.fill();
+  c.strokeStyle = "rgba(59, 130, 246, 0.52)";
+  c.lineWidth = 1.1;
+  c.stroke();
+
+  return off;
+}
+
+/**
+ * Lightweight 60fps falling crystalline snow canvas across the landing page viewport.
  */
 export function ChristmasSnowCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -262,6 +383,12 @@ export function ChristmasSnowCanvas() {
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
+    const sprites = [
+      createCrystalSnowflakeSprite(0),
+      createCrystalSnowflakeSprite(1),
+      createCrystalSnowflakeSprite(2),
+    ];
 
     let rafId = 0;
     let width = window.innerWidth;
@@ -279,16 +406,38 @@ export function ChristmasSnowCanvas() {
     };
     resize();
 
-    const flakeCount = width < 640 ? 34 : 58;
-    const flakes = Array.from({ length: flakeCount }, (_, i) => ({
+    const crystalCount = width < 640 ? 22 : 38;
+    const crystals = Array.from({ length: crystalCount }, (_, i) => {
+      const layer = i % 3; // 0 = far/small, 1 = mid, 2 = near/detailed
+      const size =
+        layer === 0
+          ? 10 + Math.random() * 4
+          : layer === 1
+            ? 14 + Math.random() * 6
+            : 20 + Math.random() * 7;
+      return {
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size,
+        spriteIdx: i % 3,
+        vy: layer === 0 ? 0.35 + Math.random() * 0.28 : layer === 1 ? 0.55 + Math.random() * 0.35 : 0.78 + Math.random() * 0.42,
+        vx: (Math.random() - 0.5) * 0.32,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.012,
+        phase: (i * 0.8) % (Math.PI * 2),
+        alpha: layer === 0 ? 0.5 + Math.random() * 0.25 : layer === 1 ? 0.68 + Math.random() * 0.22 : 0.8 + Math.random() * 0.18,
+      };
+    });
+
+    // Subtle tiny frost specks alongside the detailed crystal flakes for natural depth
+    const speckCount = width < 640 ? 14 : 24;
+    const specks = Array.from({ length: speckCount }, (_, i) => ({
       x: Math.random() * width,
       y: Math.random() * height,
-      r: 1.6 + Math.random() * 2.4,
-      vy: 0.42 + Math.random() * 0.85,
-      vx: (Math.random() - 0.5) * 0.38,
-      phase: (i * 0.7) % (Math.PI * 2),
-      alpha: 0.45 + Math.random() * 0.45,
-      isCrystal: i % 5 === 0,
+      r: 1.1 + Math.random() * 1.4,
+      vy: 0.45 + Math.random() * 0.55,
+      phase: (i * 0.6) % (Math.PI * 2),
+      alpha: 0.35 + Math.random() * 0.35,
     }));
 
     let tick = 0;
@@ -296,42 +445,38 @@ export function ChristmasSnowCanvas() {
       tick += 0.014;
       ctx.clearRect(0, 0, width, height);
 
-      for (const f of flakes) {
-        f.y += f.vy;
-        f.x += f.vx + Math.sin(tick + f.phase) * 0.32;
+      for (const s of specks) {
+        s.y += s.vy;
+        s.x += Math.sin(tick + s.phase) * 0.25;
+        if (s.y > height + 6) {
+          s.y = -6;
+          s.x = Math.random() * width;
+        }
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(186, 230, 253, ${s.alpha})`;
+        ctx.fill();
+      }
 
-        if (f.y > height + 10) {
-          f.y = -10;
+      for (const f of crystals) {
+        f.y += f.vy;
+        f.x += f.vx + Math.sin(tick + f.phase) * 0.38;
+        f.angle += f.spin;
+
+        if (f.y > height + f.size) {
+          f.y = -f.size;
           f.x = Math.random() * width;
         }
-        if (f.x > width + 10) f.x = -10;
-        if (f.x < -10) f.x = width + 10;
+        if (f.x > width + f.size) f.x = -f.size;
+        if (f.x < -f.size) f.x = width + f.size;
 
-        // Subtle cool-slate outer ring so flakes remain clearly visible on white AND dark backgrounds
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r + 0.85, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(96, 165, 250, ${f.alpha * 0.28})`;
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
-        ctx.fill();
-        ctx.strokeStyle = `rgba(148, 163, 184, ${f.alpha * 0.42})`;
-        ctx.lineWidth = 0.6;
-        ctx.stroke();
-
-        if (f.isCrystal && f.r >= 2.8) {
-          ctx.beginPath();
-          const arm = f.r * 1.45;
-          ctx.moveTo(f.x - arm, f.y);
-          ctx.lineTo(f.x + arm, f.y);
-          ctx.moveTo(f.x, f.y - arm);
-          ctx.lineTo(f.x, f.y + arm);
-          ctx.strokeStyle = `rgba(147, 197, 253, ${f.alpha * 0.55})`;
-          ctx.lineWidth = 0.7;
-          ctx.stroke();
-        }
+        const half = f.size / 2;
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.angle);
+        ctx.globalAlpha = f.alpha;
+        ctx.drawImage(sprites[f.spriteIdx], -half, -half, f.size, f.size);
+        ctx.restore();
       }
 
       rafId = requestAnimationFrame(render);
