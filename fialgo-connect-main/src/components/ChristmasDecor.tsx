@@ -279,15 +279,16 @@ export function ChristmasSnowCanvas() {
     };
     resize();
 
-    const flakeCount = width < 640 ? 28 : 48;
+    const flakeCount = width < 640 ? 34 : 58;
     const flakes = Array.from({ length: flakeCount }, (_, i) => ({
       x: Math.random() * width,
       y: Math.random() * height,
-      r: 1.2 + Math.random() * 2.2,
-      vy: 0.35 + Math.random() * 0.75,
-      vx: (Math.random() - 0.5) * 0.35,
+      r: 1.6 + Math.random() * 2.4,
+      vy: 0.42 + Math.random() * 0.85,
+      vx: (Math.random() - 0.5) * 0.38,
       phase: (i * 0.7) % (Math.PI * 2),
-      alpha: 0.25 + Math.random() * 0.45,
+      alpha: 0.45 + Math.random() * 0.45,
+      isCrystal: i % 5 === 0,
     }));
 
     let tick = 0;
@@ -297,20 +298,40 @@ export function ChristmasSnowCanvas() {
 
       for (const f of flakes) {
         f.y += f.vy;
-        f.x += f.vx + Math.sin(tick + f.phase) * 0.28;
+        f.x += f.vx + Math.sin(tick + f.phase) * 0.32;
 
-        if (f.y > height + 8) {
-          f.y = -8;
+        if (f.y > height + 10) {
+          f.y = -10;
           f.x = Math.random() * width;
         }
-        if (f.x > width + 8) f.x = -8;
-        if (f.x < -8) f.x = width + 8;
+        if (f.x > width + 10) f.x = -10;
+        if (f.x < -10) f.x = width + 10;
+
+        // Subtle cool-slate outer ring so flakes remain clearly visible on white AND dark backgrounds
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r + 0.85, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(96, 165, 250, ${f.alpha * 0.28})`;
+        ctx.fill();
 
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        // Subtle cool-frost tint so flakes stay crisp over dark hero AND visible on white cards
-        ctx.fillStyle = `rgba(191, 219, 254, ${f.alpha})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
         ctx.fill();
+        ctx.strokeStyle = `rgba(148, 163, 184, ${f.alpha * 0.42})`;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+
+        if (f.isCrystal && f.r >= 2.8) {
+          ctx.beginPath();
+          const arm = f.r * 1.45;
+          ctx.moveTo(f.x - arm, f.y);
+          ctx.lineTo(f.x + arm, f.y);
+          ctx.moveTo(f.x, f.y - arm);
+          ctx.lineTo(f.x, f.y + arm);
+          ctx.strokeStyle = `rgba(147, 197, 253, ${f.alpha * 0.55})`;
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+        }
       }
 
       rafId = requestAnimationFrame(render);
@@ -340,9 +361,9 @@ export function ChristmasSnowCanvas() {
 }
 
 /**
- * Warm string fairy lights draped cleanly across the top of the hero canvas.
+ * Warm string fairy lights draped cleanly across dark hero & luxury dark sections.
  */
-export function ChristmasFairyLights() {
+export function ChristmasFairyLights({ variant = "hero" }: { variant?: "hero" | "section" }) {
   const bulbs = [
     { x: 4, y: 12, color: "#FDE68A" },
     { x: 11, y: 20, color: "#FB7185" },
@@ -363,7 +384,9 @@ export function ChristmasFairyLights() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute top-[62px] sm:top-[68px] inset-x-0 z-[9] overflow-hidden select-none"
+      className={`pointer-events-none absolute ${
+        variant === "hero" ? "top-[62px] sm:top-[68px] z-[9]" : "top-0 z-[5]"
+      } inset-x-0 overflow-hidden select-none`}
       style={{ height: 42 }}
     >
       <style>{`

@@ -6916,35 +6916,54 @@ function FAQ() {
 }
 
 /* ════════════════
-   CLOSING CTA (OPEN EDITORIAL FINALE)
+   CLOSING CTA (DARK LUXURY FINALE)
 ════════════════ */
-function CTA({ onStart }: { onStart: () => void }) {
+function CTA({
+  onStart,
+  showLights = false,
+}: {
+  onStart: () => void;
+  showLights?: boolean;
+}) {
   return (
-    <section className="py-14 sm:py-32 px-4 sm:px-7 relative bg-white overflow-x-clip">
-      {/* Subtle Full-Bleed Soft Daylight Ambient Wash & Sweeping Horizon Curve (No Box, No Dark Card) */}
+    <section
+      className="py-16 sm:py-32 px-4 sm:px-7 relative overflow-hidden text-white"
+      style={{
+        background:
+          "linear-gradient(180deg, #070B14 0%, #050811 55%, #070C18 100%)",
+      }}
+    >
+      {showLights && <ChristmasFairyLights variant="section" />}
+
+      {/* Luxury Midnight Ambient Glow & Horizon Curves */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[380px] opacity-60"
+        className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[420px] opacity-85"
         style={{
-          background:
-            "radial-gradient(60% 70% at 50% 50%, rgba(239, 246, 255, 0.85) 0%, rgba(255, 255, 255, 0) 100%)",
+          background: showLights
+            ? "radial-gradient(60% 70% at 50% 42%, rgba(37, 99, 235, 0.22) 0%, rgba(251, 191, 36, 0.08) 45%, rgba(5, 8, 17, 0) 100%)"
+            : "radial-gradient(60% 70% at 50% 50%, rgba(37, 99, 235, 0.2) 0%, rgba(5, 8, 17, 0) 100%)",
         }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-blue-400/35 to-transparent"
       />
       <svg
         viewBox="0 0 1440 220"
         preserveAspectRatio="none"
         fill="none"
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-4 w-full h-36 sm:h-44 opacity-55"
+        className="pointer-events-none absolute inset-x-0 bottom-4 w-full h-36 sm:h-44 opacity-60"
       >
         <path
           d="M -40 165 C 240 105, 470 195, 740 132 C 980 76, 1210 154, 1480 96"
-          stroke="rgba(37, 99, 235, 0.14)"
+          stroke="rgba(96, 165, 250, 0.2)"
           strokeWidth="1.4"
         />
         <path
           d="M -40 192 C 280 142, 510 208, 790 156 C 1030 112, 1245 178, 1480 128"
-          stroke="rgba(16, 185, 129, 0.12)"
+          stroke="rgba(253, 230, 138, 0.14)"
           strokeWidth="1.2"
         />
       </svg>
@@ -6957,14 +6976,14 @@ function CTA({ onStart }: { onStart: () => void }) {
         className="relative z-10 max-w-[740px] mx-auto text-center"
       >
         <div className="mb-6 flex justify-center">
-          <span className="tactile-black-pill inline-flex items-center justify-center rounded-full px-4 py-1.5 text-[12px] font-semibold tracking-[-0.01em] text-white">
+          <span className="inline-flex items-center justify-center rounded-full px-4 py-1.5 text-[12px] font-semibold tracking-[-0.01em] text-blue-200 bg-white/[0.06] border border-white/15 backdrop-blur-sm">
             Start your workspace
           </span>
         </div>
 
         <h2
           style={{ fontFamily: "'Manrope', 'Plus Jakarta Sans', sans-serif" }}
-          className="text-[34px] sm:text-[52px] font-bold tracking-[-0.038em] leading-[1.06] text-slate-950"
+          className="text-[34px] sm:text-[52px] font-bold tracking-[-0.038em] leading-[1.06] text-white"
         >
           <BlurText
             as="span"
@@ -6978,7 +6997,7 @@ function CTA({ onStart }: { onStart: () => void }) {
             stepDuration={0.3}
             blur={8}
             distance={22}
-            className="justify-center font-bold tracking-[-0.038em] text-slate-950"
+            className="justify-center font-bold tracking-[-0.038em] text-white"
           />
           <BlurText
             as="span"
@@ -6993,11 +7012,11 @@ function CTA({ onStart }: { onStart: () => void }) {
             stepDuration={0.3}
             blur={8}
             distance={22}
-            className="justify-center font-normal tracking-[-0.032em] text-slate-500 mt-1"
+            className="justify-center font-normal tracking-[-0.032em] text-slate-400 mt-1"
           />
         </h2>
 
-        <p className="mt-5 text-[15px] sm:text-[16.5px] font-normal text-slate-600 leading-relaxed max-w-[540px] mx-auto mb-9">
+        <p className="mt-5 text-[15px] sm:text-[16.5px] font-normal text-slate-300/90 leading-relaxed max-w-[540px] mx-auto mb-9">
           Bring your trade journal, Risk Guard boundaries, AI session review, and peer accountability together inside one calm daily workspace.
         </p>
 
@@ -7016,16 +7035,16 @@ function CTA({ onStart }: { onStart: () => void }) {
               const el = document.getElementById("features");
               el?.scrollIntoView({ behavior: "smooth" });
             }}
-            className="h-12 px-7 rounded-full text-[14.5px] font-semibold inline-flex items-center bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-800 shadow-sm transition-colors cursor-pointer"
+            className="h-12 px-7 rounded-full text-[14.5px] font-semibold inline-flex items-center bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white shadow-sm transition-colors cursor-pointer"
           >
             Explore Capabilities
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[12.5px] font-medium text-slate-500">
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[12.5px] font-medium text-slate-400">
           {["No credit card required", "Zero fund custody", "Free core workspace"].map((item) => (
             <span key={item} className="inline-flex items-center gap-1.5">
-              <CheckCircle2 size={14} className="text-emerald-600" />
+              <CheckCircle2 size={14} className="text-emerald-400" />
               <span>{item}</span>
             </span>
           ))}
@@ -7144,6 +7163,7 @@ export default function TradiFive() {
 
   return (
     <div
+      data-festive={christmas.showLights ? "on" : "off"}
       style={{
         background: "#FFFFFF",
         color: "#0F172A",
@@ -7152,6 +7172,23 @@ export default function TradiFive() {
         overflowX: "clip",
       }}
     >
+      {christmas.showLights && (
+        <style>{`
+          [data-festive="on"] .tactile-blue-pill {
+            box-shadow:
+              0 0 0 1px rgba(253, 230, 138, 0.36),
+              0 8px 24px -4px rgba(37, 99, 235, 0.48),
+              0 0 22px -2px rgba(253, 230, 138, 0.24),
+              inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+          }
+          [data-festive="on"] .tactile-black-pill {
+            box-shadow:
+              0 0 0 1px rgba(147, 197, 253, 0.28),
+              0 8px 20px -6px rgba(15, 23, 42, 0.52),
+              inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+          }
+        `}</style>
+      )}
       <ChristmasPromoBanner />
       <PublicNavbar
         onSignIn={handleSignIn}
@@ -7183,8 +7220,7 @@ export default function TradiFive() {
         <Pricing onStart={handleStart} />
         <Sep />
         <FAQ />
-        <Sep />
-        <CTA onStart={handleStart} />
+        <CTA onStart={handleStart} showLights={christmas.showLights} />
       </main>
 
       <ChristmasQuickToggle
