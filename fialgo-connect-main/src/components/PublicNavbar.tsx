@@ -181,17 +181,19 @@ export default function PublicNavbar({
           font-size: 13px;
           font-weight: 500;
           text-decoration: none;
-          color: rgba(255, 255, 255, 0.88);
-          transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+          color: rgba(255, 255, 255, 0.86);
+          padding: 6px 13px;
+          border-radius: 999px;
+          transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
           position: relative;
         }
         .nav-link-item:hover {
           color: #fff;
-          text-shadow: 0 0 12px rgba(255, 255, 255, 0.3);
-          transform: translateY(-1px);
+          background: rgba(255, 255, 255, 0.09);
         }
         .nav-link-item.active {
           color: #fff;
+          background: rgba(255, 255, 255, 0.14);
         }
         .nav-light-scrolled .nav-link-item {
           color: rgba(15, 23, 42, 0.7);
@@ -261,7 +263,12 @@ export default function PublicNavbar({
           transform: scale(0.985) !important;
         }
         @media (max-width: 1024px) {
-          .public-nav-container { padding: 0 14px !important; gap: 8px !important; }
+          .public-nav-container {
+            display: flex !important;
+            justify-content: space-between !important;
+            padding: 0 14px !important;
+            gap: 8px !important;
+          }
           .public-nav-brand, .public-nav-actions { min-width: 0 !important; }
           .public-nav-logo-icon { height: 26px !important; margin-left: 0; }
           .public-nav-logo-text { height: 22px !important; }
@@ -308,8 +315,8 @@ export default function PublicNavbar({
           left: "50%",
           transform: "translateX(-50%) translateY(var(--nav-translate-y, 0%))",
           ["--nav-translate-y" as any]: inDeepDives && !isHoveredTop && !mobileMenuOpen ? "-120%" : "0%",
-          width: !isHome || scrolled ? "min(94%, 1200px)" : "min(96%, 1280px)",
-          maxWidth: 1280,
+          width: !isHome || scrolled ? "min(94%, 1040px)" : "min(96%, 1240px)",
+          maxWidth: 1240,
           height: 60,
           borderRadius: !isHome || scrolled ? 999 : 0,
           background: inLightZone
@@ -341,17 +348,17 @@ export default function PublicNavbar({
           className="public-nav-container"
           style={{
             width: "100%",
-            padding: !isHome || scrolled ? "0 18px 0 22px" : "0 24px",
-            display: "flex",
+            padding: !isHome || scrolled ? "0 14px 0 20px" : "0 24px",
+            display: "grid",
+            gridTemplateColumns: "1fr auto 1fr",
             alignItems: "center",
-            justifyContent: "space-between",
             gap: 16,
           }}
         >
           {/* Left: Brand Mark + Wordmark */}
           <div
             className="public-nav-brand"
-            style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", flexShrink: 0, minWidth: 132 }}
+            style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", justifySelf: "start" }}
             onClick={handleLogoClick}
           >
             {inLightZone ? (
@@ -364,14 +371,15 @@ export default function PublicNavbar({
             )}
           </div>
 
-          {/* Center: Complete Product Navigation */}
+          {/* Center: Geometrically Centered Product Navigation */}
           <div
             className="hide-sm"
             style={{
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              gap: 20,
+              justifySelf: "center",
+              gap: 6,
               whiteSpace: "nowrap",
             }}
           >
@@ -409,7 +417,7 @@ export default function PublicNavbar({
           {/* Right: Tactile Action Pills & Mobile Hamburger */}
           <div
             className="public-nav-actions"
-            style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, minWidth: 165 }}
+            style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", justifySelf: "end", gap: 10 }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 10 }} className="hide-on-mobile hide-sm">
               <button
