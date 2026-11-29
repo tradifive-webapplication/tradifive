@@ -141,18 +141,36 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     const dbClient = hasServiceRole && admin ? admin : auth.userClient;
 
     try {
-      await dbClient.from('mt5_accounts').upsert(
-        {
-          user_id: auth.user.id,
-          account_number: String(accountNumber),
-          broker_server: brokerServer,
-          metaapi_account_id: metaapiAccountId,
-          connection_status: deploymentStatus,
-          is_active: true,
-          updated_at: new Date().toISOString(),
-        } as any,
-        { onConflict: 'user_id,account_number' }
-      );
+      const accountPayload = {
+        user_id: auth.user.id,
+        account_number: String(accountNumber),
+        broker_server: String(brokerServer),
+        metaapi_account_id: metaapiAccountId,
+        connection_status: deploymentStatus,
+        connection_purpose: 'risk_journal',
+        is_active: true,
+        is_connected: deploymentStatus === 'deployed',
+      };
+
+      const { data: existingRows } = await dbClient
+        .from('mt5_accounts')
+        .select('id')
+        .eq('user_id', auth.user.id)
+        .eq('account_number', String(accountNumber))
+        .limit(1);
+
+      if (existingRows && existingRows.length > 0) {
+        const { error: updErr } = await dbClient
+          .from('mt5_accounts')
+          .update(accountPayload as any)
+          .eq('id', existingRows[0].id);
+        if (updErr) console.warn('Could not update mt5_accounts:', updErr);
+      } else {
+        const { error: insErr } = await dbClient
+          .from('mt5_accounts')
+          .insert(accountPayload as any);
+        if (insErr) console.warn('Could not insert mt5_accounts:', insErr);
+      }
     } catch (dbErr) {
       console.warn('Could not save to Supabase mt5_accounts:', dbErr);
     }

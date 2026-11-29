@@ -162,13 +162,19 @@ export default function JournalTradesTable({
         }
 
         if (!accountData) {
-          const { data: mt5Acc } = await supabase
+          const { data: mt5List } = await supabase
             .from("mt5_accounts")
             .select("balance, equity, broker_server, account_number")
             .eq("user_id", user.id)
-            .maybeSingle();
-          if (mt5Acc) {
-            accountData = mt5Acc;
+            .order("created_at", { ascending: false });
+          if (mt5List && mt5List.length > 0) {
+            const first = mt5List[0];
+            accountData = {
+              balance: mt5List.reduce((s, a: any) => s + Number(a.balance || 0), 0),
+              equity: mt5List.reduce((s, a: any) => s + Number(a.equity ?? a.balance ?? 0), 0),
+              broker_server: first.broker_server,
+              account_number: mt5List.length > 1 ? `${first.account_number} (+${mt5List.length - 1})` : first.account_number,
+            };
           }
         }
 

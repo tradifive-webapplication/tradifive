@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { Mail, ArrowUpRight, ArrowUp, Check } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/lib/supabase";
 
 type FooterLink = {
   label: string;
@@ -99,6 +100,7 @@ const SOCIALS = [
 export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boolean }) {
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
+  const [isSubscribing, setIsSubscribing] = useState(false);
   const footerRef = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -127,16 +129,35 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
     }
   };
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newsletterEmail || !newsletterEmail.includes("@")) {
+    const cleanEmail = newsletterEmail.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       toast.error("Please enter a valid email address");
       return;
     }
-    setSubscribed(true);
-    toast.success("Subscribed to TradiFive product updates.");
-    setNewsletterEmail("");
-    setTimeout(() => setSubscribed(false), 3500);
+    if (isSubscribing) return;
+
+    setIsSubscribing(true);
+    try {
+      const { error } = await supabase.from("waitlist").insert({
+        name: cleanEmail.split("@")[0] || "Subscriber",
+        email: cleanEmail,
+        feedback: "Release Notes & Product Updates Subscription",
+        status: "newsletter",
+      });
+      if (error) throw error;
+
+      setSubscribed(true);
+      toast.success("Subscribed to TradiFive product updates.");
+      setNewsletterEmail("");
+      setTimeout(() => setSubscribed(false), 4000);
+    } catch (err: any) {
+      console.error("Newsletter subscription error:", err);
+      toast.error("Could not subscribe right now. Please try again.");
+    } finally {
+      setIsSubscribing(false);
+    }
   };
 
   return (

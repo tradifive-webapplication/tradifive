@@ -50,6 +50,8 @@ import {
   Radio,
   MessageSquare,
   Heart,
+  Tag,
+  Megaphone,
 } from "lucide-react";
 import {
   Home as IconlyHome,
@@ -74,6 +76,101 @@ import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { Switch } from "@/components/ui/switch";
 
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+interface LandingAnnouncementItem {
+  id: string;
+  badge: string;
+  title: string;
+  description: string;
+  date?: string;
+  couponCode?: string;
+}
+
+const DEFAULT_ANNOUNCEMENTS: LandingAnnouncementItem[] = [
+  {
+    id: "xmas-launch",
+    badge: "CHRISTMAS OFFER",
+    title: "25% Off Pro & Elite Launch Plans — Code XMAS25",
+    description:
+      "Celebrate the launch with 25% off Monthly or Annual memberships. Instant Razorpay activation.",
+    date: "Limited Offer",
+    couponCode: "XMAS25",
+  },
+  {
+    id: "metaapi-live",
+    badge: "NEW · v1.2",
+    title: "Live MetaAPI Bridge for Journal & Risk Guard",
+    description:
+      "Automatic MT5 trade imports, open position tracking, and real-time Kill Switch protection across Pro & Elite.",
+    date: "Latest Release",
+  },
+];
+
+const DEFAULT_LANDING_COUPONS: Record<string, { percentOff: number; label: string; featured?: boolean }> = {
+  XMAS25: { percentOff: 25, label: "Christmas Launch · 25% OFF", featured: true },
+  WELCOME20: { percentOff: 20, label: "20% Welcome Discount" },
+  TRADI20: { percentOff: 20, label: "20% Off Plan" },
+  TRADI10: { percentOff: 10, label: "10% Off Plan" },
+  ELITE30: { percentOff: 30, label: "30% Off Membership" },
+  FOUNDER50: { percentOff: 50, label: "50% Founder Offer" },
+};
+
+function useLandingPromos() {
+  const [announcements, setAnnouncements] = useState<LandingAnnouncementItem[]>(DEFAULT_ANNOUNCEMENTS);
+  const [coupons, setCoupons] = useState(DEFAULT_LANDING_COUPONS);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await (supabase.from("system_settings") as any)
+          .select("id, value")
+          .in("id", ["landing_announcements", "promo_codes"]);
+
+        if (cancelled || !Array.isArray(data)) return;
+
+        for (const row of data) {
+          const val = typeof row?.value === "string" ? JSON.parse(row.value) : row?.value;
+          if (!val) continue;
+
+          if (row.id === "landing_announcements") {
+            const list = Array.isArray(val) ? val : val.items;
+            if (Array.isArray(list) && list.length > 0) {
+              setAnnouncements(list);
+            }
+          }
+
+          if (row.id === "promo_codes" && typeof val === "object") {
+            const merged = { ...DEFAULT_LANDING_COUPONS };
+            Object.entries(val).forEach(([code, entry]: [string, any]) => {
+              if (!entry || entry.active === false) {
+                delete merged[code.toUpperCase()];
+                return;
+              }
+              const pct = Number(entry.percentOff ?? entry.discount ?? 0);
+              if (pct > 0) {
+                merged[code.toUpperCase()] = {
+                  percentOff: pct,
+                  label: entry.label || `${pct}% off`,
+                  featured: Boolean(entry.featured),
+                };
+              }
+            });
+            setCoupons(merged);
+          }
+        }
+      } catch {
+        // Default landing promotions apply seamlessly
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return { announcements, coupons };
+}
 
 const AI_PLACEHOLDERS = [
   "Audit my XAU/USD risk exposure this month...",
@@ -939,8 +1036,8 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
               </div>
             </div>
 
-            {/* Middle 3 Chart Cards — Steady Layout, Slow Animated Draw on Scroll */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch">
+            {/* Middle 3 Chart Cards — Steady Horizontal Swipe on Mobile, 3-Col Grid on Desktop */}
+            <div className="flex lg:grid lg:grid-cols-3 gap-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-1.5 lg:pb-0 no-scrollbar items-stretch [&>*]:w-[82vw] [&>*]:max-w-[330px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
               {/* Chart 1: Cumulative P&L */}
               <motion.div
                 whileHover={{ y: -2 }}
@@ -1327,8 +1424,8 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
               </motion.div>
             </div>
 
-            {/* Bottom Strip: P&L Calendar | News | Risk Guard & Discipline Side-by-Side (Balanced 4/4/4 Proportions) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+            {/* Bottom Strip: Horizontal Swipe on Mobile, Balanced 4/4/4 Proportions on Desktop */}
+            <div className="flex lg:grid lg:grid-cols-12 gap-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-1 lg:pb-0 no-scrollbar items-stretch [&>*]:w-[82vw] [&>*]:max-w-[330px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
               {/* P&L Calendar */}
               <div className={`lg:col-span-4 ${DASHBOARD_SURFACE_CARD} p-3`}>
                 <div className="flex items-center justify-between gap-1 mb-2">
@@ -1556,6 +1653,9 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
                 </div>
               </div>
             </div>
+            <p className="lg:hidden text-center text-[10px] font-medium text-slate-400">
+              Swipe panels horizontally →
+            </p>
           </div>
         </div>
       </div>
@@ -1587,6 +1687,11 @@ const HERO_HEADLINES = [
 function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
   const navigate = useNavigate();
   const [headlineIndex, setHeadlineIndex] = useState(0);
+  const [announcementIndex, setAnnouncementIndex] = useState(0);
+  const [showUpdatesModal, setShowUpdatesModal] = useState(false);
+  const { announcements, coupons } = useLandingPromos();
+  const safeAnnList = announcements.length > 0 ? announcements : DEFAULT_ANNOUNCEMENTS;
+  const primaryAnnouncement = safeAnnList[announcementIndex % safeAnnList.length];
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -1594,6 +1699,32 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
     }, 4200);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (safeAnnList.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setAnnouncementIndex((prev) => (prev + 1) % safeAnnList.length);
+    }, 4800);
+    return () => window.clearInterval(timer);
+  }, [safeAnnList.length]);
+
+  const claimOfferFromModal = (code?: string) => {
+    if (code) {
+      const spec = coupons[code.toUpperCase()];
+      try {
+        localStorage.setItem(
+          "tradifive_applied_coupon",
+          JSON.stringify({
+            code: code.toUpperCase(),
+            percentOff: spec?.percentOff || 25,
+            label: spec?.label || "Launch Offer",
+          })
+        );
+      } catch {}
+    }
+    setShowUpdatesModal(false);
+    document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" });
+  };
 
   const activeHeadline = HERO_HEADLINES[headlineIndex];
 
@@ -1771,10 +1902,10 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
 
       {/* Centered Hero Stack (shifted gently lower with balanced subheadline & generous space above Dashboard) */}
       <div className="relative z-10 max-w-[1220px] mx-auto px-3.5 sm:px-6 pt-24 sm:pt-44 pb-10 sm:pb-16 flex flex-col items-center text-center">
-        {/* Announcement Pill */}
+        {/* Dynamic Announcement & Launch Offer Pill */}
         <motion.button
           type="button"
-          onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}
+          onClick={() => setShowUpdatesModal(true)}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: EASE_OUT }}
@@ -1782,11 +1913,77 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
           className="inline-flex items-center gap-2 sm:gap-2.5 pl-1.5 pr-3 sm:pr-3.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/20 backdrop-blur-md shadow-[0_4px_20px_rgba(2,6,23,0.3)] text-[11px] sm:text-[12px] font-semibold text-white/95 mb-4 sm:mb-6 max-w-[calc(100vw-28px)] cursor-pointer transition-colors"
         >
           <span className="px-2 sm:px-2.5 py-0.5 rounded-full bg-white text-[#2563EB] text-[9.5px] sm:text-[10px] font-bold tracking-wider uppercase leading-tight shadow-2xs shrink-0">
-            NEW
+            {primaryAnnouncement.badge}
           </span>
-          <span className="truncate">Introducing AI-Powered Trading Intelligence</span>
+          <span className="truncate">{primaryAnnouncement.title}</span>
           <ArrowRight size={12} className="text-white/80 shrink-0" />
         </motion.button>
+
+        {/* Updates & Offers Drawer Modal */}
+        <AnimatePresence>
+          {showUpdatesModal && (
+            <div
+              className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm"
+              onClick={() => setShowUpdatesModal(false)}
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 12 }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-3xl bg-white text-slate-900 p-5 sm:p-6 shadow-2xl border border-slate-200 text-left space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600">
+                    <Megaphone size={14} />
+                    <span>Updates &amp; Launch Offers</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowUpdatesModal(false)}
+                    className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-0.5">
+                  {announcements.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider">
+                          {item.badge}
+                        </span>
+                        {item.date && (
+                          <span className="text-[11px] font-medium text-slate-400">{item.date}</span>
+                        )}
+                      </div>
+                      <h4 className="text-[14.5px] font-bold text-slate-950 leading-snug">
+                        {item.title}
+                      </h4>
+                      <p className="text-[12.5px] text-slate-600 leading-relaxed">
+                        {item.description}
+                      </p>
+                      {item.couponCode && (
+                        <button
+                          type="button"
+                          onClick={() => claimOfferFromModal(item.couponCode)}
+                          className="mt-1 w-full h-9 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <Tag size={12} />
+                          <span>Apply {item.couponCode} &amp; View Plans</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
 
         {/* React Bits BlurText Editorial Headline (Bold + Thin Weight Contrast, Cycles 3 Headlines) */}
         <div className="min-h-[84px] sm:min-h-[126px] lg:min-h-[144px] flex items-center justify-center w-full">
@@ -2252,7 +2449,7 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
     <section
       ref={sectionRef}
       id="features"
-      className="relative bg-white text-slate-900 pt-16 sm:pt-24 pb-10 sm:pb-16 overflow-hidden"
+      className="relative bg-white text-slate-900 pt-10 sm:pt-24 pb-8 sm:pb-16 overflow-hidden"
     >
       {/* Top editorial bridge line */}
       <div className="max-w-[1220px] mx-auto px-4 sm:px-8 mb-8 sm:mb-14">
@@ -2376,9 +2573,9 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
               }`}
               aria-hidden="true"
             >
-              {/* Inner TradiFive Multi-Panel Shell (Fixed Height lg:h-[436px] so tabs never resize) */}
+              {/* Inner TradiFive Multi-Panel Shell (Bounded height on mobile + Locked lg:h-[436px] on desktop) */}
               <div
-                className={`rounded-[15px] sm:rounded-[18px] border p-1.5 sm:p-2 flex gap-2 lg:h-[436px] overflow-hidden transition-colors duration-300 ${
+                className={`rounded-[15px] sm:rounded-[18px] border p-1.5 sm:p-2 flex gap-2 max-h-[410px] sm:max-h-[480px] lg:max-h-none lg:h-[436px] overflow-y-auto lg:overflow-hidden no-scrollbar transition-colors duration-300 ${
                   isDarkFocus
                     ? "bg-[#0D0E12] border-white/[0.08]"
                     : "bg-[#F2F4F8] border-slate-200/80"
@@ -4165,7 +4362,7 @@ function SectionHeader({
 ════════════════ */
 function WhyTradiFive() {
   return (
-    <section id="why-tradifive" className="py-20 sm:py-24 px-4 sm:px-7 relative bg-white">
+    <section id="why-tradifive" className="py-12 sm:py-24 px-4 sm:px-7 relative bg-white">
       <div className="max-w-[1160px] mx-auto">
         <SectionHeader
           badge="Why TradiFive"
@@ -4174,7 +4371,7 @@ function WhyTradiFive() {
           title="Trading is more than charts —"
           subtitle="it comes down to psychology & discipline."
           description="Every system in TradiFive links your live MT5 feed, automated journal memory, Risk Guard limits, and AI coaching in one loop."
-          className="mb-12"
+          className="mb-8 sm:mb-12"
         />
 
         <div className="w-full text-left">
@@ -4219,7 +4416,7 @@ function ProblemSection() {
   ];
 
   return (
-    <section ref={problemRef} id="problem" className="py-20 sm:py-24 px-4 sm:px-7 relative bg-white overflow-hidden">
+    <section ref={problemRef} id="problem" className="py-12 sm:py-24 px-4 sm:px-7 relative bg-white overflow-hidden">
       {/* Vivid alpine mountain backdrop with crisp peak visibility + gentle top/bottom white dissolves */}
       <div className="pointer-events-none absolute inset-0 select-none" aria-hidden="true">
         <motion.img
@@ -4275,7 +4472,7 @@ function ProblemSection() {
           </div>
         </div>
 
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-7 flex lg:block overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-3 lg:gap-0 lg:space-y-3 pb-2 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0 no-scrollbar [&>*]:w-[82vw] [&>*]:max-w-[340px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
           {PROBLEMS.map((p, idx) => (
             <motion.div
               key={p.num}
@@ -4490,7 +4687,7 @@ function SolutionSection({ onStart }: { onStart: () => void }) {
         </div>
 
         <div className="rounded-2xl bg-[#E4E4E4]/45 border border-[#E4E4E4] p-2 sm:p-2.5">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 sm:gap-2.5">
+          <div className="flex lg:grid lg:grid-cols-2 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-2.5 pb-2 lg:pb-0 no-scrollbar [&>*]:w-[84vw] [&>*]:max-w-[360px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
             {/* CARD 1: Risk Guard — Daily Trade Limit */}
             <motion.div
               initial={{ opacity: 0, y: 12 }}
@@ -5216,7 +5413,7 @@ function HowItWorks() {
       id="how-it-works"
       className="relative bg-white lg:h-[290vh] overflow-x-clip"
     >
-      <div className="lg:sticky lg:top-0 lg:min-h-screen lg:flex lg:flex-col lg:justify-center py-20 lg:py-16 px-4 sm:px-7">
+      <div className="lg:sticky lg:top-0 lg:min-h-screen lg:flex lg:flex-col lg:justify-center py-12 sm:py-16 lg:py-16 px-4 sm:px-7">
         <div className="max-w-[1160px] w-full mx-auto">
         <SectionHeader
           badge="Workflow"
@@ -5308,7 +5505,7 @@ function HowItWorks() {
         </div>
 
         {/* Staggered Human-Crafted Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6 items-start">
+        <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory gap-4 lg:gap-6 items-stretch sm:items-start pb-2 sm:pb-0 -mx-1 px-1 sm:mx-0 sm:px-0 no-scrollbar [&>*]:w-[80vw] [&>*]:max-w-[310px] [&>*]:shrink-0 [&>*]:snap-center sm:[&>*]:w-auto sm:[&>*]:max-w-none">
           {STEPS.map((step, i) => {
             const isCurrent = i === currentStep;
             const isReached = i <= currentStep;
@@ -5369,8 +5566,21 @@ function HowItWorks() {
 function Pricing({ onStart }: { onStart: () => void }) {
   const pricingRef = useRef<HTMLElement | null>(null);
   const pricingInView = useInView(pricingRef, { once: false, amount: 0.14 });
-  const [billing, setBilling] = useState<"monthly" | "annually">("monthly");
+  const [billing, setBilling] = useState<"monthly" | "annually">(() => {
+    try {
+      return localStorage.getItem("tradifive_billing_interval") === "annually" ? "annually" : "monthly";
+    } catch {
+      return "monthly";
+    }
+  });
   const [expanded, setExpanded] = useState(false);
+
+  const handlePlanStart = () => {
+    try {
+      localStorage.setItem("tradifive_billing_interval", billing);
+    } catch {}
+    onStart();
+  };
 
   const isAnnual = billing === "annually";
 
@@ -5441,7 +5651,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
   ];
 
   return (
-    <section ref={pricingRef} id="pricing" className="py-20 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
+    <section ref={pricingRef} id="pricing" className="py-14 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
       {/* Subtle Top Luxury Warm-Cool Wash */}
       <div
         aria-hidden="true"
@@ -5464,7 +5674,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
         />
 
         {/* Sleek Frosted Billing Toggle */}
-        <div className="flex justify-center mb-11 sm:mb-12">
+        <div className="flex justify-center mb-10 sm:mb-12">
           <div className="inline-flex items-center p-1 rounded-full bg-slate-100/90 border border-slate-200/90 shadow-2xs">
             {(
               [
@@ -5477,7 +5687,12 @@ function Pricing({ onStart }: { onStart: () => void }) {
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setBilling(opt.id)}
+                  onClick={() => {
+                    setBilling(opt.id);
+                    try {
+                      localStorage.setItem("tradifive_billing_interval", opt.id);
+                    } catch {}
+                  }}
                   className={`relative px-4 sm:px-5 py-2 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-2 ${
                     active ? "text-slate-950" : "text-slate-500 hover:text-slate-800"
                   }`}
@@ -5501,8 +5716,8 @@ function Pricing({ onStart }: { onStart: () => void }) {
           </div>
         </div>
 
-        {/* 3 Luxury Architectural Tier Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-stretch">
+        {/* 3 Luxury Architectural Tier Cards (Horizontal Swipe on Mobile, 3-Col Grid on Desktop) */}
+        <div className="flex lg:grid lg:grid-cols-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-4 sm:gap-6 items-stretch pb-2 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0 no-scrollbar [&>*]:w-[84vw] [&>*]:max-w-[360px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
           {TIERS.map((tier, idx) => {
             const isObsidian = tier.variant === "obsidian";
             const isChampagne = tier.variant === "champagne";
@@ -5577,7 +5792,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
                   </p>
 
                   {/* Tabular Price Readout */}
-                  <div className="mt-5 mb-6">
+                  <div className="mt-4 sm:mt-5 mb-5 sm:mb-6">
                     <div className="flex items-baseline gap-1.5">
                       <AnimatePresence mode="wait">
                         <motion.span
@@ -5586,7 +5801,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: -6 }}
                           transition={{ duration: 0.18, ease: EASE_OUT }}
-                          className={`text-[38px] sm:text-[42px] font-bold tracking-[-0.03em] tabular-nums leading-none ${
+                          className={`text-[36px] sm:text-[42px] font-bold tracking-[-0.03em] tabular-nums leading-none ${
                             isObsidian ? "text-white" : "text-slate-950"
                           }`}
                         >
@@ -5622,7 +5837,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
                   {/* Luxury Tactile CTA Button */}
                   <button
                     type="button"
-                    onClick={onStart}
+                    onClick={handlePlanStart}
                     className={`w-full h-11 rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
                       isObsidian
                         ? "tactile-blue-pill text-white"
@@ -5684,7 +5899,11 @@ function Pricing({ onStart }: { onStart: () => void }) {
           })}
         </div>
 
-        <p className="text-center mt-10 text-[12.5px] font-medium text-slate-400">
+        <p className="lg:hidden text-center text-[11px] font-medium text-slate-400 mt-3">
+          Swipe plans horizontally →
+        </p>
+
+        <p className="text-center mt-6 sm:mt-10 text-[12px] sm:text-[12.5px] font-medium text-slate-400">
           No credit card required to start · Instant MT5 read/execute access · Cancel anytime in 1 click
         </p>
       </div>
@@ -5754,7 +5973,7 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
   ];
 
   return (
-    <section id="social-network" className="py-20 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
+    <section id="social-network" className="py-12 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
       <div className="max-w-[1160px] mx-auto">
         {/* Top Two-Side Editorial Header Row */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 mb-10 sm:mb-12">
@@ -5829,8 +6048,8 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
             className="absolute inset-0 bg-gradient-to-b from-sky-900/10 via-slate-900/10 to-slate-950/25"
           />
 
-          {/* 2x2 Frosted Interactive UI Matrix */}
-          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+          {/* 2x2 Frosted Interactive UI Matrix (Swipe on Mobile, 2x2 Grid on Desktop) */}
+          <div className="relative z-10 flex lg:grid lg:grid-cols-2 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-4 sm:gap-6 pb-2 lg:pb-0 no-scrollbar [&>*]:w-[82vw] [&>*]:max-w-[350px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
             {/* CARD 01: REAL TRADE FEED */}
             <div className="group rounded-[26px] bg-white/95 backdrop-blur-xl border border-white/90 p-5 sm:p-6 shadow-[0_18px_42px_-18px_rgba(15,23,42,0.2)] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all">
               {/* Top Interactive Live Feed Preview Stage */}
@@ -6352,7 +6571,7 @@ function Social() {
   const reviewCount = Math.round(1420 * countPct).toLocaleString();
 
   return (
-    <section ref={proofRef} id="wall-of-fame" className="py-20 sm:py-28 relative overflow-x-clip bg-white">
+    <section ref={proofRef} id="wall-of-fame" className="py-12 sm:py-28 relative overflow-x-clip bg-white">
       <div className="max-w-[1160px] mx-auto px-4 sm:px-7">
         <SectionHeader
           badge="Community & Proof"
@@ -6392,38 +6611,38 @@ function Social() {
           </div>
 
           {/* Right Open Metric Columns Separated by Quiet Hairline Dividers */}
-          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 sm:divide-x sm:divide-slate-200/80">
+          <div className="lg:col-span-8 grid grid-cols-3 gap-2.5 sm:gap-0 sm:divide-x sm:divide-slate-200/80">
             <div className="sm:px-6 lg:pl-8 lg:pr-6">
-              <div className="text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-slate-950 tabular-nums leading-none">
+              <div className="text-[20px] sm:text-[30px] font-bold tracking-[-0.03em] text-slate-950 tabular-nums leading-none">
                 {activeTraders}+
               </div>
-              <div className="text-[12.5px] text-slate-500 mt-1.5">
+              <div className="text-[11px] sm:text-[12.5px] text-slate-500 mt-1.5 leading-snug">
                 Traders building discipline
               </div>
             </div>
 
             <div className="sm:px-6">
-              <div className="text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#2563EB] tabular-nums leading-none">
+              <div className="text-[20px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#2563EB] tabular-nums leading-none">
                 {loggedSessions}K+
               </div>
-              <div className="text-[12.5px] text-slate-500 mt-1.5">
+              <div className="text-[11px] sm:text-[12.5px] text-slate-500 mt-1.5 leading-snug">
                 Cleanly journaled sessions
               </div>
             </div>
 
             <div className="sm:pl-6">
-              <div className="text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-emerald-600 tabular-nums leading-none">
+              <div className="text-[20px] sm:text-[30px] font-bold tracking-[-0.03em] text-emerald-600 tabular-nums leading-none">
                 {ruleAdherence}%
               </div>
-              <div className="text-[12.5px] text-slate-500 mt-1.5">
+              <div className="text-[11px] sm:text-[12.5px] text-slate-500 mt-1.5 leading-snug">
                 Avg Rule Guard adherence
               </div>
             </div>
           </div>
         </motion.div>
 
-        {/* Staggered 3D Tactile Proof Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-7 items-start">
+        {/* Staggered 3D Tactile Proof Cards Grid (Horizontal Swipe on Mobile) */}
+        <div className="flex md:grid md:grid-cols-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory gap-4 sm:gap-7 items-stretch md:items-start pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0 no-scrollbar [&>*]:w-[82vw] [&>*]:max-w-[330px] [&>*]:shrink-0 [&>*]:snap-center md:[&>*]:w-auto md:[&>*]:max-w-none">
           {PROOF_COLUMNS.map((col, colIdx) => {
             const colStagger = colIdx === 1 ? "md:mt-0" : colIdx === 0 ? "md:mt-6" : "md:mt-8";
             return (
@@ -6583,7 +6802,7 @@ function FAQ() {
   const navigate = useNavigate();
 
   return (
-    <section className="py-20 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
+    <section className="py-12 sm:py-28 px-4 sm:px-7 relative bg-white overflow-x-clip">
       <div className="max-w-[1160px] mx-auto">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           {/* Left Sticky Editorial Header + Security & Support Card */}
@@ -6662,7 +6881,7 @@ function FAQ() {
 ════════════════ */
 function CTA({ onStart }: { onStart: () => void }) {
   return (
-    <section className="py-24 sm:py-32 px-4 sm:px-7 relative bg-white overflow-x-clip">
+    <section className="py-14 sm:py-32 px-4 sm:px-7 relative bg-white overflow-x-clip">
       {/* Subtle Full-Bleed Soft Daylight Ambient Wash & Sweeping Horizon Curve (No Box, No Dark Card) */}
       <div
         aria-hidden="true"

@@ -40,6 +40,7 @@ import { useMarket } from "@/contexts/MarketContext";
 import { usePlan } from "@/hooks/usePlan";
 import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { supabase } from "@/lib/supabase";
+import { syncMetaApiAccount } from "@/lib/metaapiSync";
 import { toast } from "sonner";
 
 const SURFACE_CARD =
@@ -137,8 +138,7 @@ function JournalContent() {
           const { error } = await supabase.functions.invoke("sync-indian-trades");
           if (error) throw error;
         } else {
-          const { error } = await supabase.functions.invoke("sync-metaapi-trades");
-          if (error) throw error;
+          await syncMetaApiAccount();
         }
         await refetch();
         setTableRefreshKey((k) => k + 1);

@@ -58,6 +58,7 @@ import {
   type RiskWidgetId,
 } from "@/components/dashboard/RiskGuardWidgets";
 import { supabase } from "@/lib/supabase";
+import { syncMetaApiAccount } from "@/lib/metaapiSync";
 import { Switch } from "@/components/ui/switch";
 
 const SURFACE_CARD =
@@ -349,6 +350,7 @@ export default function RiskGuard() {
     lastClosedTrade,
     tradesToday,
     accountMetrics,
+    refetch: refetchDashboardData,
   } = useDashboardData();
 
   // Custom Tickers & Searchable Pair Picker (Card #4: One Instrument Mode)
@@ -1121,6 +1123,95 @@ export default function RiskGuard() {
     }
   }, [isElite, tradeLimit]);
 
+  const hasHydratedCloudRef = useRef(false);
+
+  useEffect(() => {
+    if (!user?.id) {
+      hasHydratedCloudRef.current = true;
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const [{ data: settingsRow }, { data: profRow }] = await Promise.all([
+          (supabase.from("system_settings") as any)
+            .select("value")
+            .eq("id", `risk_guard_rules_${user.id}`)
+            .maybeSingle(),
+          (supabase.from("profiles") as any)
+            .select("is_locked_for_today, max_lot_size")
+            .eq("id", user.id)
+            .maybeSingle(),
+        ]);
+
+        if (cancelled) return;
+
+        const r =
+          settingsRow?.value && typeof settingsRow.value === "object"
+            ? (settingsRow.value as Record<string, any>)
+            : null;
+
+        if (r) {
+          if (r.kill_switch_active !== undefined) setKillSwitchActive(Boolean(r.kill_switch_active));
+          if (r.no_averaging_down !== undefined) setNoAveragingDown(Boolean(r.no_averaging_down));
+          if (r.no_avg_mode) setNoAvgMode(r.no_avg_mode);
+          if (r.martingale_detection !== undefined) setMartingaleDetection(Boolean(r.martingale_detection));
+          if (r.martingale_multiplier !== undefined) setMartingaleMultiplier(Number(r.martingale_multiplier));
+          if (r.one_instrument_mode !== undefined) setOneInstrumentMode(Boolean(r.one_instrument_mode));
+          if (r.allowed_ticker) setAllowedTicker(r.allowed_ticker);
+          if (r.drawdown_guard_active !== undefined) setDrawdownGuardActive(Boolean(r.drawdown_guard_active));
+          if (r.daily_dd_pct !== undefined) setMaxDrawdown(Number(r.daily_dd_pct));
+          if (r.weekly_dd_pct !== undefined) setWeeklyDrawdown(Number(r.weekly_dd_pct));
+          if (r.monthly_dd_pct !== undefined) setMonthlyDrawdown(Number(r.monthly_dd_pct));
+          if (r.drawdown_basis === "balance" || r.drawdown_basis === "equity") setDrawdownBasis(r.drawdown_basis);
+          if (r.daily_profit_target_active !== undefined) setDailyProfitTargetActive(Boolean(r.daily_profit_target_active));
+          if (r.daily_profit_target !== undefined) setDailyProfitTarget(Number(r.daily_profit_target));
+          if (r.profit_target_calc === "closed" || r.profit_target_calc === "equity") setProfitTargetCalc(r.profit_target_calc);
+          if (r.stop_loss_required !== undefined) setStopLossRequired(Boolean(r.stop_loss_required));
+          if (r.stop_loss_action) setStopLossAction(r.stop_loss_action);
+          if (r.stop_loss_method) setStopLossMethod(r.stop_loss_method);
+          if (r.default_stop_loss !== undefined) setDefaultStopLoss(Number(r.default_stop_loss));
+          if (r.min_risk_reward_active !== undefined) setMinRiskRewardActive(Boolean(r.min_risk_reward_active));
+          if (r.min_risk_reward !== undefined) setMinRiskReward(Number(r.min_risk_reward));
+          if (r.weekend_lock !== undefined) setWeekendLock(Boolean(r.weekend_lock));
+          if (r.weekend_close_time) setWeekendCloseTime(r.weekend_close_time);
+          if (r.weekend_action) setWeekendAction(r.weekend_action);
+          if (r.equity_hard_stop_active !== undefined) setEquityHardStopActive(Boolean(r.equity_hard_stop_active));
+          if (r.equity_hard_stop !== undefined) setEquityHardStop(Number(r.equity_hard_stop));
+          if (r.no_trade_after_active !== undefined) setNoTradingAfterTimeActive(Boolean(r.no_trade_after_active));
+          if (r.no_trade_after_time) setNoTradingAfterTime(r.no_trade_after_time);
+          if (r.no_trade_after_action) setNoTradeAfterAction(r.no_trade_after_action);
+          if (r.sleep_protection !== undefined) setSleepProtection(Boolean(r.sleep_protection));
+          if (r.sleep_start) setSleepTimeStart(r.sleep_start);
+          if (r.sleep_end) setSleepTimeEnd(r.sleep_end);
+          if (r.session_active !== undefined) setSessionActive(Boolean(r.session_active));
+          if (Array.isArray(r.selected_sessions)) setSelectedSessions(r.selected_sessions);
+          if (r.session_times && typeof r.session_times === "object") setSessionTimes(r.session_times);
+        }
+
+        if (profRow?.is_locked_for_today !== undefined && profRow?.is_locked_for_today !== null) {
+          setKillSwitchActive(Boolean(profRow.is_locked_for_today));
+        }
+        if (profRow?.max_lot_size && Number(profRow.max_lot_size) > 0) {
+          setMaxLot(Number(profRow.max_lot_size));
+        }
+      } catch {
+        // Fallback smoothly to local state
+      } finally {
+        if (!cancelled) {
+          setTimeout(() => {
+            hasHydratedCloudRef.current = true;
+          }, 50);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
   const handleSave = async () => {
     if (isStarter) {
       promptRiskGuardUpgrade("Live MT5 Sync");
@@ -1145,15 +1236,26 @@ export default function RiskGuard() {
     );
     window.dispatchEvent(new Event("fialgo_config_changed"));
 
-    toast.success("Risk Guard Settings Synchronized", {
-      description: "All automated safety brackets are now live.",
+    if (activeMarket !== "indian" && (isConnected || balance > 0)) {
+      syncMetaApiAccount(user?.id)
+        .then(() => refetchDashboardData())
+        .catch(() => {});
+    } else if (activeMarket === "indian") {
+      supabase.functions
+        .invoke("sync-indian-trades")
+        .then(() => refetchDashboardData())
+        .catch(() => {});
+    }
+
+    toast.success("Risk Guard & Broker Synced", {
+      description: "All automated safety brackets are live and telemetry is refreshing.",
     });
   };
 
   // Autosave (debounced 800ms)
   const isMounted = useRef(false);
   useEffect(() => {
-    if (!isMounted.current) {
+    if (!isMounted.current || !hasHydratedCloudRef.current) {
       isMounted.current = true;
       return;
     }
@@ -1258,26 +1360,29 @@ export default function RiskGuard() {
         await (supabase.from("risk_breach_logs") as any)
           .insert({
             user_id: user.id,
-            rule_type: "KILL_SWITCH_ACTIVATED",
-            message:
-              "Emergency Kill Switch activated: Automated trading paused & account halted.",
+            breach_type: "KILL_SWITCH_ACTIVATED",
+            severity: "critical",
+            resolved: false,
           })
           .catch(() => {});
 
-        // Trigger MetaAPI discipline enforcer if a live MT5 MetaAPI account is linked
+        // Trigger MetaAPI discipline enforcer across all linked MT5 accounts
         try {
-          const { data: mt5Acct } = await (supabase.from("mt5_accounts") as any)
+          const { data: mt5Accts } = await (supabase.from("mt5_accounts") as any)
             .select("metaapi_account_id")
-            .eq("user_id", user.id)
-            .maybeSingle();
-          const metaAccountId = mt5Acct?.metaapi_account_id;
-          if (metaAccountId) {
-            await supabase.functions
-              .invoke("metaapi-discipline-enforcer", {
-                body: { accountId: metaAccountId, ticketId: "KILL_SWITCH" },
-              })
-              .catch(() => {});
-          }
+            .eq("user_id", user.id);
+          const accountIds = (mt5Accts || [])
+            .map((a: any) => a?.metaapi_account_id)
+            .filter(Boolean);
+          await Promise.all(
+            accountIds.map((metaAccountId: string) =>
+              supabase.functions
+                .invoke("metaapi-discipline-enforcer", {
+                  body: { accountId: metaAccountId, ticketId: "KILL_SWITCH" },
+                })
+                .catch(() => {})
+            )
+          );
         } catch {
           // Optional live terminal close fallback
         }
@@ -1992,7 +2097,7 @@ export default function RiskGuard() {
               </div>
               <p className="text-[11.5px] text-slate-400 dark:text-neutral-500 mt-1 tabular-nums truncate">
                 {tabCounts.total} {tabCounts.total === 1 ? "guard" : "guards"} active ·{" "}
-                {balance > 0 ? "MT5 synced" : "MT5 not linked"}
+                {isConnected || balance > 0 ? "MT5 synced" : "MT5 not linked"}
               </p>
             </div>
 

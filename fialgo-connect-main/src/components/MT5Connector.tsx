@@ -1,20 +1,25 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Loader2,
-  User,
   Eye,
-  HelpCircle
+  EyeOff,
+  HelpCircle,
+  CheckCircle2,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { usePlan } from '@/hooks/usePlan';
+import { deployMetaApiAccount, syncMetaApiAccount } from '@/lib/metaapiSync';
 import { toast } from 'sonner';
 
 export const MT5Connector: React.FC = () => {
+  const navigate = useNavigate();
   const { brokerAccountLimit, plan } = usePlan();
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
     accountNumber: '',
     masterPassword: '',
@@ -51,34 +56,26 @@ export const MT5Connector: React.FC = () => {
         }
       }
 
-      const { data, error } = await supabase.functions.invoke('deploy-metaapi-account', {
-        body: {
-          accountNumber: formData.accountNumber,
-          masterPassword: formData.masterPassword,
-          brokerServer: formData.brokerServer,
-          manualAccountId: formData.manualAccountId,
-          purpose: 'risk_journal'
-        }
+      const deployResult = await deployMetaApiAccount({
+        accountNumber: formData.accountNumber.trim(),
+        masterPassword: formData.masterPassword,
+        brokerServer: formData.brokerServer.trim(),
+        manualAccountId: formData.manualAccountId || undefined,
+        purpose: 'risk_journal',
       });
-
-      if (error) {
-        let msg = "Sync Failed";
-        try {
-          const errorData = await error.context.json();
-          msg = errorData.error || error.message;
-        } catch (e) {
-          msg = error.message;
-        }
-        throw new Error(msg);
-      }
 
       setSuccess(true);
-      toast.success('Connection Active', {
-        description: 'Account successfully synced with Risk Guard.',
+      toast.success('MT5 Account Connected', {
+        description:
+          deployResult?.warning ||
+          'Syncing live balance, open positions, and trade history into Journal & Risk Guard...',
       });
 
-      await supabase.functions.invoke('sync-metaapi-trades');
-
+      // Trigger initial non-blocking sync and retry briefly if terminal is warming up
+      syncMetaApiAccount(session?.user?.id).catch(() => {});
+      setTimeout(() => {
+        syncMetaApiAccount(session?.user?.id).catch(() => {});
+      }, 8000);
     } catch (err: any) {
       toast.error('Sync Failed', {
         description: err.message || 'Please verify your credentials or server name.',
@@ -134,13 +131,20 @@ export const MT5Connector: React.FC = () => {
           <div className="relative">
             <input
               required
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               placeholder="••••••••••••"
-              className="w-full bg-[#111111] border border-white/10 rounded-xl py-4 px-5 text-[15px] text-white placeholder-slate-700 outline-none focus:border-blue-500/50 transition-all"
+              className="w-full bg-[#111111] border border-white/10 rounded-xl py-4 pl-5 pr-12 text-[15px] text-white placeholder-slate-700 outline-none focus:border-blue-500/50 transition-all"
               value={formData.masterPassword}
               onChange={(e) => setFormData({ ...formData, masterPassword: e.target.value })}
             />
-            <Eye size={18} className="absolute right-5 top-1/2 -translate-y-1/2 text-white/40 cursor-pointer hover:text-white transition-colors" />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-white/45 hover:text-white transition-colors"
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
           </div>
         </div>
 
@@ -159,7 +163,7 @@ export const MT5Connector: React.FC = () => {
           </div>
         </div>
 
-        <div className="pt-4">
+        <div className="pt-4 space-y-3">
           <button
             disabled={loading || success}
             className={`w-full py-4 rounded-xl font-bold text-[15px] transition-all flex items-center justify-center gap-2 ${success
@@ -170,11 +174,33 @@ export const MT5Connector: React.FC = () => {
             {loading ? (
               <Loader2 size={20} className="animate-spin" />
             ) : success ? (
-              "Connected"
+              <>
+                <CheckCircle2 size={18} />
+                Connected & Syncing
+              </>
             ) : (
               "Log In"
             )}
           </button>
+
+          {success && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigate('/journal')}
+                className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white transition-colors"
+              >
+                Open Journal
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/risk-guard')}
+                className="py-2.5 px-3 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-400/30 text-xs font-bold text-blue-200 transition-colors"
+              >
+                Open Risk Guard
+              </button>
+            </div>
+          )}
         </div>
       </form>
     </div>

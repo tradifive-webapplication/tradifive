@@ -4,6 +4,7 @@ import { recordUserActivity } from '@/lib/activity';
 import { createNotification } from '@/lib/notifications';
 import { useTrading } from '@/contexts/TradingContext';
 import { useMarket } from '@/contexts/MarketContext';
+import { syncMetaApiAccount } from '@/lib/metaapiSync';
 
 export function useDashboardData() {
   const [todayProfit, setTodayProfit] = useState(0);
@@ -67,6 +68,42 @@ export function useDashboardData() {
     triggerIndianSync();
     // Re-sync every 5 minutes while on Indian market
     const interval = setInterval(triggerIndianSync, 5 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, [activeMarket]);
+
+  // Auto-sync Global MT5 accounts via MetaAPI -> Journal & Risk Guard
+  useEffect(() => {
+    if (activeMarket === 'indian') return;
+
+    const triggerMetaApiSync = async (force = false) => {
+      try {
+        const lastRun = Number(sessionStorage.getItem('tradifive_last_metaapi_sync') || 0);
+        if (!force && Date.now() - lastRun < 45_000) return;
+
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) return;
+
+        const { data: mt5Rows } = await supabase
+          .from('mt5_accounts')
+          .select('id, metaapi_account_id')
+          .eq('user_id', session.user.id)
+          .limit(3);
+
+        if (mt5Rows && mt5Rows.some((r: any) => r.metaapi_account_id)) {
+          sessionStorage.setItem('tradifive_last_metaapi_sync', String(Date.now()));
+          syncMetaApiAccount(session.user.id)
+            .then(() => {
+              fetchData();
+            })
+            .catch(() => {});
+        }
+      } catch {
+        // Non-blocking best-effort background sync
+      }
+    };
+
+    triggerMetaApiSync(false);
+    const interval = setInterval(() => triggerMetaApiSync(true), 2 * 60 * 1000);
     return () => clearInterval(interval);
   }, [activeMarket]);
 
@@ -144,22 +181,22 @@ export function useDashboardData() {
             }
           }
         } else {
-          // ── GLOBAL MARKET (Forex) ── Read from mt5_accounts table
-          const { data: accountData } = await supabase
+          // ── GLOBAL MARKET (Forex) ── Read from mt5_accounts table (supports multi-account Elite)
+          const { data: mt5List } = await supabase
             .from('mt5_accounts')
             .select('*')
             .eq('user_id', user.id)
-            .limit(1)
-            .maybeSingle();
+            .order('created_at', { ascending: false });
 
-          if (accountData) {
+          const accountData = mt5List && mt5List.length > 0 ? mt5List[0] : null;
+          if (accountData && mt5List) {
             setAccountMetrics(accountData);
-            const bal = accountData.balance || 0;
-            const eq = accountData.equity || 0;
-            setBalance(bal);
-            setEquity(eq);
-            setIsAlgoRunning(accountData.algo_status || false);
-            const calculatedDD = bal > 0 && eq < bal ? ((bal - eq) / bal) * 100 : 0;
+            const totalBal = mt5List.reduce((sum, a: any) => sum + Number(a.balance || 0), 0);
+            const totalEq = mt5List.reduce((sum, a: any) => sum + Number(a.equity ?? a.balance ?? 0), 0);
+            setBalance(totalBal);
+            setEquity(totalEq);
+            setIsAlgoRunning(mt5List.some((a: any) => Boolean(a.algo_status)));
+            const calculatedDD = totalBal > 0 && totalEq < totalBal ? ((totalBal - totalEq) / totalBal) * 100 : 0;
             setDrawdown(calculatedDD);
             setLastImportTime(formatTime(new Date()));
           } else {

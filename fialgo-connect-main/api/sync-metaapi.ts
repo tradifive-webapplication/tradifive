@@ -2,8 +2,30 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   applyCorsHeaders,
   authenticateBearerUser,
+  getSupabaseClients,
   sendJson,
 } from './_paymentCatalog';
+
+const PROVISIONING_BASE = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
+
+function getClientApiBase(region?: string | null) {
+  const clean = (region || '').trim();
+  return clean
+    ? `https://mt-client-api-v1.${clean}.agiliumtrade.ai`
+    : 'https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai';
+}
+
+async function fetchJsonSafe(url: string, token: string, init?: RequestInit) {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      'auth-token': token,
+      ...(init?.headers || {}),
+    },
+  });
+  const data = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, data };
+}
 
 export default async function handler(req: VercelRequest | any, res: VercelResponse | any) {
   applyCorsHeaders(req, res);
@@ -24,36 +46,322 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   }
 
   const auth = await authenticateBearerUser(req);
-  if (!auth.user || !auth.token) {
+  if (!auth.user || !auth.userClient) {
     return sendJson(res, 401, { error: auth.error || 'Authentication required.' });
   }
 
-  try {
-    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-    const anonKey =
-      process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const { admin, hasServiceRole } = getSupabaseClients();
+  const dbClient = hasServiceRole && admin ? admin : auth.userClient;
 
-    if (!supabaseUrl || !anonKey) {
-      return sendJson(res, 500, { error: 'Supabase environment missing on server.' });
+  try {
+    const { data: accounts, error: accError } = await dbClient
+      .from('mt5_accounts')
+      .select('*')
+      .eq('user_id', auth.user.id);
+
+    if (accError) throw accError;
+    if (!accounts || accounts.length === 0) {
+      return sendJson(res, 200, {
+        success: true,
+        message: 'No MT5 accounts linked for this user.',
+        results: [],
+      });
     }
 
-    const fnRes = await fetch(`${supabaseUrl}/functions/v1/sync-metaapi-trades`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: anonKey,
-        Authorization: `Bearer ${auth.token}`,
-      },
-      body: JSON.stringify({ user_id: auth.user.id }),
-    });
+    const syncResults: any[] = [];
+    let latestBalance: number | null = null;
+    let latestEquity: number | null = null;
+    let totalOpenSynced = 0;
+    let totalClosedSynced = 0;
 
-    const data = await fnRes.json().catch(() => ({}));
-    return sendJson(res, fnRes.ok ? 200 : fnRes.status, {
-      success: fnRes.ok,
-      ...data,
+    for (const account of accounts as any[]) {
+      const metaAccountId = account.metaapi_account_id;
+      if (!metaAccountId) {
+        syncResults.push({ id: account.id, status: 'skipped', reason: 'Missing MetaAPI account ID' });
+        continue;
+      }
+
+      try {
+        // 1. Check provisioning state & region
+        const { ok: accOk, data: accountData } = await fetchJsonSafe(
+          `${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}`,
+          metaApiToken
+        );
+
+        if (!accOk || !accountData) {
+          syncResults.push({ id: account.id, status: 'failed', reason: 'Unable to fetch MetaAPI account status' });
+          continue;
+        }
+
+        if (accountData.state === 'UNDEPLOYED') {
+          await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}/deploy`, {
+            method: 'POST',
+            headers: { 'auth-token': metaApiToken },
+          }).catch(() => {});
+          await dbClient
+            .from('mt5_accounts')
+            .update({ connection_status: 'deploying', is_connected: false } as any)
+            .eq('id', account.id);
+          syncResults.push({ id: account.id, status: 'deploying', reason: 'Deploying MT5 terminal node' });
+          continue;
+        }
+
+        if (accountData.state !== 'DEPLOYED') {
+          syncResults.push({
+            id: account.id,
+            status: 'skipped',
+            reason: `Account state is ${accountData.state}`,
+          });
+          continue;
+        }
+
+        if (accountData.connectionStatus !== 'CONNECTED') {
+          await dbClient
+            .from('mt5_accounts')
+            .update({ connection_status: 'connecting', is_connected: false } as any)
+            .eq('id', account.id);
+          syncResults.push({
+            id: account.id,
+            status: 'skipped',
+            reason: `Broker connection is ${accountData.connectionStatus || 'connecting'}`,
+          });
+          continue;
+        }
+
+        const clientBase = getClientApiBase(accountData.region);
+
+        // 2. Fetch live account balance, equity, leverage & currency
+        const { ok: infoOk, data: infoData } = await fetchJsonSafe(
+          `${clientBase}/users/current/accounts/${metaAccountId}/account-information`,
+          metaApiToken
+        );
+
+        if (infoOk && infoData) {
+          const balance = Number(infoData.balance ?? 0);
+          const equity = Number(infoData.equity ?? balance);
+          latestBalance = balance;
+          latestEquity = equity;
+
+          await dbClient
+            .from('mt5_accounts')
+            .update({
+              balance,
+              equity,
+              currency: infoData.currency || account.currency || 'USD',
+              leverage: infoData.leverage ?? account.leverage ?? null,
+              broker_name: infoData.broker || account.broker_name || null,
+              connection_status: 'deployed',
+              is_connected: true,
+              is_active: true,
+            } as any)
+            .eq('id', account.id);
+        }
+
+        // 3. Fetch live OPEN positions from MetaAPI
+        const { ok: posOk, data: positionsData } = await fetchJsonSafe(
+          `${clientBase}/users/current/accounts/${metaAccountId}/positions`,
+          metaApiToken
+        );
+
+        const openPositions = posOk && Array.isArray(positionsData) ? positionsData : [];
+        const liveOpenTickets = new Set<string>();
+        const tradeRowsToUpsert: any[] = [];
+
+        for (const pos of openPositions) {
+          const ticket = String(pos.id || pos.positionId || '').trim();
+          if (!ticket) continue;
+          liveOpenTickets.add(ticket);
+          totalOpenSynced++;
+          const isBuy = String(pos.type || '').toUpperCase().includes('BUY');
+          const totalProfit =
+            Number(pos.profit ?? 0) + Number(pos.commission ?? 0) + Number(pos.swap ?? 0);
+
+          tradeRowsToUpsert.push({
+            user_id: auth.user.id,
+            ticket,
+            symbol: String(pos.symbol || 'UNKNOWN'),
+            profit: Number(totalProfit.toFixed(2)),
+            trade_type: isBuy ? 'BUY' : 'SELL',
+            lot_size: Number(pos.volume ?? 0.01),
+            open_price: pos.openPrice ?? null,
+            entry_price: pos.openPrice ?? null,
+            close_price: pos.currentPrice ?? null,
+            stop_loss: pos.stopLoss ?? null,
+            take_profit: pos.takeProfit ?? null,
+            commission: Number(pos.commission ?? 0),
+            swap: Number(pos.swap ?? 0),
+            opened_at: pos.time || new Date().toISOString(),
+            closed_at: null,
+            is_pending: false,
+            status: 'open',
+            source: 'metaapi',
+          });
+        }
+
+        // 4. Fetch recent closed history deals (30 days)
+        const endIso = new Date().toISOString();
+        const startIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+        let dealsRes = await fetchJsonSafe(
+          `${clientBase}/users/current/accounts/${metaAccountId}/history-deals/time/${encodeURIComponent(startIso)}/${encodeURIComponent(endIso)}`,
+          metaApiToken
+        );
+        if (!dealsRes.ok || !Array.isArray(dealsRes.data)) {
+          dealsRes = await fetchJsonSafe(
+            `${clientBase}/users/current/accounts/${metaAccountId}/history-deals?startTime=${encodeURIComponent(startIso)}`,
+            metaApiToken
+          );
+        }
+
+        const deals = dealsRes.ok && Array.isArray(dealsRes.data) ? dealsRes.data : [];
+        const entryByPosition = new Map<string, any>();
+        for (const d of deals) {
+          if (d.entryType === 'DEAL_ENTRY_IN' && d.positionId) {
+            entryByPosition.set(String(d.positionId), d);
+          }
+        }
+
+        for (const deal of deals) {
+          if (deal.entryType !== 'DEAL_ENTRY_OUT') continue;
+          const posId = deal.positionId ? String(deal.positionId) : '';
+          const ticket = String(deal.positionId || deal.id || '').trim();
+          if (!ticket || liveOpenTickets.has(ticket)) continue;
+
+          const entryDeal = posId ? entryByPosition.get(posId) : null;
+          const isBuy = entryDeal
+            ? String(entryDeal.type || '').toUpperCase().includes('BUY')
+            : !String(deal.type || '').toUpperCase().includes('BUY');
+          const totalProfit =
+            Number(deal.profit ?? 0) +
+            Number(deal.commission ?? 0) +
+            Number(deal.swap ?? 0) +
+            Number(entryDeal?.commission ?? 0) +
+            Number(entryDeal?.swap ?? 0);
+
+          totalClosedSynced++;
+          tradeRowsToUpsert.push({
+            user_id: auth.user.id,
+            ticket,
+            symbol: String(deal.symbol || entryDeal?.symbol || 'UNKNOWN'),
+            profit: Number(totalProfit.toFixed(2)),
+            trade_type: isBuy ? 'BUY' : 'SELL',
+            lot_size: Number(deal.volume ?? entryDeal?.volume ?? 0.01),
+            open_price: entryDeal?.price ?? deal.openPrice ?? null,
+            entry_price: entryDeal?.price ?? deal.openPrice ?? null,
+            close_price: deal.price ?? null,
+            exit_price: deal.price ?? null,
+            stop_loss: deal.stopLoss ?? entryDeal?.stopLoss ?? null,
+            take_profit: deal.takeProfit ?? entryDeal?.takeProfit ?? null,
+            commission: Number((Number(deal.commission ?? 0) + Number(entryDeal?.commission ?? 0)).toFixed(2)),
+            swap: Number((Number(deal.swap ?? 0) + Number(entryDeal?.swap ?? 0)).toFixed(2)),
+            opened_at: entryDeal?.time || deal.time,
+            closed_at: deal.time,
+            is_pending: false,
+            status: 'closed',
+            source: 'metaapi',
+          });
+        }
+
+        // 5. Close any previously open MetaAPI trades that disappeared from /positions
+        if (posOk) {
+          const { data: prevOpenRows } = await dbClient
+            .from('trades')
+            .select('id, ticket')
+            .eq('user_id', auth.user.id)
+            .eq('source', 'metaapi')
+            .is('closed_at', null);
+
+          const upsertingClosedTickets = new Set(
+            tradeRowsToUpsert.filter((r) => r.closed_at).map((r) => String(r.ticket))
+          );
+
+          for (const prev of prevOpenRows || []) {
+            const tkt = String((prev as any).ticket || '');
+            if (tkt && !liveOpenTickets.has(tkt) && !upsertingClosedTickets.has(tkt)) {
+              await dbClient
+                .from('trades')
+                .update({ closed_at: new Date().toISOString(), status: 'closed' } as any)
+                .eq('id', (prev as any).id);
+            }
+          }
+        }
+
+        // 6. Safe write by matching existing tickets (does not assume UNIQUE index on trades.ticket)
+        if (tradeRowsToUpsert.length > 0) {
+          const tickets = tradeRowsToUpsert.map((r) => r.ticket);
+          const { data: existingTrades } = await dbClient
+            .from('trades')
+            .select('id, ticket')
+            .eq('user_id', auth.user.id)
+            .in('ticket', tickets);
+
+          const existingMap = new Map<string, string>();
+          (existingTrades || []).forEach((row: any) => {
+            if (row.ticket) existingMap.set(String(row.ticket), row.id);
+          });
+
+          const toInsert: any[] = [];
+          for (const row of tradeRowsToUpsert) {
+            const existingId = existingMap.get(row.ticket);
+            if (existingId) {
+              await dbClient
+                .from('trades')
+                .update({
+                  profit: row.profit,
+                  close_price: row.close_price,
+                  exit_price: row.exit_price,
+                  stop_loss: row.stop_loss,
+                  take_profit: row.take_profit,
+                  closed_at: row.closed_at,
+                  status: row.status,
+                  commission: row.commission,
+                  swap: row.swap,
+                } as any)
+                .eq('id', existingId);
+            } else {
+              toInsert.push(row);
+            }
+          }
+
+          if (toInsert.length > 0) {
+            const { error: insertErr } = await dbClient.from('trades').insert(toInsert as any);
+            if (insertErr) {
+              console.error('MetaAPI trade insert error:', insertErr);
+            }
+          }
+        }
+
+        syncResults.push({
+          id: account.id,
+          status: 'success',
+          openPositions: openPositions.length,
+          closedDeals: totalClosedSynced,
+        });
+      } catch (err: any) {
+        console.error(`MetaAPI sync failure for account ${account.id}:`, err);
+        syncResults.push({ id: account.id, status: 'failed', reason: err?.message || 'Sync error' });
+      }
+    }
+
+    if (latestBalance !== null) {
+      await dbClient
+        .from('profiles')
+        .update({
+          broker_balance: latestBalance,
+          broker_equity: latestEquity ?? latestBalance,
+        } as any)
+        .eq('id', auth.user.id)
+        .then(() => {}, () => {});
+    }
+
+    return sendJson(res, 200, {
+      success: true,
+      message: 'MetaAPI sync completed',
+      openPositions: totalOpenSynced,
+      closedDeals: totalClosedSynced,
+      results: syncResults,
     });
   } catch (err: any) {
-    console.error('MetaAPI sync forward error:', err);
+    console.error('MetaAPI sync error:', err);
     return sendJson(res, 500, { error: err?.message || 'Failed to sync MetaAPI trades.' });
   }
 }

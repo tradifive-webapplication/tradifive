@@ -107,7 +107,28 @@ serve(async (req) => {
       }
     }
 
-    // 5. Update the user's profile with the new account info
+    let deploymentStatus = 'deployed';
+    if (metaapiAccountId) {
+      try {
+        const META_API_TOKEN = Deno.env.get('META_API_TOKEN');
+        if (META_API_TOKEN) {
+          const deployRes = await fetch(
+            `https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/${metaapiAccountId}/deploy`,
+            {
+              method: 'POST',
+              headers: { 'auth-token': META_API_TOKEN },
+            }
+          );
+          if (!deployRes.ok && deployRes.status === 403) {
+            deploymentStatus = 'pending_topup';
+          }
+        }
+      } catch (deployErr) {
+        console.warn("Deploy call warning:", deployErr);
+      }
+    }
+
+    // 5. Update the user's mt5_accounts record cleanly (multi-account safe, valid schema columns only)
     const authHeader = req.headers.get('Authorization')
     let targetUserId = body.userId || null
 
@@ -124,21 +145,31 @@ serve(async (req) => {
     }
 
     if (targetUserId) {
-      console.log("Upserting to mt5_accounts for user:", targetUserId)
-      const { error: updateError } = await supabaseAdmin
+      console.log("Saving to mt5_accounts for user:", targetUserId)
+      const payload = {
+        user_id: targetUserId,
+        account_number: String(accountNumber),
+        broker_server: String(brokerServer),
+        metaapi_account_id: metaapiAccountId,
+        connection_status: deploymentStatus,
+        connection_purpose: purpose || 'risk_journal',
+        is_active: true,
+        is_connected: deploymentStatus === 'deployed',
+      };
+
+      const { data: existingRows } = await supabaseAdmin
         .from('mt5_accounts')
-        .upsert({
-          user_id: targetUserId,
-          account_number: accountNumber,
-          broker_server: brokerServer,
-          metaapi_account_id: metaapiAccountId,
-          connection_status: 'deployed',
-          is_active: true,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'user_id' })
+        .select('id')
+        .eq('user_id', targetUserId)
+        .eq('account_number', String(accountNumber))
+        .limit(1);
+
+      const { error: updateError } = existingRows && existingRows.length > 0
+        ? await supabaseAdmin.from('mt5_accounts').update(payload).eq('id', existingRows[0].id)
+        : await supabaseAdmin.from('mt5_accounts').insert(payload);
 
       if (updateError) {
-        console.warn("Upsert notice for mt5_accounts:", updateError)
+        console.warn("Save notice for mt5_accounts:", updateError)
       }
     } else {
       console.log("No authenticated user ID found; MetaApi account deployed:", metaapiAccountId)

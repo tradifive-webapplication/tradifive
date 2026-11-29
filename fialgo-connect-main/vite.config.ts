@@ -15,7 +15,12 @@ function razorpayDevApiPlugin() {
     configureServer(server: any) {
       server.middlewares.use((req: any, res: any, next: any) => {
         const url = req.url?.split("?")[0];
-        if (url === "/api/create-order" || url === "/api/verify-payment") {
+        if (
+          url === "/api/create-order" ||
+          url === "/api/verify-payment" ||
+          url === "/api/deploy-metaapi" ||
+          url === "/api/sync-metaapi"
+        ) {
           let bodyStr = "";
           req.on("data", (chunk: any) => {
             bodyStr += chunk;
@@ -32,6 +37,12 @@ function razorpayDevApiPlugin() {
                 await handler(req, res);
               } else if (url === "/api/verify-payment") {
                 const handler = (await import("./api/verify-payment.ts")).default;
+                await handler(req, res);
+              } else if (url === "/api/deploy-metaapi") {
+                const handler = (await import("./api/deploy-metaapi.ts")).default;
+                await handler(req, res);
+              } else if (url === "/api/sync-metaapi") {
+                const handler = (await import("./api/sync-metaapi.ts")).default;
                 await handler(req, res);
               }
             } catch (err: any) {

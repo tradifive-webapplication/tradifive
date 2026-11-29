@@ -21,6 +21,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { PublicFAQ } from "@/components/PublicFAQ";
+import { supabase } from "@/lib/supabase";
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -127,24 +128,58 @@ export default function ContactPublic() {
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !subject || !category || !message) {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanSubject = subject.trim();
+    const cleanMessage = message.trim();
+
+    if (!cleanName || !cleanEmail || !cleanSubject || !category || !cleanMessage) {
       toast.error("Please fill out all required fields.");
       return;
     }
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      const formattedFeedback = `[Category: ${category}] ${cleanSubject}\n\n${cleanMessage}`;
+      const { error: waitlistErr } = await supabase.from("waitlist").insert({
+        name: cleanName,
+        email: cleanEmail,
+        feedback: formattedFeedback,
+        status: "contact_enquiry",
+      });
+      if (waitlistErr) throw waitlistErr;
+
+      // Also create a support ticket if user is signed in
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user?.id) {
+          await supabase.from("support_tickets").insert({
+            user_id: session.user.id,
+            subject: `[${category}] ${cleanSubject}`,
+            description: cleanMessage,
+            priority: category === "Billing" || category === "Technical Issue" ? "high" : "normal",
+            status: "open",
+          });
+        }
+      } catch {
+        // Optional authenticated support ticket mirror
+      }
+
       setSent(true);
-      toast.success("Message sent successfully! We will get back to you shortly.");
+      toast.success("Message sent successfully! We will get back to you within 24 hours.");
       setName("");
       setEmail("");
       setSubject("");
       setMessage("");
-      setTimeout(() => setSent(false), 4500);
-    }, 900);
+      setTimeout(() => setSent(false), 5000);
+    } catch (err: any) {
+      console.error("Contact submission error:", err);
+      toast.error(err?.message || "Could not send message. Please email support@tradifive.in.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const contactCards = [

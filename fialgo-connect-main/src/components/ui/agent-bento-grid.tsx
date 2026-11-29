@@ -39,7 +39,7 @@ export function FeatCard({ title, description, children, className = "" }: FeatC
       viewport={{ once: true, amount: 0.15 }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       className={cn(
-        "group relative flex flex-col gap-2 overflow-hidden rounded-[20px] p-5",
+        "group relative flex flex-col gap-2 overflow-hidden rounded-[20px] p-4 sm:p-5",
         "bg-white border border-[#E4E4E4] hover:border-slate-300 transition-colors duration-200",
         "shadow-[0_6px_24px_-14px_rgba(15,23,42,0.06)]",
         className
@@ -47,9 +47,9 @@ export function FeatCard({ title, description, children, className = "" }: FeatC
     >
       <div className="z-10 flex flex-col gap-1 shrink-0">
         <h3 className="font-semibold text-slate-950 text-[15px] tracking-[-0.01em]">{title}</h3>
-        <p className="text-slate-600 text-[12.5px] leading-[1.45] line-clamp-2">{description}</p>
+        <p className="text-slate-600 text-[12px] sm:text-[12.5px] leading-[1.45] line-clamp-2">{description}</p>
       </div>
-      <div className="relative mt-1.5 flex-1 min-h-0 w-full rounded-[14px] overflow-hidden border border-[#E4E4E4] bg-[#E4E4E4]/45 p-2.5">
+      <div className="relative mt-1 flex-1 min-h-0 w-full rounded-[14px] overflow-hidden border border-[#E4E4E4] bg-[#E4E4E4]/45 p-2 sm:p-2.5">
         {children}
       </div>
     </motion.div>
@@ -958,22 +958,30 @@ export interface AgentBentoGridProps {
 
 export function AgentBentoGrid({ className }: AgentBentoGridProps) {
   return (
-    <div
-      className={cn(
-        "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 w-full max-w-[1500px] mx-auto",
-        className
-      )}
-    >
-      {CARDS.map((card, idx) => (
-        <FeatCard
-          key={idx}
-          title={card.title}
-          description={card.description}
-          className={cn(card.colSpan, card.height)}
-        >
-          {card.visual}
-        </FeatCard>
-      ))}
+    <div className="w-full max-w-[1500px] mx-auto">
+      <div
+        className={cn(
+          "flex md:grid md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0 no-scrollbar",
+          className
+        )}
+      >
+        {CARDS.map((card, idx) => (
+          <FeatCard
+            key={idx}
+            title={card.title}
+            description={card.description}
+            className={cn(
+              card.colSpan,
+              "w-[84vw] max-w-[340px] md:w-auto md:max-w-none shrink-0 snap-center h-[300px] md:h-[352px]"
+            )}
+          >
+            {card.visual}
+          </FeatCard>
+        ))}
+      </div>
+      <p className="md:hidden text-center text-[11px] font-medium text-slate-400 mt-2">
+        Swipe cards horizontally →
+      </p>
     </div>
   );
 }
