@@ -1,16 +1,17 @@
 import { RunningNumber } from '@/components/ui/RunningNumber';
 import React, { useState } from 'react';
-import { Check, CheckCircle2, Sparkles, X, Info } from 'lucide-react';
+import { Check, CheckCircle2, Sparkles, X, Info, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 export interface PricingCardsProps {
   selectedPlan?: 'starter' | 'pro' | 'elite';
   onSelectPlan?: (plan: 'starter' | 'pro' | 'elite') => void;
-  onUpgradeClick?: (plan: 'starter' | 'pro' | 'elite') => void;
-  onDowngradeClick?: (plan: 'starter' | 'pro' | 'elite') => void;
+  onUpgradeClick?: (plan: 'starter' | 'pro' | 'elite', billingInterval: 'monthly' | 'annually') => void;
+  onDowngradeClick?: (plan: 'starter' | 'pro' | 'elite', billingInterval: 'monthly' | 'annually') => void;
   isStandalone?: boolean;
   activePlan?: string;
   showCheckoutBar?: boolean;
+  processingPlan?: 'starter' | 'pro' | 'elite' | null;
 }
 
 type FeatureItem =
@@ -71,9 +72,22 @@ export function PricingCards({
   onDowngradeClick,
   isStandalone = false,
   activePlan = 'starter',
-  showCheckoutBar = false
+  showCheckoutBar = false,
+  processingPlan = null
 }: PricingCardsProps) {
-  const [billingInterval, setBillingInterval] = useState<'monthly' | 'annually'>('monthly');
+  const [billingInterval, setBillingInterval] = useState<'monthly' | 'annually'>(() => {
+    try {
+      return localStorage.getItem('tradifive_billing_interval') === 'annually' ? 'annually' : 'monthly';
+    } catch {
+      return 'monthly';
+    }
+  });
+  const handleBillingChange = (next: 'monthly' | 'annually') => {
+    setBillingInterval(next);
+    try {
+      localStorage.setItem('tradifive_billing_interval', next);
+    } catch {}
+  };
   const [starterExpanded, setStarterExpanded] = useState(false);
   const [proExpanded, setProExpanded] = useState(false);
   const [eliteExpanded, setEliteExpanded] = useState(false);
@@ -130,13 +144,13 @@ export function PricingCards({
 
     if (targetRank < currentRank) {
       if (onDowngradeClick) {
-        onDowngradeClick(plan);
+        onDowngradeClick(plan, billingInterval);
       } else if (onUpgradeClick) {
-        onUpgradeClick(plan);
+        onUpgradeClick(plan, billingInterval);
       }
     } else {
       if (onUpgradeClick) {
-        onUpgradeClick(plan);
+        onUpgradeClick(plan, billingInterval);
       }
     }
   };
@@ -270,7 +284,7 @@ export function PricingCards({
       <div className="flex justify-center mb-10 w-full">
         <div className="bg-slate-100 dark:bg-[#1E1E22] p-1 rounded-full inline-flex items-center gap-1 border border-slate-200/80 dark:border-white/10 shadow-sm">
           <button
-            onClick={() => setBillingInterval('monthly')}
+            onClick={() => handleBillingChange('monthly')}
             className={`px-5 py-2 rounded-full text-xs font-bold transition-all ${
               billingInterval === 'monthly'
                 ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm'
@@ -280,7 +294,7 @@ export function PricingCards({
             Monthly billing
           </button>
           <button
-            onClick={() => setBillingInterval('annually')}
+            onClick={() => handleBillingChange('annually')}
             className={`px-5 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-2 ${
               billingInterval === 'annually'
                 ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-sm'
@@ -329,14 +343,21 @@ export function PricingCards({
             </div>
 
             <button
-              onClick={() => handleAction('starter')}
-              disabled={getButtonConfig('starter').disabled}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAction('starter');
+              }}
+              disabled={getButtonConfig('starter').disabled || processingPlan !== null}
               className={`w-full py-3.5 px-4 rounded-full text-sm font-bold transition-all flex items-center justify-center gap-2 ${
                 getButtonConfig('starter').className
               }`}
             >
-              {isCurrentPlan('starter') && <CheckCircle2 size={16} className="text-emerald-500" />}
-              {getButtonConfig('starter').label}
+              {processingPlan === 'starter' ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : isCurrentPlan('starter') ? (
+                <CheckCircle2 size={16} className="text-emerald-500" />
+              ) : null}
+              {processingPlan === 'starter' ? 'Updating Plan...' : getButtonConfig('starter').label}
             </button>
           </div>
 
@@ -392,14 +413,21 @@ export function PricingCards({
             </div>
 
             <button
-              onClick={() => handleAction('pro')}
-              disabled={getButtonConfig('pro').disabled}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAction('pro');
+              }}
+              disabled={getButtonConfig('pro').disabled || processingPlan !== null}
               className={`w-full py-3.5 px-4 rounded-full text-sm font-bold transition-all flex items-center justify-center gap-2 ${
                 getButtonConfig('pro').className
               }`}
             >
-              {isCurrentPlan('pro') && <CheckCircle2 size={16} className="text-emerald-500" />}
-              {getButtonConfig('pro').label}
+              {processingPlan === 'pro' ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : isCurrentPlan('pro') ? (
+                <CheckCircle2 size={16} className="text-emerald-500" />
+              ) : null}
+              {processingPlan === 'pro' ? 'Opening Razorpay...' : getButtonConfig('pro').label}
             </button>
           </div>
 
@@ -452,14 +480,21 @@ export function PricingCards({
             </div>
 
             <button
-              onClick={() => handleAction('elite')}
-              disabled={getButtonConfig('elite').disabled}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleAction('elite');
+              }}
+              disabled={getButtonConfig('elite').disabled || processingPlan !== null}
               className={`w-full py-3.5 px-4 rounded-full text-sm font-bold transition-all flex items-center justify-center gap-2 ${
                 getButtonConfig('elite').className
               }`}
             >
-              {isCurrentPlan('elite') && <CheckCircle2 size={16} className="text-emerald-500" />}
-              {getButtonConfig('elite').label}
+              {processingPlan === 'elite' ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : isCurrentPlan('elite') ? (
+                <CheckCircle2 size={16} className="text-emerald-500" />
+              ) : null}
+              {processingPlan === 'elite' ? 'Opening Razorpay...' : getButtonConfig('elite').label}
             </button>
           </div>
 

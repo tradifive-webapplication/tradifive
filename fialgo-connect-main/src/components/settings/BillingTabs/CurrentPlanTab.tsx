@@ -10,6 +10,7 @@ export default function CurrentPlanTab() {
   const [activePlan, setActivePlan] = useState<'starter' | 'pro' | 'elite'>('starter');
   const [selectedPlan, setSelectedPlan] = useState<'starter' | 'pro' | 'elite'>('starter');
   const [downgradeModalPlan, setDowngradeModalPlan] = useState<'starter' | 'pro' | null>(null);
+  const [processingPlan, setProcessingPlan] = useState<'starter' | 'pro' | 'elite' | null>(null);
   const [isChanging, setIsChanging] = useState(false);
 
   useEffect(() => {
@@ -68,33 +69,52 @@ export default function CurrentPlanTab() {
     }
   };
 
-  const handleUpgrade = async (plan: 'starter' | 'pro' | 'elite') => {
+  const handleUpgrade = async (
+    plan: 'starter' | 'pro' | 'elite',
+    billingInterval: 'monthly' | 'annually' = 'monthly'
+  ) => {
     if (plan === 'starter') {
       setDowngradeModalPlan('starter');
       return;
     }
+    setProcessingPlan(plan);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         toast.error('Please sign in to upgrade your plan.');
+        setProcessingPlan(null);
         return;
       }
+      let savedCouponCode = '';
+      try {
+        const raw = localStorage.getItem('tradifive_applied_coupon');
+        if (raw) savedCouponCode = JSON.parse(raw)?.code || '';
+      } catch {}
       await initiateRazorpayCheckout({
         kind: 'subscription',
         plan,
-        billingInterval: 'monthly',
+        billingInterval,
+        couponCode: savedCouponCode,
         name: 'TradiFive',
-        description: `Upgrade to ${plan.toUpperCase()}`,
+        description: `${plan === 'pro' ? 'Pro' : 'Elite'} Plan (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})`,
         prefill: {
           email: user.email || undefined,
           name: user.user_metadata?.full_name || undefined,
         },
         onSuccess: async () => {
+          setProcessingPlan(null);
           await applyPlan(plan);
+        },
+        onError: () => {
+          setProcessingPlan(null);
+        },
+        onDismiss: () => {
+          setProcessingPlan(null);
         },
       });
     } catch (err: any) {
       console.error(err);
+      setProcessingPlan(null);
       toast.error(err.message || 'Payment failed to initiate.');
     }
   };
@@ -182,6 +202,7 @@ export default function CurrentPlanTab() {
           onSelectPlan={setSelectedPlan}
           onUpgradeClick={handleUpgrade}
           onDowngradeClick={handleDowngrade}
+          processingPlan={processingPlan}
           isStandalone={false}
           showCheckoutBar={false}
         />

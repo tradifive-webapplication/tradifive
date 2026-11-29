@@ -1,10 +1,6 @@
-import { RunningNumber } from '@/components/ui/RunningNumber';
-import { useState, Fragment } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useState } from "react";
 import {
   X,
-  Shield,
-  Zap,
   Info,
   Check,
   Minus
@@ -29,13 +25,11 @@ export default function Upgrade() {
     return "pro";
   });
 
-  const selectedPlanLabel = selectedPlan === 'starter' ? 'Free' : selectedPlan === 'pro' ? 'Pro' : 'Elite';
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [processingPlan, setProcessingPlan] = useState<"starter" | "pro" | "elite" | null>(null);
   const activePlan = localStorage.getItem('tradifive_cached_plan') || 'starter';
 
   const handleDowngradeToStarter = async () => {
-    setIsProcessing(true);
+    setProcessingPlan('starter');
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
@@ -56,76 +50,81 @@ export default function Upgrade() {
       }
       setSubscription('starter' as any, 'demo');
       toast.success('Switched to Standard (Free) Plan.');
-      setShowPaymentModal(false);
       navigate('/settings?tab=subscription');
     } catch (err: any) {
       console.error(err);
       toast.error(err?.message || 'Failed to update plan. Please try again.');
     } finally {
-      setIsProcessing(false);
+      setProcessingPlan(null);
     }
   };
 
-  // Production Razorpay Checkout (server-computed amount & server fulfillment)
-  const handlePayment = async () => {
-    if (selectedPlan === 'starter') {
+  // Launch Razorpay Standard Checkout directly according to clicked plan & billing interval
+  const handleDirectPlanCheckout = async (
+    targetPlan: "starter" | "pro" | "elite",
+    intervalOverride?: "monthly" | "annually"
+  ) => {
+    setSelectedPlan(targetPlan);
+
+    if (targetPlan === 'starter') {
       await handleDowngradeToStarter();
       return;
     }
 
+    const planLabel = targetPlan === 'pro' ? 'Pro' : 'Elite';
     const billingInterval =
-      localStorage.getItem('tradifive_billing_interval') === 'annually'
-        ? 'annually'
-        : 'monthly';
+      intervalOverride ||
+      (localStorage.getItem('tradifive_billing_interval') === 'annually' ? 'annually' : 'monthly');
+
     let savedCouponCode = '';
     try {
       const raw = localStorage.getItem('tradifive_applied_coupon');
       if (raw) savedCouponCode = JSON.parse(raw)?.code || '';
     } catch {}
 
-    setIsProcessing(true);
+    setProcessingPlan(targetPlan);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         toast.error('Please sign in first to upgrade.');
+        setProcessingPlan(null);
         navigate('/login', { state: { mode: 'login' } });
         return;
       }
 
       await initiateRazorpayCheckout({
         kind: 'subscription',
-        plan: selectedPlan,
+        plan: targetPlan,
         billingInterval,
         couponCode: savedCouponCode,
         name: 'TradiFive',
-        description: `${selectedPlanLabel} Plan (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})`,
+        description: `${planLabel} Plan (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})`,
         prefill: {
           email: user.email || undefined,
           name: user.user_metadata?.full_name || user.user_metadata?.name || undefined,
         },
         onSuccess: async () => {
-          setSubscription(selectedPlan as any, 'real');
-          toast.success(`${selectedPlanLabel} Plan activated!`, {
+          setSubscription(targetPlan as any, 'real');
+          toast.success(`${planLabel} Plan activated!`, {
             description:
-              selectedPlan === 'elite'
+              targetPlan === 'elite'
                 ? 'Go to Settings -> Creator Account to configure Creator tools.'
                 : 'Your new plan is active.',
           });
-          setShowPaymentModal(false);
-          setIsProcessing(false);
-          navigate(selectedPlan === 'elite' ? '/settings?tab=creator' : '/settings?tab=subscription');
+          setProcessingPlan(null);
+          navigate(targetPlan === 'elite' ? '/settings?tab=creator' : '/settings?tab=subscription');
         },
         onError: () => {
-          setIsProcessing(false);
+          setProcessingPlan(null);
         },
         onDismiss: () => {
-          setIsProcessing(false);
+          setProcessingPlan(null);
         },
       });
     } catch (err: any) {
       console.error('Payment error:', err);
       toast.error(err.message || 'Failed to start payment.');
-      setIsProcessing(false);
+      setProcessingPlan(null);
     }
   };
 
@@ -159,14 +158,13 @@ export default function Upgrade() {
         <PricingCards
           selectedPlan={selectedPlan}
           onSelectPlan={setSelectedPlan}
-          onUpgradeClick={(plan) => {
-            setSelectedPlan(plan);
-            setShowPaymentModal(true);
+          onUpgradeClick={(plan, billingInterval) => {
+            handleDirectPlanCheckout(plan, billingInterval);
           }}
-          onDowngradeClick={(plan) => {
-            setSelectedPlan(plan);
-            setShowPaymentModal(true);
+          onDowngradeClick={(plan, billingInterval) => {
+            handleDirectPlanCheckout(plan, billingInterval);
           }}
+          processingPlan={processingPlan}
           isStandalone={true}
           activePlan={activePlan}
           showCheckoutBar={false}
@@ -298,78 +296,6 @@ export default function Upgrade() {
           </div>
         </div>
       </div>
-
-      {/* Payment confirmation modal */}
-      <AnimatePresence>
-        {showPaymentModal && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => !isProcessing && setShowPaymentModal(false)}
-              className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="relative w-full max-w-md bg-white dark:bg-[#161618] border border-slate-200 dark:border-white/10 rounded-3xl p-8 shadow-2xl overflow-hidden text-slate-900 dark:text-white"
-            >
-              <button
-                onClick={() => !isProcessing && setShowPaymentModal(false)}
-                className="absolute top-4 right-4 p-2 bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 rounded-full text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition-colors disabled:opacity-50"
-                disabled={isProcessing}
-              >
-                <X size={16} />
-              </button>
-
-              <div className="text-center mb-8">
-                <div className="w-14 h-14 bg-indigo-50 dark:bg-indigo-950/50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-indigo-600 dark:text-indigo-400">
-                  <Shield size={28} />
-                </div>
-                <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">
-                  {selectedPlan === 'starter' ? 'Downgrade to Free' : `Upgrade to ${selectedPlanLabel}`}
-                </h3>
-                <p className="text-slate-500 dark:text-slate-400 text-sm">
-                  {selectedPlan === 'starter'
-                    ? 'Confirm switching your account back to the Free tier.'
-                    : `You are subscribing to the ${selectedPlanLabel} membership.`}
-                </p>
-                {selectedPlan !== 'starter' && (
-                  <div className="mt-4 inline-block px-4 py-1.5 rounded-full bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white font-mono text-sm font-bold">
-                    <RunningNumber value={selectedPlan === 'pro' ? 1399 : 2799} prefix="₹" /> <span className="text-xs text-slate-500">/ month</span>
-                  </div>
-                )}
-              </div>
-
-              <button
-                onClick={handlePayment}
-                disabled={isProcessing}
-                className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 disabled:opacity-60 text-white font-bold rounded-xl shadow-lg transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-              >
-                {isProcessing ? (
-                  <>
-                    <span className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                    Opening Checkout...
-                  </>
-                ) : (
-                  <>
-                    <Zap size={16} />
-                    {selectedPlan === 'starter'
-                      ? 'Confirm Free Plan'
-                      : `Pay ₹${selectedPlan === 'pro' ? '1,399' : '2,799'} with Razorpay`}
-                  </>
-                )}
-              </button>
-              <p className="text-[11px] text-slate-400 text-center mt-4 leading-relaxed flex items-center justify-center gap-1.5 font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
-                Secured by Razorpay Standard Checkout · 256-bit SSL
-              </p>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
