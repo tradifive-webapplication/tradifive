@@ -18,6 +18,7 @@ import {
   Globe,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { MobileCarouselShell } from "@/components/MobileCarouselShell";
 
 /* ──────────────────────────────────────────────────────
    TradiFive Platform Bento Grid (White Editorial Mode)
@@ -959,8 +960,10 @@ export interface AgentBentoGridProps {
 export function AgentBentoGrid({ className }: AgentBentoGridProps) {
   return (
     <div className="w-full max-w-[1500px] mx-auto">
-      <div
-        className={cn(
+      <MobileCarouselShell
+        total={CARDS.length}
+        breakpoint="md"
+        trackClassName={cn(
           "flex md:grid md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0 no-scrollbar",
           className
         )}
@@ -978,10 +981,7 @@ export function AgentBentoGrid({ className }: AgentBentoGridProps) {
             {card.visual}
           </FeatCard>
         ))}
-      </div>
-      <p className="md:hidden text-center text-[11px] font-medium text-slate-400 mt-2">
-        Swipe cards horizontally →
-      </p>
+      </MobileCarouselShell>
     </div>
   );
 }

@@ -80,6 +80,7 @@ import { MT5_BROKER_LOGOS } from "@/components/MT5BrokerLogos";
 import { TradeSlotsBlobStrip } from "@/components/ui/TradeSlotBlobCheckbox";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { Switch } from "@/components/ui/switch";
+import { MobileCarouselShell } from "@/components/MobileCarouselShell";
 
 const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -1007,7 +1008,11 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
             </div>
 
             {/* Middle 3 Chart Cards — Steady Horizontal Swipe on Mobile, 3-Col Grid on Desktop */}
-            <div className="flex lg:grid lg:grid-cols-3 gap-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-1.5 lg:pb-0 no-scrollbar items-stretch [&>*]:w-[82vw] [&>*]:max-w-[330px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
+            <MobileCarouselShell
+              total={3}
+              breakpoint="lg"
+              trackClassName="flex lg:grid lg:grid-cols-3 gap-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-1.5 lg:pb-0 no-scrollbar items-stretch [&>*]:w-[82vw] [&>*]:max-w-[330px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none"
+            >
               {/* Chart 1: Cumulative P&L */}
               <motion.div
                 whileHover={{ y: -2 }}
@@ -1392,10 +1397,14 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
                   </div>
                 </div>
               </motion.div>
-            </div>
+            </MobileCarouselShell>
 
             {/* Bottom Strip: Horizontal Swipe on Mobile, Balanced 4/4/4 Proportions on Desktop */}
-            <div className="flex lg:grid lg:grid-cols-12 gap-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-1 lg:pb-0 no-scrollbar items-stretch [&>*]:w-[82vw] [&>*]:max-w-[330px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
+            <MobileCarouselShell
+              total={3}
+              breakpoint="lg"
+              trackClassName="flex lg:grid lg:grid-cols-12 gap-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-1 lg:pb-0 no-scrollbar items-stretch [&>*]:w-[82vw] [&>*]:max-w-[330px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none"
+            >
               {/* P&L Calendar */}
               <div className={`lg:col-span-4 ${DASHBOARD_SURFACE_CARD} p-3`}>
                 <div className="flex items-center justify-between gap-1 mb-2">
@@ -1622,10 +1631,7 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
                   <span>Report</span>
                 </div>
               </div>
-            </div>
-            <p className="lg:hidden text-center text-[10px] font-medium text-slate-400">
-              Swipe panels horizontally →
-            </p>
+            </MobileCarouselShell>
           </div>
         </div>
       </div>
@@ -4435,7 +4441,13 @@ function ProblemSection() {
           </div>
         </div>
 
-        <div className="lg:col-span-7 flex lg:block overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-3 lg:gap-0 lg:space-y-3 pb-2 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0 no-scrollbar [&>*]:w-[82vw] [&>*]:max-w-[340px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
+        <MobileCarouselShell
+          total={PROBLEMS.length}
+          breakpoint="lg"
+          tone="frosted"
+          wrapperClassName="lg:col-span-7"
+          trackClassName="flex lg:block overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-3 lg:gap-0 lg:space-y-3 pb-2 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0 no-scrollbar [&>*]:w-[82vw] [&>*]:max-w-[340px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none"
+        >
           {PROBLEMS.map((p, idx) => (
             <motion.div
               key={p.num}
@@ -4464,7 +4476,7 @@ function ProblemSection() {
               </div>
             </motion.div>
           ))}
-        </div>
+        </MobileCarouselShell>
       </div>
     </section>
   );
@@ -4650,7 +4662,11 @@ function SolutionSection({ onStart }: { onStart: () => void }) {
         </div>
 
         <div className="rounded-2xl bg-[#E4E4E4]/45 border border-[#E4E4E4] p-2 sm:p-2.5">
-          <div className="flex lg:grid lg:grid-cols-2 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-2.5 pb-2 lg:pb-0 no-scrollbar [&>*]:w-[84vw] [&>*]:max-w-[360px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
+          <MobileCarouselShell
+            total={4}
+            breakpoint="lg"
+            trackClassName="flex lg:grid lg:grid-cols-2 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-2.5 pb-2 lg:pb-0 no-scrollbar [&>*]:w-[84vw] [&>*]:max-w-[360px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none"
+          >
             {/* CARD 1: Risk Guard — Daily Trade Limit */}
             <motion.div
               initial={{ opacity: 0, y: 12 }}
@@ -5177,7 +5193,7 @@ function SolutionSection({ onStart }: { onStart: () => void }) {
                 </div>
               </div>
             </motion.div>
-          </div>
+          </MobileCarouselShell>
         </div>
       </div>
     </section>
@@ -5468,7 +5484,11 @@ function HowItWorks() {
         </div>
 
         {/* Staggered Human-Crafted Cards */}
-        <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory gap-4 lg:gap-6 items-stretch sm:items-start pb-2 sm:pb-0 -mx-1 px-1 sm:mx-0 sm:px-0 no-scrollbar [&>*]:w-[80vw] [&>*]:max-w-[310px] [&>*]:shrink-0 [&>*]:snap-center sm:[&>*]:w-auto sm:[&>*]:max-w-none">
+        <MobileCarouselShell
+          total={STEPS.length}
+          breakpoint="sm"
+          trackClassName="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory gap-4 lg:gap-6 items-stretch sm:items-start pb-2 sm:pb-0 -mx-1 px-1 sm:mx-0 sm:px-0 no-scrollbar [&>*]:w-[80vw] [&>*]:max-w-[310px] [&>*]:shrink-0 [&>*]:snap-center sm:[&>*]:w-auto sm:[&>*]:max-w-none"
+        >
           {STEPS.map((step, i) => {
             const isCurrent = i === currentStep;
             const isReached = i <= currentStep;
@@ -5516,7 +5536,7 @@ function HowItWorks() {
               </motion.div>
             );
           })}
-        </div>
+        </MobileCarouselShell>
         </div>
       </div>
     </section>
@@ -5725,7 +5745,12 @@ function Pricing({ onStart }: { onStart: () => void }) {
         </div>
 
         {/* 3 Luxury Architectural Tier Cards (Horizontal Swipe on Mobile, 3-Col Grid on Desktop) */}
-        <div className="flex lg:grid lg:grid-cols-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-4 sm:gap-6 items-stretch pb-2 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0 no-scrollbar [&>*]:w-[84vw] [&>*]:max-w-[360px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
+        <MobileCarouselShell
+          total={TIERS.length}
+          breakpoint="lg"
+          hintLabel="Slide plans"
+          trackClassName="flex lg:grid lg:grid-cols-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-4 sm:gap-6 items-stretch pb-2 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0 no-scrollbar [&>*]:w-[84vw] [&>*]:max-w-[360px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none"
+        >
           {TIERS.map((tier, idx) => {
             const isObsidian = tier.variant === "obsidian";
             const isChampagne = tier.variant === "champagne";
@@ -5905,11 +5930,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
               </motion.div>
             );
           })}
-        </div>
-
-        <p className="lg:hidden text-center text-[11px] font-medium text-slate-400 mt-3">
-          Swipe plans horizontally →
-        </p>
+        </MobileCarouselShell>
 
         <p className="text-center mt-6 sm:mt-10 text-[12px] sm:text-[12.5px] font-medium text-slate-400">
           No credit card required to start · Instant MT5 read/execute access · Cancel anytime in 1 click
@@ -6057,7 +6078,13 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
           />
 
           {/* 2x2 Frosted Interactive UI Matrix (Swipe on Mobile, 2x2 Grid on Desktop) */}
-          <div className="relative z-10 flex lg:grid lg:grid-cols-2 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-4 sm:gap-6 pb-2 lg:pb-0 no-scrollbar [&>*]:w-[82vw] [&>*]:max-w-[350px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none">
+          <MobileCarouselShell
+            total={4}
+            breakpoint="lg"
+            tone="frosted"
+            wrapperClassName="relative z-10"
+            trackClassName="flex lg:grid lg:grid-cols-2 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-4 sm:gap-6 pb-2 lg:pb-0 no-scrollbar [&>*]:w-[82vw] [&>*]:max-w-[350px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none"
+          >
             {/* CARD 01: REAL TRADE FEED */}
             <div className="group rounded-[26px] bg-white/95 backdrop-blur-xl border border-white/90 p-5 sm:p-6 shadow-[0_18px_42px_-18px_rgba(15,23,42,0.2)] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all">
               {/* Top Interactive Live Feed Preview Stage */}
@@ -6327,7 +6354,7 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
                 </div>
               </div>
             </div>
-          </div>
+          </MobileCarouselShell>
         </motion.div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-[11.5px] text-slate-400">
@@ -6650,7 +6677,11 @@ function Social() {
         </motion.div>
 
         {/* Staggered 3D Tactile Proof Cards Grid (Horizontal Swipe on Mobile) */}
-        <div className="flex md:grid md:grid-cols-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory gap-4 sm:gap-7 items-stretch md:items-start pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0 no-scrollbar [&>*]:w-[82vw] [&>*]:max-w-[330px] [&>*]:shrink-0 [&>*]:snap-center md:[&>*]:w-auto md:[&>*]:max-w-none">
+        <MobileCarouselShell
+          total={PROOF_COLUMNS.length}
+          breakpoint="md"
+          trackClassName="flex md:grid md:grid-cols-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory gap-4 sm:gap-7 items-stretch md:items-start pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0 no-scrollbar [&>*]:w-[82vw] [&>*]:max-w-[330px] [&>*]:shrink-0 [&>*]:snap-center md:[&>*]:w-auto md:[&>*]:max-w-none"
+        >
           {PROOF_COLUMNS.map((col, colIdx) => {
             const colStagger = colIdx === 1 ? "md:mt-0" : colIdx === 0 ? "md:mt-6" : "md:mt-8";
             return (
@@ -6666,7 +6697,7 @@ function Social() {
               </div>
             );
           })}
-        </div>
+        </MobileCarouselShell>
       </div>
     </section>
   );
