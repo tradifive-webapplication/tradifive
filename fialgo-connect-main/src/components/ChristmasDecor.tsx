@@ -675,16 +675,20 @@ export function ButtonSnowCap() {
 }
 
 /**
- * Soft accumulated snowbank & delicate icicles resting on top edge of wider cards
- * (Hero AI Coach Composer and Hero Dashboard bezel).
+ * Soft accumulated snowbank & delicate icicles resting on top edge of cards
+ * (Hero AI Coach Composer, Hero Dashboard bezel, Workflow steps, Pricing cards, etc.).
  */
-export function CardSnowDrift() {
+export function CardSnowDrift({ compact = false }: { compact?: boolean }) {
   return (
     <svg
       viewBox="0 0 600 22"
       preserveAspectRatio="none"
       aria-hidden="true"
-      className="pointer-events-none absolute -top-[8px] left-3 right-3 w-[calc(100%-24px)] h-[18px] z-20 select-none overflow-visible"
+      className={
+        compact
+          ? "pointer-events-none absolute -top-[6px] left-3 right-3 w-[calc(100%-24px)] h-[14px] z-20 select-none overflow-visible"
+          : "pointer-events-none absolute -top-[8px] left-3 right-3 w-[calc(100%-24px)] h-[18px] z-20 select-none overflow-visible"
+      }
       style={{ filter: "drop-shadow(0 3px 5px rgba(15, 23, 42, 0.16))" }}
     >
       {/* Translucent frost rim & soft shadow */}

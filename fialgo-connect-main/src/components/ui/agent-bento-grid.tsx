@@ -19,6 +19,7 @@ import {
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { MobileCarouselShell } from "@/components/MobileCarouselShell";
+import { useChristmasTheme, CardSnowDrift } from "@/components/ChristmasDecor";
 
 /* ──────────────────────────────────────────────────────
    TradiFive Platform Bento Grid (White Editorial Mode)
@@ -30,9 +31,10 @@ interface FeatCardProps {
   description: string;
   children: React.ReactNode;
   className?: string;
+  showSnow?: boolean;
 }
 
-export function FeatCard({ title, description, children, className = "" }: FeatCardProps) {
+export function FeatCard({ title, description, children, className = "", showSnow = false }: FeatCardProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -40,12 +42,13 @@ export function FeatCard({ title, description, children, className = "" }: FeatC
       viewport={{ once: true, amount: 0.15 }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       className={cn(
-        "group relative flex flex-col gap-2 overflow-hidden rounded-[20px] p-4 sm:p-5",
+        "group relative flex flex-col gap-2 rounded-[20px] p-4 sm:p-5",
         "bg-white border border-[#E4E4E4] hover:border-slate-300 transition-colors duration-200",
         "shadow-[0_6px_24px_-14px_rgba(15,23,42,0.06)]",
         className
       )}
     >
+      {showSnow && <CardSnowDrift compact />}
       <div className="z-10 flex flex-col gap-1 shrink-0">
         <h3 className="font-semibold text-slate-950 text-[15px] tracking-[-0.01em]">{title}</h3>
         <p className="text-slate-600 text-[12px] sm:text-[12.5px] leading-[1.45] line-clamp-2">{description}</p>
@@ -958,6 +961,7 @@ export interface AgentBentoGridProps {
 }
 
 export function AgentBentoGrid({ className }: AgentBentoGridProps) {
+  const { showSnow } = useChristmasTheme();
   return (
     <div className="w-full max-w-[1500px] mx-auto">
       <MobileCarouselShell
@@ -973,6 +977,7 @@ export function AgentBentoGrid({ className }: AgentBentoGridProps) {
             key={idx}
             title={card.title}
             description={card.description}
+            showSnow={showSnow}
             className={cn(
               card.colSpan,
               "w-[84vw] max-w-[340px] md:w-auto md:max-w-none shrink-0 snap-center h-[300px] md:h-[352px]"

@@ -5207,7 +5207,7 @@ function SolutionSection({ onStart }: { onStart: () => void }) {
 /* ════════════════
    HOW IT WORKS
 ════════════════ */
-function HowItWorks() {
+function HowItWorks({ showSnow = false }: { showSnow?: boolean }) {
   const workflowRef = useRef<HTMLElement | null>(null);
   const inView = useInView(workflowRef, { once: true, amount: 0.12 });
   const [activeStep, setActiveStep] = useState(0);
@@ -5512,6 +5512,7 @@ function HowItWorks() {
                     : "bg-[#FAFAFC] border-slate-200/75 opacity-80 hover:opacity-100 hover:bg-white"
                 }`}
               >
+                {showSnow && <CardSnowDrift compact />}
                 {/* Clean Editorial Header (Numeral + Hairline Accent) */}
                 <div>
                   <div className="flex items-center justify-between mb-4">
@@ -5550,7 +5551,7 @@ function HowItWorks() {
 /* ════════════════
    PRICING (BESPOKE PRIVATE-WEALTH LUXURY TIERS)
 ════════════════ */
-function Pricing({ onStart }: { onStart: () => void }) {
+function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?: boolean }) {
   const pricingRef = useRef<HTMLElement | null>(null);
   const pricingInView = useInView(pricingRef, { once: false, amount: 0.14 });
   const [billing, setBilling] = useState<"monthly" | "annually">(() => {
@@ -5770,24 +5771,23 @@ function Pricing({ onStart }: { onStart: () => void }) {
                 transition={{ duration: 0.45, delay: idx * 0.08, ease: EASE_OUT }}
                 className={`relative rounded-[26px] p-6 sm:p-7 flex flex-col justify-between transition-all duration-300 ${
                   isObsidian
-                    ? "bg-[#0B0F19] text-white border border-slate-800 shadow-[0_32px_70px_-20px_rgba(11,15,25,0.52)] lg:-my-3 lg:py-9 overflow-hidden"
+                    ? "bg-[#0B0F19] text-white border border-slate-800 shadow-[0_32px_70px_-20px_rgba(11,15,25,0.52)] lg:-my-3 lg:py-9"
                     : isChampagne
                     ? "bg-gradient-to-b from-[#FFFCF5] via-white to-white text-slate-950 border border-amber-300/65 ring-1 ring-amber-400/15 shadow-[0_20px_48px_-18px_rgba(180,83,9,0.12)]"
                     : "bg-[#FAFAFC] text-slate-950 border border-slate-200/90 hover:bg-white shadow-[0_12px_32px_-16px_rgba(15,23,42,0.06)]"
                 }`}
               >
-                {/* Obsidian ambient specular glow */}
+                {showSnow && <CardSnowDrift compact />}
+
+                {/* Obsidian ambient specular glow (clipped inside rounded wrapper) */}
                 {isObsidian && (
-                  <>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-44 rounded-full bg-blue-600/20 blur-3xl"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-blue-400/50 to-transparent"
-                    />
-                  </>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-[26px] overflow-hidden"
+                  >
+                    <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-44 rounded-full bg-blue-600/20 blur-3xl" />
+                    <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-blue-400/50 to-transparent" />
+                  </div>
                 )}
 
                 {isChampagne && (
@@ -5875,7 +5875,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
                   <button
                     type="button"
                     onClick={handlePlanStart}
-                    className={`w-full h-11 rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                    className={`relative overflow-visible w-full h-11 rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
                       isObsidian
                         ? "tactile-blue-pill text-white"
                         : isChampagne
@@ -5883,6 +5883,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
                         : "bg-white hover:bg-slate-50 text-slate-900 border border-slate-200/90 hover:border-slate-300 shadow-2xs"
                     }`}
                   >
+                    {showSnow && (isObsidian || isChampagne) && <ButtonSnowCap />}
                     <span>{tier.cta}</span>
                     <ArrowRight size={14} />
                   </button>
@@ -7216,13 +7217,13 @@ export default function TradiFive() {
         <Sep />
         <OneSessionShowcase onStart={handleStart} />
         <Sep />
-        <HowItWorks />
+        <HowItWorks showSnow={christmas.showSnow} />
         <Sep />
         <TraderSocialNetwork onStart={handleStart} />
         <Sep />
         <Social />
         <Sep />
-        <Pricing onStart={handleStart} />
+        <Pricing onStart={handleStart} showSnow={christmas.showSnow} />
         <Sep />
         <FAQ />
         <CTA onStart={handleStart} showLights={christmas.showLights} />
