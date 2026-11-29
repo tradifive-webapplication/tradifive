@@ -7,7 +7,7 @@ import electron from "vite-plugin-electron";
 import renderer from "vite-plugin-electron-renderer";
 
 dotenv.config();
-dotenv.config({ path: ".env.local" });
+dotenv.config({ path: ".env.local", override: true });
 
 function razorpayDevApiPlugin() {
   return {
@@ -21,6 +21,9 @@ function razorpayDevApiPlugin() {
           url === "/api/deploy-metaapi" ||
           url === "/api/sync-metaapi"
         ) {
+          // Ensure updated .env / .env.local keys apply immediately in dev without requiring server restart
+          dotenv.config({ override: true });
+          dotenv.config({ path: ".env.local", override: true });
           let bodyStr = "";
           req.on("data", (chunk: any) => {
             bodyStr += chunk;

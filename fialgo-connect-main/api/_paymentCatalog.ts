@@ -1,8 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 
-dotenv.config();
-dotenv.config({ path: '.env.local' });
+const envOpts = process.env.VERCEL ? {} : { override: true };
+dotenv.config(envOpts);
+dotenv.config({ path: '.env.local', ...envOpts });
 
 export type PlanTier = 'pro' | 'elite';
 export type BillingInterval = 'monthly' | 'annually';

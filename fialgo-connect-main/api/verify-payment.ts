@@ -24,8 +24,8 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 405, { success: false, error: 'Method not allowed. Only POST is supported.' });
   }
 
-  const key_id = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID;
-  const key_secret = process.env.RAZORPAY_KEY_SECRET;
+  const key_id = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '').trim();
+  const key_secret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
 
   if (!key_id || !key_secret) {
     console.error('Razorpay credentials missing from server environment');
