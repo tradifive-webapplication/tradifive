@@ -2,17 +2,22 @@ import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Menu,
   X,
-  ChevronRight,
   Tag,
-  Smartphone,
-  Mail,
-  Layers,
   ArrowRight,
   Copy,
   Check,
 } from "lucide-react";
+import {
+  Filter as IconlyFilter,
+  Category as IconlyCategory,
+  TicketStar as IconlyTicketStar,
+  Download as IconlyDownload,
+  Message as IconlyMessage,
+  Discount as IconlyDiscount,
+  ChevronRight as IconlyChevronRight,
+  CloseSquare as IconlyCloseSquare,
+} from "react-iconly";
 import { supabase } from "@/lib/supabase";
 import {
   useChristmasTheme,
@@ -272,28 +277,28 @@ const DESKTOP_NAV = [
     desc: "Risk Guard, Journal and AI Coach",
     scrollId: "features",
     path: "/#features",
-    icon: Layers,
+    icon: IconlyCategory,
   },
   {
     label: "Pricing",
     desc: "Starter, Pro and Elite plans",
     scrollId: "pricing",
     path: "/#pricing",
-    icon: Tag,
+    icon: IconlyTicketStar,
   },
   {
     label: "App",
     desc: "Desktop, iOS and Android apps",
     scrollId: null,
     path: "/download",
-    icon: Smartphone,
+    icon: IconlyDownload,
   },
   {
     label: "Contact",
     desc: "Support desk and inquiries",
     scrollId: null,
     path: "/contact",
-    icon: Mail,
+    icon: IconlyMessage,
   },
 ];
 
@@ -651,11 +656,11 @@ export default function PublicNavbar({
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open navigation menu"
                 style={{
-                  background: inLightZone ? "rgba(15,23,42,0.05)" : "rgba(255,255,255,0.07)",
+                  background: inLightZone ? "rgba(15,23,42,0.05)" : "rgba(255,255,255,0.08)",
                   border: inLightZone
                     ? "1px solid rgba(15,23,42,0.1)"
-                    : "1px solid rgba(255,255,255,0.12)",
-                  color: inLightZone ? "#0F172A" : "#fff",
+                    : "1px solid rgba(255,255,255,0.14)",
+                  color: inLightZone ? "#0F172A" : "#FFFFFF",
                   cursor: "pointer",
                   width: 36,
                   height: 36,
@@ -666,14 +671,19 @@ export default function PublicNavbar({
                   transition: "background 0.15s ease",
                 }}
               >
-                <Menu size={18} strokeWidth={1.75} />
+                <IconlyFilter
+                  set="two-tone"
+                  size={18}
+                  primaryColor={inLightZone ? "#0F172A" : "#FFFFFF"}
+                  secondaryColor={inLightZone ? "#2563EB" : "#60A5FA"}
+                />
               </button>
             </div>
           </div>
         </div>
       </nav>
 
-      {/* ─── Mobile Navigation Drawer (Exact Match to Desktop Header) ─────────── */}
+      {/* ─── White Theme Mobile Navigation Drawer (Exact Desktop Parity) ─────── */}
       <AnimatePresence>
         {mobileMenuOpen && (
           <>
@@ -686,15 +696,15 @@ export default function PublicNavbar({
               style={{
                 position: "fixed",
                 inset: 0,
-                background: "rgba(2, 6, 23, 0.68)",
-                backdropFilter: "blur(8px)",
-                WebkitBackdropFilter: "blur(8px)",
+                background: "rgba(15, 23, 42, 0.42)",
+                backdropFilter: "blur(6px)",
+                WebkitBackdropFilter: "blur(6px)",
                 zIndex: 10000,
               }}
               onClick={() => setMobileMenuOpen(false)}
             />
 
-            {/* Drawer Sheet */}
+            {/* White Drawer Sheet */}
             <motion.aside
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
@@ -706,30 +716,31 @@ export default function PublicNavbar({
                 top: 0,
                 right: 0,
                 bottom: 0,
-                width: "84%",
-                maxWidth: 340,
-                background: "#0B0F19",
-                borderLeft: "1px solid rgba(255, 255, 255, 0.08)",
+                width: "86%",
+                maxWidth: 352,
+                background: "#FFFFFF",
+                borderLeft: "1px solid #E2E8F0",
                 zIndex: 10001,
                 display: "flex",
                 flexDirection: "column",
-                boxShadow: "-24px 0 64px rgba(0, 0, 0, 0.72)",
+                boxShadow: "-20px 0 60px rgba(15, 23, 42, 0.16)",
               }}
             >
               {/* Header */}
               <div
                 style={{
                   height: 64,
-                  padding: "0 20px",
+                  padding: "0 18px",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  borderBottom: "1px solid rgba(255, 255, 255, 0.07)",
+                  borderBottom: "1px solid #F1F5F9",
+                  background: "#FFFFFF",
                   flexShrink: 0,
                 }}
               >
                 <div
-                  style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}
+                  style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}
                   onClick={() => {
                     setMobileMenuOpen(false);
                     handleLogoClick();
@@ -737,13 +748,12 @@ export default function PublicNavbar({
                 >
                   <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
                     {christmas.showSantaHat && <SantaHatOverlay size={18} />}
-                    <img src="/Logo_only.png" style={{ height: 24, width: "auto" }} alt="TradiFive icon" />
+                    <img
+                      src="/Tradifive_logo1.png"
+                      style={{ height: 24, width: "auto" }}
+                      alt="TradiFive"
+                    />
                   </span>
-                  <img
-                    src="/Dark mode logo with white.png"
-                    style={{ height: 20, width: "auto" }}
-                    alt="TradiFive"
-                  />
                 </div>
                 <button
                   type="button"
@@ -753,25 +763,30 @@ export default function PublicNavbar({
                     width: 36,
                     height: 36,
                     borderRadius: 10,
-                    background: "rgba(255, 255, 255, 0.05)",
-                    border: "1px solid rgba(255, 255, 255, 0.09)",
-                    color: "rgba(255, 255, 255, 0.72)",
+                    background: "#F8FAFC",
+                    border: "1px solid #E2E8F0",
+                    color: "#475569",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
                     cursor: "pointer",
                   }}
                 >
-                  <X size={16} strokeWidth={1.75} />
+                  <IconlyCloseSquare
+                    set="two-tone"
+                    size={18}
+                    primaryColor="#475569"
+                    secondaryColor="#2563EB"
+                  />
                 </button>
               </div>
 
-              {/* Navigation Links — consistent boxed cards matching desktop header */}
+              {/* Navigation Links — systematic white cards matching desktop header */}
               <div
                 style={{
                   flex: 1,
                   overflowY: "auto",
-                  padding: "20px 16px",
+                  padding: "18px 16px",
                   display: "flex",
                   flexDirection: "column",
                   gap: 10,
@@ -782,11 +797,11 @@ export default function PublicNavbar({
                   style={{
                     fontSize: 12,
                     fontWeight: 500,
-                    color: "rgba(148, 163, 184, 0.72)",
+                    color: "#64748B",
                     padding: "0 4px 2px",
                   }}
                 >
-                  Menu
+                  Navigation
                 </div>
 
                 {DESKTOP_NAV.map((item) => {
@@ -796,49 +811,45 @@ export default function PublicNavbar({
                   const cardInner = (
                     <div
                       style={{
-                        minHeight: 60,
+                        minHeight: 62,
                         padding: "10px 12px",
                         borderRadius: 14,
                         display: "flex",
                         alignItems: "center",
                         gap: 12,
-                        background: active
-                          ? "rgba(37, 99, 235, 0.14)"
-                          : "rgba(255, 255, 255, 0.03)",
-                        border: active
-                          ? "1px solid rgba(96, 165, 250, 0.32)"
-                          : "1px solid rgba(255, 255, 255, 0.08)",
-                        boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.04)",
-                        color: "#FFFFFF",
+                        background: active ? "#EFF6FF" : "#F8FAFC",
+                        border: active ? "1px solid #BFDBFE" : "1px solid #E2E8F0",
+                        boxShadow: "0 1px 2px rgba(15, 23, 42, 0.03)",
                         transition: "background 0.15s ease, border-color 0.15s ease",
                       }}
                     >
                       <div
                         style={{
-                          width: 36,
-                          height: 36,
+                          width: 38,
+                          height: 38,
                           borderRadius: 10,
-                          background: active
-                            ? "rgba(37, 99, 235, 0.22)"
-                            : "rgba(255, 255, 255, 0.05)",
-                          border: active
-                            ? "1px solid rgba(96, 165, 250, 0.34)"
-                            : "1px solid rgba(255, 255, 255, 0.08)",
+                          background: active ? "#2563EB" : "#FFFFFF",
+                          border: active ? "1px solid #1D4ED8" : "1px solid #E2E8F0",
+                          boxShadow: active ? "none" : "0 1px 2px rgba(15, 23, 42, 0.04)",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          color: active ? "#93C5FD" : "rgba(226, 232, 240, 0.82)",
                           flexShrink: 0,
                         }}
                       >
-                        <Icon size={16} strokeWidth={1.6} />
+                        <Icon
+                          set="two-tone"
+                          size={19}
+                          primaryColor={active ? "#FFFFFF" : "#0F172A"}
+                          secondaryColor={active ? "#BFDBFE" : "#2563EB"}
+                        />
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div
                           style={{
                             fontSize: 14.5,
                             fontWeight: 600,
-                            color: active ? "#FFFFFF" : "rgba(248, 250, 252, 0.94)",
+                            color: active ? "#1D4ED8" : "#0F172A",
                             letterSpacing: "-0.01em",
                             lineHeight: 1.25,
                           }}
@@ -849,7 +860,7 @@ export default function PublicNavbar({
                           style={{
                             fontSize: 12,
                             fontWeight: 400,
-                            color: "rgba(148, 163, 184, 0.78)",
+                            color: "#64748B",
                             marginTop: 2,
                             whiteSpace: "nowrap",
                             overflow: "hidden",
@@ -859,12 +870,13 @@ export default function PublicNavbar({
                           {item.desc}
                         </div>
                       </div>
-                      <ChevronRight
-                        size={15}
-                        strokeWidth={1.6}
-                        color={active ? "#93C5FD" : "rgba(148, 163, 184, 0.45)"}
-                        style={{ flexShrink: 0 }}
-                      />
+                      <span style={{ display: "inline-flex", flexShrink: 0 }}>
+                        <IconlyChevronRight
+                          set="light"
+                          size={16}
+                          primaryColor={active ? "#2563EB" : "#94A3B8"}
+                        />
+                      </span>
                     </div>
                   );
 
@@ -889,18 +901,19 @@ export default function PublicNavbar({
                   );
                 })}
 
-                {/* Consistent Offer Card (same 14px box & 36px icon tile language, synced with admin) */}
+                {/* Consistent Offer Card (same 14px card & 38px icon tile language) */}
                 {promoBanner.enabled && !christmas.visitorHidden && (
                   <a
                     href={`/#${promoBanner.ctaScrollTo || "pricing"}`}
                     onClick={(e) => handleScrollTo(e, promoBanner.ctaScrollTo || "pricing")}
                     style={{
-                      marginTop: 8,
-                      padding: "12px",
+                      marginTop: 4,
+                      minHeight: 62,
+                      padding: "10px 12px",
                       borderRadius: 14,
-                      background: "rgba(37, 99, 235, 0.08)",
-                      border: "1px solid rgba(96, 165, 250, 0.24)",
-                      boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.05)",
+                      background: "#F0F7FF",
+                      border: "1px solid #BFDBFE",
+                      boxShadow: "0 1px 2px rgba(37, 99, 235, 0.05)",
                       textDecoration: "none",
                       display: "flex",
                       alignItems: "center",
@@ -909,19 +922,24 @@ export default function PublicNavbar({
                   >
                     <div
                       style={{
-                        width: 36,
-                        height: 36,
+                        width: 38,
+                        height: 38,
                         borderRadius: 10,
-                        background: "rgba(37, 99, 235, 0.18)",
-                        border: "1px solid rgba(96, 165, 250, 0.3)",
+                        background: "#FFFFFF",
+                        border: "1px solid #BFDBFE",
+                        boxShadow: "0 1px 2px rgba(37, 99, 235, 0.06)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        color: "#93C5FD",
                         flexShrink: 0,
                       }}
                     >
-                      <Tag size={16} strokeWidth={1.6} />
+                      <IconlyDiscount
+                        set="two-tone"
+                        size={19}
+                        primaryColor="#1D4ED8"
+                        secondaryColor="#60A5FA"
+                      />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div
@@ -936,7 +954,7 @@ export default function PublicNavbar({
                           style={{
                             fontSize: 12.5,
                             fontWeight: 600,
-                            color: "#93C5FD",
+                            color: "#1D4ED8",
                           }}
                         >
                           {promoBanner.badge}
@@ -948,9 +966,9 @@ export default function PublicNavbar({
                               fontFamily:
                                 "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
                               fontWeight: 600,
-                              color: "#FFFFFF",
-                              background: "rgba(255, 255, 255, 0.08)",
-                              border: "1px solid rgba(255, 255, 255, 0.16)",
+                              color: "#0F172A",
+                              background: "#FFFFFF",
+                              border: "1px solid #CBD5E1",
                               borderRadius: 6,
                               padding: "1px 6px",
                             }}
@@ -963,23 +981,26 @@ export default function PublicNavbar({
                         style={{
                           fontSize: 12.5,
                           fontWeight: 500,
-                          color: "rgba(241, 245, 249, 0.88)",
+                          color: "#334155",
                           lineHeight: 1.35,
                         }}
                       >
                         {promoBanner.headline}
                       </div>
                     </div>
-                    <ChevronRight size={15} strokeWidth={1.6} color="#93C5FD" style={{ flexShrink: 0 }} />
+                    <span style={{ display: "inline-flex", flexShrink: 0 }}>
+                      <IconlyChevronRight set="light" size={16} primaryColor="#2563EB" />
+                    </span>
                   </a>
                 )}
               </div>
 
-              {/* Footer Actions */}
+              {/* Footer Actions — consistent pill buttons on white theme */}
               <div
                 style={{
-                  padding: "16px 16px 28px",
-                  borderTop: "1px solid rgba(255, 255, 255, 0.07)",
+                  padding: "16px 16px 26px",
+                  borderTop: "1px solid #E2E8F0",
+                  background: "#F8FAFC",
                   display: "flex",
                   flexDirection: "column",
                   gap: 10,
@@ -992,7 +1013,18 @@ export default function PublicNavbar({
                     setMobileMenuOpen(false);
                     handleSignIn();
                   }}
-                  className="tactile-black-pill w-full h-11 rounded-full text-[14px] font-semibold cursor-pointer"
+                  style={{
+                    width: "100%",
+                    height: 46,
+                    borderRadius: 999,
+                    background: "#FFFFFF",
+                    border: "1px solid #CBD5E1",
+                    boxShadow: "0 1px 2px rgba(15, 23, 42, 0.05)",
+                    color: "#0F172A",
+                    fontSize: 14,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
                 >
                   Sign In
                 </button>
@@ -1002,7 +1034,7 @@ export default function PublicNavbar({
                     setMobileMenuOpen(false);
                     handleSignUp();
                   }}
-                  className="tactile-blue-pill w-full h-11 rounded-full text-[14px] font-semibold cursor-pointer"
+                  className="tactile-blue-pill w-full h-[46px] rounded-full text-[14px] font-semibold cursor-pointer"
                 >
                   Get Started
                 </button>
