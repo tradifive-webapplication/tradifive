@@ -243,16 +243,9 @@ export default function Settings() {
    });
    const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
    
-   // Billing & Coupon State
+   // Billing & Coupon State (coupons disabled for launch)
    type AppliedCoupon = { code: string; percentOff: number; label: string };
-   const COUPON_CATALOG: Record<string, AppliedCoupon> = {
-      TRADI10: { code: 'TRADI10', percentOff: 10, label: '10% off your plan' },
-      TRADI20: { code: 'TRADI20', percentOff: 20, label: '20% off your plan' },
-      WELCOME20: { code: 'WELCOME20', percentOff: 20, label: '20% welcome discount' },
-      XMAS25: { code: 'XMAS25', percentOff: 25, label: '25% Christmas launch offer' },
-      ELITE30: { code: 'ELITE30', percentOff: 30, label: '30% off membership' },
-      FOUNDER50: { code: 'FOUNDER50', percentOff: 50, label: '50% founder discount' },
-   };
+   const COUPON_CATALOG: Record<string, AppliedCoupon> = {};
 
    const BASE_PLAN_PRICES = {
       starter: { monthly: 0, annually: 0 },
@@ -274,18 +267,7 @@ export default function Settings() {
    });
    const [discountCodeInput, setDiscountCodeInput] = useState('');
    const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
-   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(() => {
-      try {
-         const raw = localStorage.getItem('tradifive_applied_coupon');
-         if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed?.code && typeof parsed?.percentOff === 'number') return parsed;
-         }
-      } catch {
-         // Ignore malformed saved coupon
-      }
-      return null;
-   });
+   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
    const [showRefundModal, setShowRefundModal] = useState(false);
    const [refundReason, setRefundReason] = useState<'accidental_charge' | 'not_using' | 'billing_issue' | 'switching_plan' | 'other'>('accidental_charge');
    const [refundNotes, setRefundNotes] = useState('');
@@ -4107,51 +4089,6 @@ export default function Settings() {
                            : `${nextBillingDate} · ${formatAmount(billingInterval === 'annually' ? currentMonthlyRate * 12 : currentMonthlyRate)}`}
                      </span>
                   </div>
-               </div>
-
-               <div className="pt-2 border-t border-slate-100 dark:border-white/5">
-                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mb-2">
-                     Have a coupon code? Enter it below for instant real-time pricing updates on upgrades and renewals.
-                  </p>
-                  <div className="flex items-center gap-2">
-                     <AnimatedInput
-                        type="text"
-                        placeholder="Enter coupon code (e.g. WELCOME20, FOUNDER50)"
-                        value={discountCodeInput}
-                        onChange={(e) => setDiscountCodeInput(e.target.value)}
-                        onKeyDown={(e) => {
-                           if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleApplyCouponCode();
-                           }
-                        }}
-                        className="flex-1 h-9 px-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E1E22] text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-slate-900 dark:focus:border-white"
-                     />
-                     <TactileBoxButton
-                        onClick={() => handleApplyCouponCode()}
-                        disabled={isValidatingCoupon}
-                        className="h-9 px-5 text-xs font-bold"
-                     >
-                        {isValidatingCoupon ? 'Checking...' : 'Apply'}
-                     </TactileBoxButton>
-                  </div>
-                  {appliedCoupon && (
-                     <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/20 px-3 py-1.5">
-                        <div className="text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                           <Check size={12.5} strokeWidth={2.6} />
-                           <span>
-                              Code <strong className="font-bold">{appliedCoupon.code}</strong> applied · {appliedCoupon.percentOff}% off active
-                           </span>
-                        </div>
-                        <button
-                           type="button"
-                           onClick={handleRemoveCouponCode}
-                           className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                        >
-                           Remove
-                        </button>
-                     </div>
-                  )}
                </div>
             </div>
 

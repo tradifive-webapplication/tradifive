@@ -66,15 +66,10 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       }
 
       const amountInPaise = Math.round(amount * 100);
-      const isTestVerification = planId === "test_verification";
       const resolvedPlan = planId === "pro" || planId === "elite" ? planId : undefined;
 
       await initiateRazorpayCheckout({
-        kind: isTestVerification
-          ? "test_verification"
-          : planId === "creator_pro"
-          ? "creator_pro"
-          : "subscription",
+        kind: planId === "creator_pro" ? "creator_pro" : "subscription",
         plan: resolvedPlan,
         amount: amountInPaise,
         currency,

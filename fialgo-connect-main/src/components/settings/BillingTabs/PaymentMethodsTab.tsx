@@ -1,6 +1,5 @@
 import React from 'react';
-import { RazorpayCheckoutButton } from '@/components/RazorpayCheckoutButton';
-import { CreditCard, ShieldCheck, CheckCircle2, Zap } from 'lucide-react';
+import { CreditCard, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
 export default function PaymentMethodsTab() {
   return (
@@ -15,7 +14,7 @@ export default function PaymentMethodsTab() {
               <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2">
                 Razorpay Payment Gateway
                 <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                  Active
+                  Live &amp; Active
                 </span>
               </h3>
               <p className="text-slate-500 dark:text-slate-400 text-sm">
@@ -24,13 +23,10 @@ export default function PaymentMethodsTab() {
             </div>
           </div>
 
-          <RazorpayCheckoutButton
-            amount={1}
-            planId="test_verification"
-            planName="Razorpay Test Verification"
-            description="Testing Razorpay Checkout Integration (₹1.00)"
-            buttonText="Test Checkout (₹1)"
-          />
+          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">
+            <CheckCircle2 size={15} />
+            <span>Instant INR Checkout Enabled</span>
+          </div>
         </div>
 
         {/* Supported Channels */}

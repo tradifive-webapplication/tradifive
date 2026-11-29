@@ -114,13 +114,6 @@ export const PurchaseCreditsModal: React.FC<PurchaseCreditsModalProps> = ({
         return;
       }
 
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-      if (!razorpayKey) {
-        toast.error("Payment gateway is not configured right now. Please contact support.");
-        setPurchasingPackId(null);
-        return;
-      }
-
       await initiateRazorpayCheckout({
         kind: "credits",
         packId: pack.id as "pack_50" | "pack_200" | "pack_500",

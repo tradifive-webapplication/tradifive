@@ -8,7 +8,7 @@ dotenv.config({ path: '.env.local', ...envOpts });
 export type PlanTier = 'pro' | 'elite';
 export type BillingInterval = 'monthly' | 'annually';
 export type CreditPackId = 'pack_50' | 'pack_200' | 'pack_500';
-export type CheckoutKind = 'subscription' | 'credits' | 'creator_pro' | 'test_verification';
+export type CheckoutKind = 'subscription' | 'credits' | 'creator_pro';
 
 export const SUBSCRIPTION_CATALOG: Record<
   PlanTier,
@@ -235,17 +235,6 @@ export async function computeServerOrderQuote(
     };
   }
 
-  if (params.kind === 'test_verification') {
-    return {
-      kind: 'test_verification' as const,
-      plan: 'test_verification',
-      amountInr: 1,
-      amountInPaise: 100,
-      description: 'Razorpay Payment Method Verification (₹1)',
-      couponCode: '',
-    };
-  }
-
   const tier = params.plan as PlanTier;
   const tierSpec = SUBSCRIPTION_CATALOG[tier];
   if (!tierSpec) {
@@ -371,15 +360,6 @@ export async function fulfillVerifiedPayment(opts: {
     });
 
     return { alreadyProcessed: false, kind: 'creator_pro', plan: 'creator_pro' };
-  }
-
-  if (kind === 'test_verification') {
-    return {
-      alreadyProcessed: false,
-      kind: 'test_verification',
-      verified: true,
-      orderId,
-    };
   }
 
   // Subscription fulfillment ('pro' | 'elite')

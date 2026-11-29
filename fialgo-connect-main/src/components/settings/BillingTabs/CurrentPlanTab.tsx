@@ -85,16 +85,10 @@ export default function CurrentPlanTab() {
         setProcessingPlan(null);
         return;
       }
-      let savedCouponCode = '';
-      try {
-        const raw = localStorage.getItem('tradifive_applied_coupon');
-        if (raw) savedCouponCode = JSON.parse(raw)?.code || '';
-      } catch {}
       await initiateRazorpayCheckout({
         kind: 'subscription',
         plan,
         billingInterval,
-        couponCode: savedCouponCode,
         name: 'TradiFive',
         description: `${plan === 'pro' ? 'Pro' : 'Elite'} Plan (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})`,
         prefill: {
