@@ -1,16 +1,55 @@
 User-agent: Googlebot
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /auth-callback
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /onboarding
+Disallow: /home
+Disallow: /dashboard
+Disallow: /journal
+Disallow: /risk-guard
+Disallow: /settings
+Disallow: /inbox
+Disallow: /channel
+Disallow: /account-frozen
+Disallow: /account-deleted
 
 User-agent: Bingbot
 Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /auth-callback
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /onboarding
+Disallow: /home
+Disallow: /dashboard
+Disallow: /journal
+Disallow: /risk-guard
+Disallow: /settings
+Disallow: /inbox
+Disallow: /channel
+Disallow: /account-frozen
+Disallow: /account-deleted
 
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /auth-callback
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /onboarding
+Disallow: /home
+Disallow: /dashboard
+Disallow: /journal
+Disallow: /risk-guard
+Disallow: /settings
+Disallow: /inbox
+Disallow: /channel
+Disallow: /account-frozen
+Disallow: /account-deleted
 
 Sitemap: https://www.tradifive.in/sitemap.xml

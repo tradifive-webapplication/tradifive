@@ -126,10 +126,123 @@ const queryClient = new QueryClient();
 const isElectron = navigator.userAgent.toLowerCase().includes('electron');
 const AppRouter = isElectron ? HashRouter : BrowserRouter;
 
+const DEFAULT_SEO = {
+  title: 'TradiFive — AI Trading Journal, Risk Guard & Execution Terminal',
+  description:
+    'TradiFive is an AI-powered trading ecosystem with automated MT5 journaling, Risk Guard tilt protection, AI Coach debriefs, and discipline analytics.',
+  canonicalPath: '/',
+};
+
+const PUBLIC_ROUTE_SEO: Record<
+  string,
+  { title: string; description: string; canonicalPath?: string }
+> = {
+  '/': DEFAULT_SEO,
+  '/login': {
+    title: 'TradiFive Login — Sign in to Your Trading Workspace | TradiFive',
+    description:
+      'Sign in to your TradiFive account to access your AI trading journal, live MT5 Risk Guard, and discipline analytics.',
+  },
+  '/signup': {
+    title: 'Create Free Account — Get Started | TradiFive',
+    description:
+      'Create a free TradiFive account for automated trade journaling, Risk Guard loss cooldowns, and AI trade debriefs.',
+  },
+  '/register': {
+    title: 'Create Free Account — Get Started | TradiFive',
+    description:
+      'Create a free TradiFive account for automated trade journaling, Risk Guard loss cooldowns, and AI trade debriefs.',
+    canonicalPath: '/signup',
+  },
+  '/download': {
+    title: 'Download TradiFive App — Desktop & Mobile | TradiFive',
+    description:
+      'Download the TradiFive desktop terminal and mobile app for instant MT5 sync, Risk Guard alerts, and trade journaling.',
+  },
+  '/contact': {
+    title: 'Contact TradiFive Support — Help & Inquiries | TradiFive',
+    description:
+      'Contact the TradiFive team for platform support, MT5 connection help, billing questions, or partnership inquiries.',
+  },
+  '/privacy-policy': {
+    title: 'Privacy Policy — TradiFive',
+    description: 'Read how TradiFive collects, protects, and processes trader account and execution data.',
+    canonicalPath: '/privacy-policy',
+  },
+  '/privacy': {
+    title: 'Privacy Policy — TradiFive',
+    description: 'Read how TradiFive collects, protects, and processes trader account and execution data.',
+    canonicalPath: '/privacy-policy',
+  },
+  '/terms-of-service': {
+    title: 'Terms of Service — TradiFive',
+    description: 'Review the TradiFive Terms of Service governing platform access, subscriptions, and trading tools.',
+    canonicalPath: '/terms-of-service',
+  },
+  '/terms': {
+    title: 'Terms of Service — TradiFive',
+    description: 'Review the TradiFive Terms of Service governing platform access, subscriptions, and trading tools.',
+    canonicalPath: '/terms-of-service',
+  },
+  '/refund-policy': {
+    title: 'Refund & Cancellation Policy — TradiFive',
+    description: 'Learn about TradiFive subscription cancellations, billing cycles, and refund eligibility.',
+  },
+  '/risk-disclosure': {
+    title: 'Risk Disclosure — TradiFive',
+    description: 'Important risk disclosure regarding financial markets, automated risk controls, and analytics tools.',
+  },
+  '/cookie-policy': {
+    title: 'Cookie Policy — TradiFive',
+    description: 'Details on how TradiFive uses essential and preference cookies across its web platform.',
+  },
+  '/aml-kyc-policy': {
+    title: 'AML & KYC Policy — TradiFive',
+    description: 'Anti-Money Laundering and Know Your Customer compliance policy for TradiFive.',
+  },
+  '/delete-account': {
+    title: 'Account Deletion Request — TradiFive',
+    description: 'Instructions and request portal for permanently deleting your TradiFive account and data.',
+  },
+};
+
+const upsertHeadMeta = (selector: string, attr: 'name' | 'property', key: string, content: string) => {
+  let el = document.querySelector<HTMLMetaElement>(selector);
+  if (!el) {
+    el = document.createElement('meta');
+    el.setAttribute(attr, key);
+    document.head.appendChild(el);
+  }
+  el.setAttribute('content', content);
+};
+
 const PublicRouteLayout = () => {
   const location = useLocation();
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+
+    const seo = PUBLIC_ROUTE_SEO[location.pathname] ?? {
+      title: DEFAULT_SEO.title,
+      description: DEFAULT_SEO.description,
+      canonicalPath: location.pathname,
+    };
+    const canonicalUrl = `https://www.tradifive.in${seo.canonicalPath ?? location.pathname}`;
+
+    document.title = seo.title;
+    upsertHeadMeta('meta[name="description"]', 'name', 'description', seo.description);
+    upsertHeadMeta('meta[property="og:title"]', 'property', 'og:title', seo.title);
+    upsertHeadMeta('meta[property="og:description"]', 'property', 'og:description', seo.description);
+    upsertHeadMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
+    upsertHeadMeta('meta[name="twitter:title"]', 'name', 'twitter:title', seo.title);
+    upsertHeadMeta('meta[name="twitter:description"]', 'name', 'twitter:description', seo.description);
+
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute('href', canonicalUrl);
   }, [location.pathname]);
 
   return (
