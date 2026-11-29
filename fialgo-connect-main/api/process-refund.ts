@@ -5,7 +5,7 @@ import {
   authenticateBearerUser,
   getSupabaseClients,
   sendJson,
-} from './_paymentCatalog';
+} from './_paymentCatalog.js';
 
 /**
  * Admin-authorized Razorpay refund endpoint.

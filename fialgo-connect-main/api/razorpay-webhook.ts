@@ -5,7 +5,7 @@ import {
   fulfillVerifiedPayment,
   getSupabaseClients,
   sendJson,
-} from './_paymentCatalog';
+} from './_paymentCatalog.js';
 
 export const config = {
   api: {

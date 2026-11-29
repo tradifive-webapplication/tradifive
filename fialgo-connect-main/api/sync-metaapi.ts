@@ -4,7 +4,7 @@ import {
   authenticateBearerUser,
   getSupabaseClients,
   sendJson,
-} from './_paymentCatalog';
+} from './_paymentCatalog.js';
 
 const PROVISIONING_BASE = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
 

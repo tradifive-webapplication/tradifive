@@ -7,7 +7,7 @@ import {
   fulfillVerifiedPayment,
   getSupabaseClients,
   sendJson,
-} from './_paymentCatalog';
+} from './_paymentCatalog.js';
 
 export default async function handler(req: VercelRequest | any, res: VercelResponse | any) {
   applyCorsHeaders(req, res);
