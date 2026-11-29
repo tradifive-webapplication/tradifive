@@ -191,7 +191,7 @@ export default function Discover() {
     const [creatorPaymentDetails, setCreatorPaymentDetails] = useState<any>(null);
     const [paymentProofFile, setPaymentProofFile] = useState<File | null>(null);
     const [submittingPurchase, setSubmittingPurchase] = useState(false);
-    const [paymentMethod, setPaymentMethod] = useState<"upi" | "bank" | "instant">("upi");
+    const [paymentMethod, setPaymentMethod] = useState<"upi" | "bank">("upi");
     const [utrNumber, setUtrNumber] = useState("");
     const [qrDisplayMode, setQrDisplayMode] = useState<"dynamic" | "official">("dynamic");
     const [showUtrHelp, setShowUtrHelp] = useState(false);
@@ -351,51 +351,34 @@ export default function Discover() {
     };
 
     const handleInstantActivate = async (product: any) => {
-        if (paymentMethod !== "instant") {
-            if (!utrNumber || utrNumber.trim().length < 6) {
-                toast.error("Please enter your 12-digit UPI UTR or Bank Reference number to confirm payment.");
-                return;
-            }
+        const cleanedUtr = utrNumber.trim();
+        if (!cleanedUtr || cleanedUtr.length < 10) {
+            toast.error("Please enter a valid UPI UTR (12 digits) or Bank Reference number to submit your order.");
+            return;
         }
-        const isFiAlgo = product.name?.includes("FiAlgo") || product.id?.includes("fialgo");
-        const prefix = isFiAlgo ? "FIALGO-V1" : product.name?.includes("Scalper") ? "SCALP" : product.name?.includes("Swing") ? "SWING" : product.name?.includes("HFT") ? "HFT" : "GRID";
-        const randomHex = Math.random().toString(36).substring(2, 6).toUpperCase();
-        const key = isFiAlgo 
-            ? `FIALGO-V1-${randomHex}-${Date.now().toString().slice(-4)}`
-            : `TRDF-${prefix}-${randomHex}-${Date.now().toString().slice(-4)}`;
-        setGeneratedLicenseKey(key);
-        setPurchasedItems(prev => {
-            const updated = Array.from(new Set([...prev, product.id]));
-            try {
-                localStorage.setItem("tradifive_purchased_algos", JSON.stringify(updated));
-                localStorage.setItem(`tradifive_license_${product.id}`, key);
-                localStorage.setItem(`tradifive_license_utr_${product.id}`, utrNumber.trim());
-            } catch {
-                // Ignore storage errors
-            }
-            return updated;
-        });
-
-        // Record order in Supabase
-        try {
-            const { data: { user: currentUser } } = await supabase.auth.getUser();
-            if (currentUser) {
-                await supabase.from('creator_orders').insert({
-                    product_id: product.id,
-                    buyer_id: currentUser.id,
-                    amount: product.price || 10000,
-                    status: 'completed',
-                    payment_method: paymentMethod,
-                    utr_number: utrNumber.trim() || 'DEV_SANDBOX_KEY',
-                    license_key: key
-                });
-            }
-        } catch (dbErr) {
-            console.warn("Order recording fallback:", dbErr);
+        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        if (!currentUser) {
+            toast.error("Please sign in to submit your purchase verification.");
+            return;
         }
 
-        setPurchaseStep("activated");
-        toast.success(`🎉 ${product.name} license successfully activated! Key: ${key}`);
+        const { error } = await supabase.from('creator_orders').insert({
+            product_id: product.id,
+            buyer_id: currentUser.id,
+            amount: product.price || 10000,
+            status: 'pending',
+            payment_method: paymentMethod,
+            utr_number: cleanedUtr,
+        } as any);
+
+        if (error) {
+            toast.error("Failed to record order verification. Please try again.");
+            return;
+        }
+
+        setPurchasedItems(prev => Array.from(new Set([...prev, product.id])));
+        setPurchaseModalProduct(null);
+        toast.success(`Payment reference (${cleanedUtr}) submitted for verification! Your license key will be activated once verified.`);
     };
 
     const submitPurchaseProof = async () => {
@@ -1868,13 +1851,6 @@ export default function Discover() {
                                             <Landmark size={13} className={paymentMethod === "bank" ? "text-blue-500" : ""} />
                                             <span>Bank Transfer</span>
                                         </button>
-                                        <button
-                                            onClick={() => setPaymentMethod("instant")}
-                                            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${paymentMethod === "instant" ? "bg-white dark:bg-[#1E1E22] text-slate-900 dark:text-white shadow-sm" : "text-slate-500 hover:text-slate-900 dark:text-slate-400"}`}
-                                        >
-                                            <Sparkles size={13} className={paymentMethod === "instant" ? "text-amber-500" : ""} />
-                                            <span>Instant Test Key</span>
-                                        </button>
                                     </div>
 
                                     {/* Payment Content based on method */}
@@ -2107,16 +2083,6 @@ export default function Discover() {
                                         </div>
                                     )}
 
-                                    {paymentMethod === "instant" && (
-                                        <div className="p-4 rounded-xl bg-blue-50/60 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 space-y-2 text-center">
-                                            <Sparkles size={24} className="text-blue-600 dark:text-blue-400 mx-auto mb-1" />
-                                            <h4 className="text-sm font-bold text-slate-900 dark:text-white">Developer Sandbox Activation</h4>
-                                            <p className="text-xs text-slate-600 dark:text-slate-300 max-w-sm mx-auto leading-relaxed">
-                                                Provision a test master key for {purchaseModalProduct.name} immediately without payment processing to test EA integration on MT5 demo accounts.
-                                            </p>
-                                        </div>
-                                    )}
-
                                     {/* Action Buttons */}
                                     <div className="flex flex-col gap-2 pt-2">
                                         <button
@@ -2124,7 +2090,7 @@ export default function Discover() {
                                             className="w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-black shadow-md shadow-blue-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
                                         >
                                             <KeyRound size={15} />
-                                            <span>Confirm & Generate MT5 License Key</span>
+                                            <span>Submit Payment Reference for Activation</span>
                                         </button>
                                         <button
                                             onClick={() => setPurchaseModalProduct(null)}

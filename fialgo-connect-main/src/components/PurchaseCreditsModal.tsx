@@ -105,35 +105,64 @@ export const PurchaseCreditsModal: React.FC<PurchaseCreditsModalProps> = ({
     setPurchasingPackId(pack.id);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
-
-      if (razorpayKey) {
-        await initiateRazorpayCheckout({
-          amount: pack.priceInr * 100,
-          currency: "INR",
-          name: "TradiFive AI",
-          description: `${pack.name} — ${pack.credits} AI Credits`,
-          prefill: {
-            email: user?.email || undefined,
-            name: user?.user_metadata?.full_name || undefined,
-          },
-          onSuccess: async () => {
-            await handleApplyCredits(pack);
-          },
-          onError: () => {
-            setPurchasingPackId(null);
-          },
-          onDismiss: () => {
-            setPurchasingPackId(null);
-          },
-        });
-      } else {
-        await handleApplyCredits(pack);
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        toast.error("Please sign in to purchase AI credits.");
+        setPurchasingPackId(null);
+        return;
       }
+
+      const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!razorpayKey) {
+        toast.error("Payment gateway is not configured right now. Please contact support.");
+        setPurchasingPackId(null);
+        return;
+      }
+
+      await initiateRazorpayCheckout({
+        kind: "credits",
+        packId: pack.id as "pack_50" | "pack_200" | "pack_500",
+        name: "TradiFive AI",
+        description: `${pack.name} — ${pack.credits} AI Credits`,
+        prefill: {
+          email: user.email || undefined,
+          name: user.user_metadata?.full_name || undefined,
+        },
+        onSuccess: async (res) => {
+          const fulfillment = res.fulfillment || {};
+          const newRemaining =
+            typeof fulfillment.creditsRemaining === "number"
+              ? fulfillment.creditsRemaining
+              : (creditsRemaining ?? 0) + pack.credits;
+          const newMax =
+            typeof fulfillment.creditsMax === "number"
+              ? fulfillment.creditsMax
+              : Math.max(creditsMax ?? 0, newRemaining);
+
+          localStorage.setItem("tradifive_ai_credits_remaining", String(newRemaining));
+          localStorage.setItem("tradifive_ai_credits_max", String(newMax));
+          window.dispatchEvent(
+            new CustomEvent("tradifive_credits_updated", {
+              detail: { creditsRemaining: newRemaining, creditsMax: newMax },
+            })
+          );
+          setPurchasingPackId(null);
+          toast.success(`Added ${pack.credits} AI credits to your account!`);
+          onClose();
+        },
+        onError: () => {
+          setPurchasingPackId(null);
+        },
+        onDismiss: () => {
+          setPurchasingPackId(null);
+        },
+      });
     } catch (err: any) {
-      console.warn("Direct credit apply fallback:", err?.message);
-      await handleApplyCredits(pack);
+      console.error("Credits checkout error:", err?.message);
+      toast.error(err?.message || "Payment could not be completed. No credits were charged.");
+      setPurchasingPackId(null);
     }
   };
 

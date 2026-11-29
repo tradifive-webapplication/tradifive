@@ -152,7 +152,7 @@ SECURITY PROTOCOL (CRITICAL):
 - "Custom Strategy Algos" or "Custom Algorithm Forge" are STRICTLY for ELITE tier members only. If they ask to build a custom strategy, firmly but politely tell them they need to upgrade to Elite.
 
 SUBSCRIPTION PLANS (Mention only if asked):
-- Starter (₹0): 10 AI credits/day | Pro (₹499/mo): 50 AI credits/day | Elite (₹999/mo): 150 AI credits/day
+- Starter (₹0): 5 AI credits/day | Pro (₹1,399/mo): 50 AI credits/day | Elite (₹2,799/mo): 150 AI credits/day
 
 USER PROFILE & PRIVACY LOCK (CRITICAL):
 - You are currently talking to: ${user.email} (User ID: ${user.id}).

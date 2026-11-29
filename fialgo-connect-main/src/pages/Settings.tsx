@@ -248,10 +248,9 @@ export default function Settings() {
       TRADI10: { code: 'TRADI10', percentOff: 10, label: '10% off your plan' },
       TRADI20: { code: 'TRADI20', percentOff: 20, label: '20% off your plan' },
       WELCOME20: { code: 'WELCOME20', percentOff: 20, label: '20% welcome discount' },
+      XMAS25: { code: 'XMAS25', percentOff: 25, label: '25% Christmas launch offer' },
       ELITE30: { code: 'ELITE30', percentOff: 30, label: '30% off membership' },
       FOUNDER50: { code: 'FOUNDER50', percentOff: 50, label: '50% founder discount' },
-      TRADI100: { code: 'TRADI100', percentOff: 100, label: '100% complimentary pass' },
-      VIPFREE: { code: 'VIPFREE', percentOff: 100, label: '100% VIP complimentary pass' },
    };
 
    const BASE_PLAN_PRICES = {
@@ -558,38 +557,75 @@ export default function Settings() {
       }
    };
 
+   const syncVerifiedPaidUpgradeState = async (
+      newPlan: 'pro' | 'elite',
+      fulfillment?: any
+   ) => {
+      const { data: { user } } = await supabase.auth.getUser();
+      const limits = { starter: 5, pro: 50, elite: 150, institutional: 1000 };
+      const newMax = limits[newPlan] || 50;
+      const nextBilling =
+         fulfillment?.nextBillingAt ||
+         new Date(Date.now() + (billingInterval === 'annually' ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
+
+      if (user) {
+         localStorage.setItem('tradifive_selected_plan', newPlan);
+         localStorage.setItem('tradifive_cached_plan', newPlan);
+         localStorage.setItem('tradifive_billing_interval', billingInterval);
+         localStorage.setItem(`tradifive_ai_credits_${user.id}`, String(newMax));
+         localStorage.setItem('tradifive_ai_credits_remaining', String(newMax));
+         localStorage.setItem('tradifive_ai_credits_max', String(newMax));
+
+         const { data: latestHistory } = await supabase
+            .from('billing_history')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false })
+            .limit(25);
+         if (latestHistory) {
+            setBillingHistory(latestHistory);
+         }
+         setProfile((prev: any) => ({ ...prev, nextBillingAt: nextBilling }));
+         window.dispatchEvent(new Event('tradifive_profile_update'));
+         window.dispatchEvent(
+            new CustomEvent('tradifive_credits_updated', {
+               detail: { creditsRemaining: newMax, creditsMax: newMax },
+            })
+         );
+      }
+      setActivePlan(newPlan);
+      setSelectedPlan(newPlan);
+      toast.success(`Switched to ${newPlan === 'pro' ? 'Pro Plan' : 'Elite Plan'}!`, {
+         description: appliedCoupon
+            ? `${appliedCoupon.code} (${appliedCoupon.percentOff}% off) verified on checkout.`
+            : 'All features and limits updated.',
+      });
+   };
+
    const handleSettingsUpgrade = async (plan: 'starter' | 'pro' | 'elite') => {
       if (plan === 'starter') {
          setDowngradeModalPlan('starter');
          return;
       }
-      const monthlyPrice = getDiscountedMonthlyPrice(plan, billingInterval, appliedCoupon);
-      const totalAmount = billingInterval === 'annually' ? monthlyPrice * 12 : monthlyPrice;
-      const BYPASS_RAZORPAY_FOR_TESTING = true;
-      if (BYPASS_RAZORPAY_FOR_TESTING || totalAmount <= 0) {
-         await applyPlanChange(plan, { reason: 'switch' });
-         return;
-      }
       try {
          const { data: { user } } = await supabase.auth.getUser();
+         if (!user) {
+            toast.error('Please sign in to upgrade your subscription.');
+            return;
+         }
          await initiateRazorpayCheckout({
-            amount: totalAmount * 100,
-            currency: 'INR',
+            kind: 'subscription',
+            plan,
+            billingInterval,
+            couponCode: appliedCoupon?.code || '',
             name: 'TradiFive',
             description: `${plan.toUpperCase()} (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})${appliedCoupon ? ` · ${appliedCoupon.code}` : ''}`,
-            receipt: `sett_upg_${plan}_${Date.now()}`,
-            notes: {
-               plan,
-               billingInterval,
-               couponCode: appliedCoupon?.code || '',
-               userId: user?.id || 'guest',
-            },
             prefill: {
-               email: user?.email || undefined,
-               name: profile?.display_name || user?.user_metadata?.full_name || undefined,
+               email: user.email || undefined,
+               name: profile?.display_name || user.user_metadata?.full_name || undefined,
             },
-            onSuccess: async () => {
-               await applyPlanChange(plan, { reason: 'switch' });
+            onSuccess: async (res) => {
+               await syncVerifiedPaidUpgradeState(plan, res?.fulfillment);
             },
          });
       } catch (err: any) {
@@ -919,44 +955,13 @@ export default function Settings() {
                 }
              }
 
-             // Check Stripe redirect outcome params
-             const success = params.get('success');
-            const plan = params.get('plan');
-            const sessId = params.get('session_id') || 'generic';
-            
+            // Legacy redirect params cleared safely without client-side plan escalation
             let currentPlan = localStorage.getItem('tradifive_selected_plan') || 'starter';
-            
-            if (success === 'true') {
-               const processedKey = `tradifive_processed_session_${sessId}`;
-               if (!localStorage.getItem(processedKey)) {
-                  localStorage.setItem(processedKey, 'true');
-                  if (plan && ['pro', 'elite'].includes(plan)) {
-                     localStorage.setItem('tradifive_selected_plan', plan);
-                     currentPlan = plan;
-                     
-                     const limits = { starter: 5, pro: 50, elite: 150, institutional: 1000 };
-                     const newMax = limits[plan as keyof typeof limits] || 50;
-                     localStorage.setItem(`tradifive_ai_credits_${user.id}`, String(newMax));
-                     
-                     try {
-                        await supabase.from('profiles').update({
-                           subscription_status: plan
-                        }).eq('id', user.id);
-                     } catch (err) {
-                        console.error("Error updating subscription status in profiles:", err);
-                     }
-                     
-                     toast.success(`Successfully upgraded to ${plan.charAt(0).toUpperCase() + plan.slice(1)} Plan!`, {
-                        description: `Your daily AI credits limit is now ${newMax}.`
-                     });
-                  }
-               }
-               navigate('/settings?tab=ai', { replace: true });
-            } else if (params.get('canceled') === 'true') {
+            if (params.get('canceled') === 'true') {
                toast.error("Upgrade cancelled.", {
                   description: "Your payment session was closed."
                });
-               navigate('/settings?tab=ai', { replace: true });
+               navigate('/settings?tab=subscription', { replace: true });
             }
             
             setSelectedPlan(currentPlan);

@@ -1,28 +1,16 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import Razorpay from 'razorpay';
-import dotenv from 'dotenv';
-
-dotenv.config();
-dotenv.config({ path: '.env.local' });
-
-function sendJson(res: VercelResponse | any, status: number, data: any) {
-  if (typeof res.status === 'function') {
-    return res.status(status).json(data);
-  }
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json');
-  return res.end(JSON.stringify(data));
-}
+import {
+  applyCorsHeaders,
+  authenticateBearerUser,
+  computeServerOrderQuote,
+  getSupabaseClients,
+  sendJson,
+  type CheckoutKind,
+} from './_paymentCatalog';
 
 export default async function handler(req: VercelRequest | any, res: VercelResponse | any) {
-  // Set CORS headers
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization'
-  );
+  applyCorsHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
     if (typeof res.status === 'function') {
@@ -44,23 +32,34 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 500, { error: 'Razorpay credentials not configured on server' });
   }
 
+  const auth = await authenticateBearerUser(req);
+  if (!auth.user) {
+    return sendJson(res, 401, { error: auth.error || 'Authentication required to create an order.' });
+  }
+
   try {
     let body = req.body;
     if (typeof body === 'string') {
       try {
         body = JSON.parse(body);
-      } catch (e) {
+      } catch {
         return sendJson(res, 400, { error: 'Invalid JSON body' });
       }
     }
 
-    const { amount, currency = 'INR', receipt, notes } = body || {};
+    const kind = (body?.kind || 'subscription') as CheckoutKind;
+    const { admin } = getSupabaseClients();
 
-    const numericAmount = Number(amount);
-    if (!amount || isNaN(numericAmount) || numericAmount < 100) {
-      return sendJson(res, 400, {
-        error: 'Invalid amount. Minimum amount is 100 paise (1 INR).'
-      });
+    const quote = await computeServerOrderQuote(admin, {
+      kind,
+      plan: body?.plan,
+      billingInterval: body?.billingInterval,
+      packId: body?.packId,
+      couponCode: body?.couponCode,
+    });
+
+    if ('error' in quote) {
+      return sendJson(res, 400, { error: quote.error });
     }
 
     const razorpay = new Razorpay({
@@ -68,32 +67,50 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       key_secret,
     });
 
-    const orderOptions = {
-      amount: Math.round(numericAmount),
-      currency: (currency || 'INR').toUpperCase(),
-      receipt: receipt || `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      notes: notes || {},
+    const receiptSuffix = `${auth.user.id.slice(0, 6)}_${Date.now().toString(36)}`;
+    const orderNotes: Record<string, string> = {
+      kind: quote.kind,
+      userId: auth.user.id,
+      expectedAmountInr: String(quote.amountInr),
     };
+    if ('plan' in quote && quote.plan) orderNotes.plan = quote.plan;
+    if ('billingInterval' in quote && quote.billingInterval) {
+      orderNotes.billingInterval = quote.billingInterval;
+    }
+    if ('packId' in quote && quote.packId) {
+      orderNotes.packId = quote.packId;
+      orderNotes.credits = String(quote.credits);
+    }
+    if (quote.couponCode) orderNotes.couponCode = quote.couponCode;
 
-    const order = await razorpay.orders.create(orderOptions);
+    const order = await razorpay.orders.create({
+      amount: quote.amountInPaise,
+      currency: 'INR',
+      receipt: `tf_${receiptSuffix}`.slice(0, 40),
+      notes: orderNotes,
+    });
 
     return sendJson(res, 200, {
       order_id: order.id,
       amount: order.amount,
       currency: order.currency,
+      description: quote.description,
+      appliedCoupon: quote.couponCode || null,
     });
   } catch (error: any) {
     console.error('Razorpay order creation error:', error);
 
-    // Auth failures
-    if (error?.statusCode === 401 || (error?.error?.code === 'BAD_REQUEST_ERROR' && error?.message?.includes('auth'))) {
+    if (
+      error?.statusCode === 401 ||
+      (error?.error?.code === 'BAD_REQUEST_ERROR' && error?.message?.includes('auth'))
+    ) {
       return sendJson(res, 401, {
-        error: 'Razorpay authentication failed. Please verify API keys.'
+        error: 'Razorpay authentication failed. Please verify API keys.',
       });
     }
 
     return sendJson(res, 500, {
-      error: error?.error?.description || error?.message || 'Failed to create Razorpay order'
+      error: error?.error?.description || error?.message || 'Failed to create Razorpay order',
     });
   }
 }

@@ -40,10 +40,15 @@ export default function CurrentPlanTab() {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        await supabase.from('profiles').update({
-          subscription_status: newPlan,
-          plan_type: newPlan,
-        }).eq('id', user.id);
+        if (newPlan === 'starter') {
+          const { error } = await supabase.from('profiles').update({
+            subscription_status: 'starter',
+            plan_type: 'starter',
+            is_pro: false,
+            next_billing_at: null,
+          }).eq('id', user.id);
+          if (error) throw error;
+        }
         localStorage.setItem('tradifive_selected_plan', newPlan);
         localStorage.setItem('tradifive_cached_plan', newPlan);
         const limits = { starter: 5, pro: 50, elite: 150, institutional: 1000 };
@@ -56,7 +61,7 @@ export default function CurrentPlanTab() {
       toast.success(`Plan updated to ${newPlan === 'starter' ? 'Standard (Free)' : newPlan.charAt(0).toUpperCase() + newPlan.slice(1)}!`);
     } catch (err: any) {
       console.error(err);
-      toast.error('Failed to change plan.');
+      toast.error(err?.message || 'Failed to change plan.');
     } finally {
       setIsChanging(false);
       setDowngradeModalPlan(null);
@@ -68,24 +73,21 @@ export default function CurrentPlanTab() {
       setDowngradeModalPlan('starter');
       return;
     }
-    const BYPASS_RAZORPAY_FOR_TESTING = true;
-    if (BYPASS_RAZORPAY_FOR_TESTING) {
-      await applyPlan(plan);
-      return;
-    }
-    const price = plan === 'pro' ? 1399 : 2799;
     try {
       const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast.error('Please sign in to upgrade your plan.');
+        return;
+      }
       await initiateRazorpayCheckout({
-        amount: price * 100,
-        currency: 'INR',
+        kind: 'subscription',
+        plan,
+        billingInterval: 'monthly',
         name: 'TradiFive',
         description: `Upgrade to ${plan.toUpperCase()}`,
-        receipt: `cur_upg_${plan}_${Date.now()}`,
-        notes: { plan, userId: user?.id || 'guest' },
         prefill: {
-          email: user?.email || undefined,
-          name: user?.user_metadata?.full_name || undefined,
+          email: user.email || undefined,
+          name: user.user_metadata?.full_name || undefined,
         },
         onSuccess: async () => {
           await applyPlan(plan);

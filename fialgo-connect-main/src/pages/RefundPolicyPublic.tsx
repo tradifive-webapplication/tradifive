@@ -31,17 +31,17 @@ export default function RefundPolicyPublic() {
         </h2>
 
         <div className="rounded-r-xl bg-[#EFF6FF] border-l-2 border-[#2563EB] px-4 py-3 text-[13px] text-slate-700 leading-relaxed">
-          <strong>Summary:</strong> You may cancel anytime inside Workspace Settings. Access stays active until the end of the current paid period, with no prorated mid-cycle refunds.
+          <strong>Summary:</strong> You may cancel anytime inside Workspace Settings to return immediately to the Free tier with zero future charges, or submit a refund request to Billing Support.
         </div>
 
         <ul className="space-y-2.5 pl-1 text-[13.5px] text-slate-600">
           <li className="flex items-start gap-2.5">
             <span className="text-[#2563EB] font-mono font-bold">—</span>
-            <span>Cancellation prevents subsequent automatic renewals immediately upon confirmation.</span>
+            <span>Canceling immediately stops any future billing cycles and reverts the workspace to the Free tier.</span>
           </li>
           <li className="flex items-start gap-2.5">
             <span className="text-[#2563EB] font-mono font-bold">—</span>
-            <span>You keep full workspace access until the last day of your current paid billing cycle.</span>
+            <span>Eligible refund requests (such as accidental or duplicate charges) can be submitted directly from Settings -&gt; Subscription and are reviewed within 24–48 hours.</span>
           </li>
         </ul>
       </div>

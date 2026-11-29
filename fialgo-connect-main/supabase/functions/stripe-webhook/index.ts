@@ -66,9 +66,16 @@ serve(async (req) => {
       const userId = session.client_reference_id;
 
       if (userId) {
+        const tier = session.amount_total && session.amount_total >= 220000 ? 'elite' : 'pro';
+        const credits = tier === 'elite' ? 150 : 50;
         const { error } = await supabaseAdmin
           .from('profiles')
-          .update({ 
+          .update({
+            subscription_status: tier,
+            plan_type: tier,
+            is_pro: true,
+            ai_credits_remaining: credits,
+            ai_credits_max: credits,
             premium_active: true,
             stripe_customer_id: session.customer,
             stripe_subscription_id: session.subscription
@@ -111,7 +118,13 @@ serve(async (req) => {
       const subscription = event.data.object as Stripe.Subscription;
       const { error } = await supabaseAdmin
         .from('profiles')
-        .update({ premium_active: false })
+        .update({
+          premium_active: false,
+          subscription_status: 'starter',
+          plan_type: 'starter',
+          is_pro: false,
+          next_billing_at: null,
+        })
         .eq('stripe_subscription_id', subscription.id)
         
       if (error) console.error("Downgrade error:", error);

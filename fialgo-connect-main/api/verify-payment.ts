@@ -1,28 +1,16 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
-import dotenv from 'dotenv';
-
-dotenv.config();
-dotenv.config({ path: '.env.local' });
-
-function sendJson(res: VercelResponse | any, status: number, data: any) {
-  if (typeof res.status === 'function') {
-    return res.status(status).json(data);
-  }
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json');
-  return res.end(JSON.stringify(data));
-}
+import Razorpay from 'razorpay';
+import {
+  applyCorsHeaders,
+  authenticateBearerUser,
+  fulfillVerifiedPayment,
+  getSupabaseClients,
+  sendJson,
+} from './_paymentCatalog';
 
 export default async function handler(req: VercelRequest | any, res: VercelResponse | any) {
-  // Set CORS headers
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization'
-  );
+  applyCorsHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
     if (typeof res.status === 'function') {
@@ -36,11 +24,20 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 405, { success: false, error: 'Method not allowed. Only POST is supported.' });
   }
 
+  const key_id = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID;
   const key_secret = process.env.RAZORPAY_KEY_SECRET;
 
-  if (!key_secret) {
-    console.error('Razorpay key secret missing from server environment');
+  if (!key_id || !key_secret) {
+    console.error('Razorpay credentials missing from server environment');
     return sendJson(res, 500, { success: false, error: 'Razorpay secret not configured on server' });
+  }
+
+  const auth = await authenticateBearerUser(req);
+  if (!auth.user || !auth.userClient) {
+    return sendJson(res, 401, {
+      success: false,
+      error: auth.error || 'Authentication required to verify payment.',
+    });
   }
 
   try {
@@ -48,7 +45,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     if (typeof body === 'string') {
       try {
         body = JSON.parse(body);
-      } catch (e) {
+      } catch {
         return sendJson(res, 400, { success: false, error: 'Invalid JSON body' });
       }
     }
@@ -58,11 +55,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
       return sendJson(res, 400, {
         success: false,
-        error: 'Missing required payment verification parameters (razorpay_order_id, razorpay_payment_id, razorpay_signature)'
+        error:
+          'Missing required payment verification parameters (razorpay_order_id, razorpay_payment_id, razorpay_signature)',
       });
     }
 
-    // HMAC-SHA256(order_id + "|" + payment_id, KEY_SECRET)
+    // 1. Verify Razorpay HMAC signature
     const payload = `${razorpay_order_id}|${razorpay_payment_id}`;
     const expectedSignature = crypto
       .createHmac('sha256', key_secret)
@@ -70,7 +68,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       .digest('hex');
 
     const expectedBuffer = Buffer.from(expectedSignature, 'utf-8');
-    const signatureBuffer = Buffer.from(razorpay_signature, 'utf-8');
+    const signatureBuffer = Buffer.from(String(razorpay_signature), 'utf-8');
 
     const isMatch =
       expectedBuffer.length === signatureBuffer.length &&
@@ -80,21 +78,68 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       console.warn('Razorpay signature mismatch for order:', razorpay_order_id);
       return sendJson(res, 400, {
         success: false,
-        error: 'Payment verification failed: Signature mismatch. Do not fulfill order.'
+        error: 'Payment verification failed: Signature mismatch. Order will not be fulfilled.',
       });
     }
 
+    // 2. Fetch authoritative order & payment from Razorpay to verify ownership & amount
+    const razorpay = new Razorpay({ key_id, key_secret });
+    const [order, payment] = await Promise.all([
+      razorpay.orders.fetch(razorpay_order_id),
+      razorpay.payments.fetch(razorpay_payment_id),
+    ]);
+
+    const orderNotes = (order?.notes || {}) as Record<string, string>;
+    if (orderNotes.userId && orderNotes.userId !== auth.user.id) {
+      return sendJson(res, 403, {
+        success: false,
+        error: 'Payment order does not belong to the signed-in user.',
+      });
+    }
+
+    if (
+      !payment ||
+      payment.order_id !== razorpay_order_id ||
+      !['captured', 'authorized'].includes(String(payment.status))
+    ) {
+      return sendJson(res, 400, {
+        success: false,
+        error: `Payment is not captured (status: ${payment?.status || 'unknown'}).`,
+      });
+    }
+
+    if (Number(payment.amount) !== Number(order.amount)) {
+      return sendJson(res, 400, {
+        success: false,
+        error: 'Paid amount does not match server order amount.',
+      });
+    }
+
+    // 3. Fulfill entitlement in Supabase using service role client (with userClient fallback)
+    const { admin, hasServiceRole } = getSupabaseClients();
+    const dbClient = hasServiceRole && admin ? admin : auth.userClient;
+
+    const fulfillment = await fulfillVerifiedPayment({
+      client: dbClient,
+      userId: auth.user.id,
+      paymentId: razorpay_payment_id,
+      orderId: razorpay_order_id,
+      amountInr: Math.round(Number(payment.amount) / 100),
+      notes: orderNotes,
+    });
+
     return sendJson(res, 200, {
       success: true,
-      message: 'Payment signature verified successfully',
+      message: 'Payment verified and entitlement activated.',
       order_id: razorpay_order_id,
-      payment_id: razorpay_payment_id
+      payment_id: razorpay_payment_id,
+      fulfillment,
     });
   } catch (error: any) {
     console.error('Payment verification error:', error);
     return sendJson(res, 500, {
       success: false,
-      error: error?.message || 'Internal server error during verification'
+      error: error?.message || 'Internal server error during verification',
     });
   }
 }

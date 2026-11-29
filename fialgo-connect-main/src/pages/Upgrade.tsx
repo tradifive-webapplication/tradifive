@@ -34,88 +34,86 @@ export default function Upgrade() {
   const [isProcessing, setIsProcessing] = useState(false);
   const activePlan = localStorage.getItem('tradifive_cached_plan') || 'starter';
 
-  const finalizeConnection = async () => {
+  const handleDowngradeToStarter = async () => {
     setIsProcessing(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        await supabase
+        const { error } = await supabase
           .from('profiles')
-          .update({ subscription_status: selectedPlan, plan_type: selectedPlan })
+          .update({
+            subscription_status: 'starter',
+            plan_type: 'starter',
+            is_pro: false,
+            next_billing_at: null,
+          })
           .eq('id', user.id);
-        // Also cache locally so settings page reads it immediately
-        localStorage.setItem('tradifive_selected_plan', selectedPlan);
-        localStorage.setItem('tradifive_cached_plan', selectedPlan);
-        const limits = { starter: 5, pro: 50, elite: 150, institutional: 1000 };
-        const newMax = limits[selectedPlan as keyof typeof limits] || 5;
-        localStorage.setItem(`tradifive_ai_credits_${user.id}`, String(newMax));
+        if (error) throw error;
+        localStorage.setItem('tradifive_selected_plan', 'starter');
+        localStorage.setItem('tradifive_cached_plan', 'starter');
+        localStorage.setItem(`tradifive_ai_credits_${user.id}`, '5');
         window.dispatchEvent(new Event('tradifive_profile_update'));
-
-        const BYPASS_RAZORPAY_FOR_TESTING = true;
-        if (selectedPlan !== 'starter' && !BYPASS_RAZORPAY_FOR_TESTING) {
-          try {
-            await supabase.from('billing_history').insert({
-              user_id: user.id,
-              plan: selectedPlan,
-              amount: selectedPlan === 'pro' ? 1399 : 2799,
-              currency: 'INR',
-              status: 'paid',
-              created_at: new Date().toISOString(),
-              period_start: new Date().toISOString(),
-              period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
-            });
-          } catch (e) {
-            console.warn("Could not insert billing history:", e);
-          }
-        }
       }
-      setSubscription(selectedPlan as any, selectedPlan === "starter" ? "demo" : "real");
-      toast.success(`${selectedPlanLabel} Plan activated!`, {
-        description: selectedPlan === 'elite'
-          ? 'Go to Settings → Creator Account to enable Creator Mode.'
-          : 'Your new plan is active.',
-      });
+      setSubscription('starter' as any, 'demo');
+      toast.success('Switched to Standard (Free) Plan.');
       setShowPaymentModal(false);
-      navigate(selectedPlan === 'elite' ? '/settings?tab=creator' : '/settings?tab=subscription');
-    } catch (err) {
+      navigate('/settings?tab=subscription');
+    } catch (err: any) {
       console.error(err);
-      toast.error('Something went wrong. Please try again.');
+      toast.error(err?.message || 'Failed to update plan. Please try again.');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  // Razorpay Standard Web Checkout Integration
-  const BYPASS_RAZORPAY_FOR_TESTING = true;
+  // Production Razorpay Checkout (server-computed amount & server fulfillment)
   const handlePayment = async () => {
-    if (selectedPlan === 'starter' || BYPASS_RAZORPAY_FOR_TESTING) {
-      await finalizeConnection();
+    if (selectedPlan === 'starter') {
+      await handleDowngradeToStarter();
       return;
     }
 
-    const price = selectedPlan === 'pro' ? 1399 : 2799;
-    const amountInPaise = price * 100;
+    const billingInterval =
+      localStorage.getItem('tradifive_billing_interval') === 'annually'
+        ? 'annually'
+        : 'monthly';
+    let savedCouponCode = '';
+    try {
+      const raw = localStorage.getItem('tradifive_applied_coupon');
+      if (raw) savedCouponCode = JSON.parse(raw)?.code || '';
+    } catch {}
 
     setIsProcessing(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast.error('Please sign in first to upgrade.');
+        navigate('/login', { state: { mode: 'login' } });
+        return;
+      }
 
       await initiateRazorpayCheckout({
-        amount: amountInPaise,
-        currency: 'INR',
+        kind: 'subscription',
+        plan: selectedPlan,
+        billingInterval,
+        couponCode: savedCouponCode,
         name: 'TradiFive',
-        description: `${selectedPlanLabel} Plan Subscription`,
-        receipt: `upg_${selectedPlan}_${Date.now()}`,
-        notes: {
-          plan: selectedPlan,
-          userId: user?.id || 'guest',
-        },
+        description: `${selectedPlanLabel} Plan (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})`,
         prefill: {
-          email: user?.email || undefined,
-          name: user?.user_metadata?.full_name || user?.user_metadata?.name || undefined,
+          email: user.email || undefined,
+          name: user.user_metadata?.full_name || user.user_metadata?.name || undefined,
         },
         onSuccess: async () => {
-          await finalizeConnection();
+          setSubscription(selectedPlan as any, 'real');
+          toast.success(`${selectedPlanLabel} Plan activated!`, {
+            description:
+              selectedPlan === 'elite'
+                ? 'Go to Settings -> Creator Account to configure Creator tools.'
+                : 'Your new plan is active.',
+          });
+          setShowPaymentModal(false);
+          setIsProcessing(false);
+          navigate(selectedPlan === 'elite' ? '/settings?tab=creator' : '/settings?tab=subscription');
         },
         onError: () => {
           setIsProcessing(false);
@@ -125,8 +123,8 @@ export default function Upgrade() {
         },
       });
     } catch (err: any) {
-      console.error("Payment error:", err);
-      toast.error(err.message || "Failed to start payment.");
+      console.error('Payment error:', err);
+      toast.error(err.message || 'Failed to start payment.');
       setIsProcessing(false);
     }
   };
@@ -360,8 +358,6 @@ export default function Upgrade() {
                     <Zap size={16} />
                     {selectedPlan === 'starter'
                       ? 'Confirm Free Plan'
-                      : BYPASS_RAZORPAY_FOR_TESTING
-                      ? `Switch to ${selectedPlanLabel} (Test Mode)`
                       : `Pay ₹${selectedPlan === 'pro' ? '1,399' : '2,799'} with Razorpay`}
                   </>
                 )}

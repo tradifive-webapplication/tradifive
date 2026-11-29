@@ -23,15 +23,9 @@ export default function ProSubscriptionModal({ isOpen, onClose, onSuccess }: Pro
       const { data: { user } } = await supabase.auth.getUser();
 
       await initiateRazorpayCheckout({
-        amount: 99900, // ₹999.00
-        currency: 'INR',
+        kind: 'creator_pro',
         name: 'TradiFive',
         description: 'Creator Pro Monthly Membership',
-        receipt: `creator_pro_${Date.now()}`,
-        notes: {
-          plan: 'creator_pro',
-          userId: user?.id || 'guest',
-        },
         prefill: {
           email: user?.email || undefined,
           name: user?.user_metadata?.full_name || undefined,

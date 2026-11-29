@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { supabase } from "@/lib/supabase";
 
 export interface RazorpayPrefill {
   name?: string;
@@ -7,10 +8,14 @@ export interface RazorpayPrefill {
 }
 
 export interface RazorpayCheckoutOptions {
-  /**
-   * Amount in paise (100 paise = 1 INR). Minimum is 100 paise.
-   */
-  amount: number;
+  /** Authoritative catalog item kind resolved server-side */
+  kind?: "subscription" | "credits" | "creator_pro";
+  plan?: "pro" | "elite";
+  billingInterval?: "monthly" | "annually";
+  packId?: "pack_50" | "pack_200" | "pack_500";
+  couponCode?: string;
+  /** Informational fallback for UI display only; server calculates final amount */
+  amount?: number;
   currency?: string;
   name?: string;
   description?: string;
@@ -25,6 +30,7 @@ export interface RazorpayCheckoutOptions {
     razorpay_payment_id: string;
     razorpay_order_id: string;
     razorpay_signature: string;
+    fulfillment?: any;
   }) => void | Promise<void>;
   onError?: (error: any) => void;
   onDismiss?: () => void;
@@ -36,7 +42,9 @@ export const loadRazorpayScript = (): Promise<boolean> => {
       resolve(true);
       return;
     }
-    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    const existing = document.querySelector(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
     if (existing) {
       existing.addEventListener("load", () => resolve(true));
       existing.addEventListener("error", () => resolve(false));
@@ -55,16 +63,24 @@ export const loadRazorpayScript = (): Promise<boolean> => {
 };
 
 /**
- * Initiates Razorpay Standard Web Checkout:
- * 1. Calls /api/create-order to create order ID
- * 2. Opens Razorpay modal with order ID
- * 3. On success, calls /api/verify-payment to verify HMAC signature
+ * Initiates authenticated Razorpay Standard Web Checkout:
+ * 1. Authenticates caller with Supabase JWT
+ * 2. Requests server-computed order (/api/create-order) using catalog IDs (never trusting client amounts)
+ * 3. Opens Razorpay modal with server order ID
+ * 4. Verifies signature & activates entitlement server-side (/api/verify-payment)
  */
 export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions) => {
   const loadingToast = toast.loading("Initializing secure payment session...");
 
   try {
-    // 1. Ensure Razorpay script is loaded
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session?.access_token) {
+      throw new Error("Please sign in to complete a payment.");
+    }
+
     const scriptLoaded = await loadRazorpayScript();
     if (!scriptLoaded) {
       throw new Error("Razorpay SDK failed to load. Please check your internet connection.");
@@ -72,25 +88,25 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
 
     const key_id = import.meta.env.VITE_RAZORPAY_KEY_ID;
     if (!key_id) {
-      throw new Error("Razorpay Key ID (VITE_RAZORPAY_KEY_ID) is missing from environment.");
+      throw new Error("Payment gateway is not configured. Missing VITE_RAZORPAY_KEY_ID.");
     }
 
-    const amountInPaise = Math.round(options.amount);
-    if (amountInPaise < 100) {
-      throw new Error("Minimum payment amount is 100 paise (₹1.00).");
-    }
+    const kind =
+      options.kind ||
+      (options.packId ? "credits" : options.notes?.plan === "creator_pro" ? "creator_pro" : "subscription");
 
-    // 2. Call backend order creation endpoint
     const orderRes = await fetch("/api/create-order", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
       },
       body: JSON.stringify({
-        amount: amountInPaise,
-        currency: (options.currency || "INR").toUpperCase(),
-        receipt: options.receipt,
-        notes: options.notes,
+        kind,
+        plan: options.plan || options.notes?.plan,
+        billingInterval: options.billingInterval || options.notes?.billingInterval || "monthly",
+        packId: options.packId,
+        couponCode: options.couponCode || options.notes?.couponCode,
       }),
     });
 
@@ -102,23 +118,22 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
 
     toast.dismiss(loadingToast);
 
-    // 3. Open Razorpay standard checkout modal
     const rzpOptions = {
       key: key_id,
       amount: orderData.amount,
       currency: orderData.currency || "INR",
       name: options.name || "TradiFive",
-      description: options.description || "Subscription Upgrade",
+      description: orderData.description || options.description || "Subscription Upgrade",
       image: options.image || "/favicon-cropped.png",
       order_id: orderData.order_id,
       prefill: options.prefill || {},
       theme: {
-        color: options.theme?.color || "#4f46e5",
+        color: options.theme?.color || "#2563EB",
       },
       notes: options.notes || {},
       modal: {
         ondismiss: () => {
-          toast.info("Payment session dismissed.");
+          toast.info("Payment session cancelled.");
           options.onDismiss?.();
         },
         escape: true,
@@ -131,11 +146,16 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
       }) => {
         const verifyToast = toast.loading("Verifying payment security signature...");
         try {
-          // 4. Verify payment signature on backend
+          const {
+            data: { session: latestSession },
+          } = await supabase.auth.getSession();
+          const authToken = latestSession?.access_token || session.access_token;
+
           const verifyRes = await fetch("/api/verify-payment", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
+              Authorization: `Bearer ${authToken}`,
             },
             body: JSON.stringify({
               razorpay_order_id: response.razorpay_order_id,
@@ -150,9 +170,32 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
             throw new Error(verifyData.error || "Payment verification failed: Signature mismatch");
           }
 
-          toast.success("Payment verified successfully!", { id: verifyToast });
+          const fulfillment = verifyData.fulfillment || {};
+          if (fulfillment.plan) {
+            try {
+              localStorage.setItem("tradifive_selected_plan", fulfillment.plan);
+              localStorage.setItem("tradifive_cached_plan", fulfillment.plan);
+            } catch {}
+          }
+          if (typeof fulfillment.creditsRemaining === "number") {
+            try {
+              localStorage.setItem("tradifive_ai_credits_remaining", String(fulfillment.creditsRemaining));
+              localStorage.setItem("tradifive_ai_credits_max", String(fulfillment.creditsMax));
+            } catch {}
+            window.dispatchEvent(
+              new CustomEvent("tradifive_credits_updated", {
+                detail: {
+                  creditsRemaining: fulfillment.creditsRemaining,
+                  creditsMax: fulfillment.creditsMax,
+                },
+              })
+            );
+          }
+          window.dispatchEvent(new Event("tradifive_profile_update"));
+
+          toast.success("Payment verified and activated!", { id: verifyToast });
           if (options.onSuccess) {
-            await options.onSuccess(response);
+            await options.onSuccess({ ...response, fulfillment });
           }
         } catch (verifyErr: any) {
           console.error("Payment verification failure:", verifyErr);
