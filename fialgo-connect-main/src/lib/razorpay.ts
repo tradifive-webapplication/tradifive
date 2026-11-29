@@ -9,7 +9,7 @@ export interface RazorpayPrefill {
 
 export interface RazorpayCheckoutOptions {
   /** Authoritative catalog item kind resolved server-side */
-  kind?: "subscription" | "credits" | "creator_pro";
+  kind?: "subscription" | "credits" | "creator_pro" | "test_verification";
   plan?: "pro" | "elite";
   billingInterval?: "monthly" | "annually";
   packId?: "pack_50" | "pack_200" | "pack_500";
@@ -93,7 +93,13 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
 
     const kind =
       options.kind ||
-      (options.packId ? "credits" : options.notes?.plan === "creator_pro" ? "creator_pro" : "subscription");
+      (options.packId
+        ? "credits"
+        : options.notes?.plan === "creator_pro"
+        ? "creator_pro"
+        : options.notes?.planId === "test_verification"
+        ? "test_verification"
+        : "subscription");
 
     const orderRes = await fetch("/api/create-order", {
       method: "POST",
