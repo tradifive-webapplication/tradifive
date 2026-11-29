@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { Twitter, Linkedin, Mail, ArrowUpRight, ArrowUp, Check } from "lucide-react";
 import { toast } from "sonner";
@@ -7,23 +7,24 @@ import { toast } from "sonner";
 type FooterLink = {
   label: string;
   href: string;
+  sectionId?: string;
 };
 
 const COLS: { title: string; links: FooterLink[] }[] = [
   {
     title: "Product",
     links: [
-      { label: "AI Journal", href: "/features/smart-journal" },
-      { label: "Risk Guard", href: "/features/risk-guard" },
-      { label: "Community", href: "/features/community-hub" },
-      { label: "AI Coach", href: "/features/tradifive-ai" },
+      { label: "AI Journal", href: "/#features", sectionId: "features" },
+      { label: "Risk Guard", href: "/#features", sectionId: "features" },
+      { label: "Community", href: "/#social-network", sectionId: "social-network" },
+      { label: "AI Coach", href: "/#solution", sectionId: "solution" },
     ],
   },
   {
     title: "Access & Support",
     links: [
       { label: "Download Apps", href: "/download" },
-      { label: "Pricing Plans", href: "/#pricing" },
+      { label: "Pricing Plans", href: "/#pricing", sectionId: "pricing" },
       { label: "Contact & Support", href: "/contact" },
       { label: "Sign In", href: "/login" },
     ],
@@ -49,6 +50,8 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
   const footerRef = useRef<HTMLElement>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const { scrollYProgress } = useScroll({
     target: footerRef,
@@ -59,6 +62,19 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleLinkClick = (e: React.MouseEvent, link: FooterLink) => {
+    if (!link.sectionId) return;
+    e.preventDefault();
+    if (location.pathname === "/") {
+      document.getElementById(link.sectionId)?.scrollIntoView({ behavior: "smooth" });
+    } else {
+      navigate(`/#${link.sectionId}`);
+      setTimeout(() => {
+        document.getElementById(link.sectionId!)?.scrollIntoView({ behavior: "smooth" });
+      }, 180);
+    }
   };
 
   const handleSubscribe = (e: React.FormEvent) => {
@@ -97,7 +113,7 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
         </div>
       </div>
 
-      {/* Subtle Scroll-Linked 3D Ambient Horizon Glow (Clean, Zero Curly Clutter) */}
+      {/* Subtle Scroll-Linked 3D Ambient Horizon Glow */}
       <motion.div
         aria-hidden="true"
         style={{ y: horizonY, opacity: horizonOpacity }}
@@ -216,6 +232,7 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
                     <li key={link.label}>
                       <Link
                         to={link.href}
+                        onClick={(e) => handleLinkClick(e, link)}
                         className="text-[13.5px] font-medium text-slate-600 hover:text-slate-950 hover:translate-x-0.5 inline-flex items-center gap-1.5 transition-all duration-150 group"
                       >
                         <span>{link.label}</span>

@@ -315,7 +315,7 @@ function HeroAICoachBox({ onStart }: { onStart: () => void }) {
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <button
                   type="button"
-                  onClick={() => navigate("/features/tradifive-ai")}
+                  onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}
                   className="text-[11.5px] font-semibold text-blue-600 hover:underline cursor-pointer"
                 >
                   Learn how AI Coach works
@@ -1774,7 +1774,7 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
         {/* Announcement Pill */}
         <motion.button
           type="button"
-          onClick={() => navigate("/features/tradifive-ai")}
+          onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: EASE_OUT }}

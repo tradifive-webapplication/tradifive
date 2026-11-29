@@ -33,6 +33,7 @@ export default function PublicNavbar({
     title: string;
     desc: string;
     path: string;
+    scrollId: string;
     icon: typeof Cpu;
     color: string;
     bgColor: string;
@@ -40,18 +41,10 @@ export default function PublicNavbar({
     badge?: string;
   }> = [
       {
-        title: "Auto Trade Engine",
-        desc: "Automated MT5 execution & workflows",
-        path: "/features/auto-trade",
-        icon: Cpu,
-        color: "#38bdf8",
-        bgColor: "rgba(56, 189, 248, 0.12)",
-        borderColor: "rgba(56, 189, 248, 0.25)",
-      },
-      {
-        title: "Social Pulse & Feeds",
+        title: "Social Floor & Community",
         desc: "Verified social trader network",
-        path: "/features/community-hub",
+        path: "/#social-network",
+        scrollId: "social-network",
         icon: Users,
         color: "#818cf8",
         bgColor: "rgba(129, 140, 248, 0.12)",
@@ -60,7 +53,8 @@ export default function PublicNavbar({
       {
         title: "Risk Guard Protection",
         desc: "Drawdown kill-switch & daily limits",
-        path: "/features/risk-guard",
+        path: "/#features",
+        scrollId: "features",
         icon: Shield,
         color: "#34d399",
         bgColor: "rgba(52, 211, 153, 0.12)",
@@ -69,25 +63,18 @@ export default function PublicNavbar({
       {
         title: "Smart Trade Journal",
         desc: "Auto broker sync & 40+ metrics",
-        path: "/features/smart-journal",
+        path: "/#features",
+        scrollId: "features",
         icon: BookOpen,
         color: "#f472b6",
         bgColor: "rgba(244, 114, 182, 0.12)",
         borderColor: "rgba(244, 114, 182, 0.25)",
       },
       {
-        title: "Creator Hub",
-        desc: "Broadcast rooms & verified signals",
-        path: "/features/channels",
-        icon: Radio,
-        color: "#fb7185",
-        bgColor: "rgba(251, 113, 133, 0.12)",
-        borderColor: "rgba(251, 113, 133, 0.25)",
-      },
-      {
-        title: "TradiFive AI",
+        title: "TradiFive AI Coach",
         desc: "AI trading engine & market copilot",
-        path: "/features/tradifive-ai",
+        path: "/#solution",
+        scrollId: "solution",
         icon: Brain,
         color: "#c084fc",
         bgColor: "rgba(192, 132, 252, 0.14)",
@@ -617,10 +604,10 @@ export default function PublicNavbar({
                       const Icon = feat.icon;
                       return (
                         <button
-                          key={feat.path}
-                          onClick={() => {
+                          key={feat.title}
+                          onClick={(e) => {
                             setMobileMenuOpen(false);
-                            navigate(feat.path);
+                            handleScrollTo(e as any, feat.scrollId);
                           }}
                           style={{
                             width: "100%",

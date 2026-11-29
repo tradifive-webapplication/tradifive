@@ -90,17 +90,8 @@ const Create = lazy(() => import("./pages/create"));
 const Home = lazyWithRetry(() => import("./pages/Home"));
 const PostDetail = lazyWithRetry(() => import("./pages/PostDetail"));
 const Discover = lazy(() => import("./pages/Discover"));
-const DiscoverPublic = lazy(() => import("./pages/DiscoverPublic"));
-const ChannelsPublic = lazy(() => import("./pages/ChannelsPublic"));
-const PulseFeedsPublic = lazy(() => import("./pages/PulseFeedsPublic"));
 const UserProfilePublic = lazyWithRetry(() => import("./pages/UserProfilePublic"));
-const RiskGuardPublic = lazy(() => import("./pages/RiskGuardPublic"));
-const SmartJournalPublic = lazy(() => import("./pages/SmartJournalPublic"));
-const CommunityHubPublic = lazy(() => import("./pages/CommunityHubPublic"));
-const CompetitionsPublic = lazy(() => import("./pages/CompetitionsPublic"));
-const TradifiveAIPublic = lazy(() => import("./pages/TradifiveAIPublic"));
 const AutoTradeLocked = lazy(() => import("./pages/AutoTradeLocked"));
-const AutoTradePublic = lazy(() => import("./pages/AutoTradePublic"));
 const PrivacyPolicyPublic = lazy(() => import("./pages/PrivacyPolicyPublic"));
 const TermsOfServicePublic = lazy(() => import("./pages/TermsOfServicePublic"));
 const DeleteAccountPublic = lazy(() => import("./pages/DeleteAccountPublic"));
@@ -108,9 +99,6 @@ const RefundPolicyPublic = lazy(() => import("./pages/RefundPolicyPublic"));
 const RiskDisclosurePublic = lazy(() => import("./pages/RiskDisclosurePublic"));
 const CookiePolicyPublic = lazy(() => import("./pages/CookiePolicyPublic"));
 const AmlKycPolicyPublic = lazy(() => import("./pages/AmlKycPolicyPublic"));
-const CustomStrategiesPublic = lazy(() => import("./pages/CustomStrategiesPublic"));
-const OptionsTradingPublic = lazy(() => import("./pages/OptionsTradingPublic"));
-const PropFirmIntegrationsPublic = lazy(() => import("./pages/PropFirmIntegrationsPublic"));
 const OnboardingPage = lazy(() => import("./pages/Onboarding"));
 const AccountFrozen = lazy(() => import("./pages/AccountFrozen"));
 const AccountDeleted = lazy(() => import("./pages/AccountDeleted"));
@@ -217,10 +205,6 @@ const App = () => {
                   <Route path="/risk-disclosure" element={<RiskDisclosurePublic />} />
                   <Route path="/cookie-policy" element={<CookiePolicyPublic />} />
                   <Route path="/aml-kyc-policy" element={<AmlKycPolicyPublic />} />
-                  <Route path="/features/discover" element={<DiscoverPublic />} />
-                  <Route path="/features/channels" element={<ChannelsPublic />} />
-                  <Route path="/features/creator-hub" element={<ChannelsPublic />} />
-                  <Route path="/features/pulse-feeds" element={<PulseFeedsPublic />} />
                   <Route path="/login" element={<Login />} />
                   <Route path="/signup" element={<Login />} />
                   <Route path="/register" element={<Login />} />
@@ -229,15 +213,7 @@ const App = () => {
                   <Route path="/forgot-password" element={<ForgotPassword />} />
                   <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/verify-email" element={<VerifyEmail />} />
-                  <Route path="/features/risk-guard" element={<RiskGuardPublic />} />
-                  <Route path="/features/smart-journal" element={<SmartJournalPublic />} />
-                  <Route path="/features/community-hub" element={<CommunityHubPublic />} />
-                  <Route path="/features/competitions" element={<CompetitionsPublic />} />
-                  <Route path="/features/tradifive-ai" element={<TradifiveAIPublic />} />
-                  <Route path="/features/auto-trade" element={<AutoTradePublic />} />
-                  <Route path="/features/custom-strategies" element={<CustomStrategiesPublic />} />
-                  <Route path="/features/options-trading" element={<OptionsTradingPublic />} />
-                  <Route path="/features/prop-firm-integrations" element={<PropFirmIntegrationsPublic />} />
+                  <Route path="/features/*" element={<Navigate to="/" replace />} />
                   <Route path="/onboarding" element={<OnboardingPage />} />
                   <Route path="/account-frozen" element={<AccountFrozen />} />
                   <Route path="/account-deleted" element={<AccountDeleted />} />
