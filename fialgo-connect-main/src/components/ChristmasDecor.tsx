@@ -492,3 +492,83 @@ export function ChristmasQuickToggle({
     </button>
   );
 }
+
+/**
+ * Natural accumulated snow cap settled across the top curve of pill CTA buttons
+ * (Sign In / Get Started / Start Free Today). Non-interactive, zero click blocking.
+ */
+export function ButtonSnowCap() {
+  return (
+    <svg
+      viewBox="0 0 120 16"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute -top-[5px] left-[8%] w-[84%] h-[11px] z-20 select-none overflow-visible"
+      style={{ filter: "drop-shadow(0 2px 3px rgba(15, 23, 42, 0.22))" }}
+    >
+      {/* Frosty pale-blue under-rim */}
+      <path
+        d="M3 8.5 C 10 3, 22 4.5, 31 6.5 C 40 8.5, 49 2.5, 62 4 C 73 5.2, 81 8.5, 92 4.5 C 102 1.2, 112 4.5, 117 8.5 C 113 10.2, 107 8.6, 102 10 C 96 11.4, 88 9, 80 9.8 C 71 10.6, 60 8.8, 50 9.8 C 40 10.8, 29 8.8, 19 9.8 C 12 10.4, 6 9.8, 3 8.5 Z"
+        fill="#DBEAFE"
+      />
+      {/* Bright crisp top snow drift */}
+      <path
+        d="M4 7.8 C 11 2.2, 22 3.8, 31 5.6 C 40 7.4, 50 1.6, 63 3.2 C 74 4.5, 82 7.5, 93 3.8 C 102 0.8, 112 3.8, 116 7.8 C 110 8.6, 104 7.8, 97 8.4 C 86 9.2, 74 8, 61 8.5 C 48 9, 36 8, 23 8.5 C 15 8.8, 8 8.4, 4 7.8 Z"
+        fill="#FFFFFF"
+      />
+      {/* Tiny icicle drops on corners */}
+      <path
+        d="M20 8.5 C 20 11.5, 21.8 13, 22.5 13 C 23.2 13, 24.5 11.2, 24.5 8.5 Z"
+        fill="rgba(224, 242, 254, 0.92)"
+      />
+      <path
+        d="M95 8.2 C 95 11.2, 96.4 13.6, 97.2 13.6 C 98 13.6, 99.4 11, 99.4 8.2 Z"
+        fill="rgba(224, 242, 254, 0.9)"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Soft accumulated snowbank & delicate icicles resting on top edge of wider cards
+ * (Hero AI Coach Composer and Hero Dashboard bezel).
+ */
+export function CardSnowDrift() {
+  return (
+    <svg
+      viewBox="0 0 600 22"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute -top-[8px] left-3 right-3 w-[calc(100%-24px)] h-[18px] z-20 select-none overflow-visible"
+      style={{ filter: "drop-shadow(0 3px 5px rgba(15, 23, 42, 0.16))" }}
+    >
+      {/* Translucent frost rim & soft shadow */}
+      <path
+        d="M4 11.5 C 24 4, 54 6, 86 9 C 118 11.8, 148 3, 188 6.2 C 228 9.2, 258 10.5, 304 5.5 C 348 1, 384 9.2, 424 7.5 C 464 5.8, 496 2.5, 536 6.8 C 562 9.5, 582 7, 596 11.5 C 580 14, 558 12.2, 534 13.8 C 502 15.8, 466 12, 428 13.8 C 386 15.8, 344 12.2, 302 13.6 C 258 15, 222 12.2, 180 13.8 C 138 15.4, 96 12, 54 13.6 C 30 14.5, 14 13.6, 4 11.5 Z"
+        fill="#E0F2FE"
+      />
+      {/* Pure crisp white upper snow drift */}
+      <path
+        d="M6 10.5 C 25 3.2, 55 5.2, 87 8 C 119 10.6, 149 2, 189 5.2 C 229 8.2, 259 9.2, 305 4.4 C 349 0, 385 8.2, 425 6.4 C 465 4.6, 497 1.6, 537 5.8 C 562 8.4, 581 6, 594 10.5 C 570 11.5, 538 11.2, 504 11.5 C 458 11.8, 412 11.2, 366 11.6 C 314 12, 260 11.2, 206 11.6 C 148 12, 92 11.2, 40 11.5 C 22 11.6, 12 11.2, 6 10.5 Z"
+        fill="#FFFFFF"
+      />
+      {/* Subtle delicate icicle drips */}
+      <path
+        d="M68 11.5 C 68 15.2, 70.2 18, 71.2 18 C 72.2 18, 74.2 15.2, 74.2 11.5 Z"
+        fill="rgba(224, 242, 254, 0.9)"
+      />
+      <path
+        d="M196 11.5 C 196 14.6, 197.8 16.8, 198.6 16.8 C 199.4 16.8, 201 14.6, 201 11.5 Z"
+        fill="rgba(255, 255, 255, 0.88)"
+      />
+      <path
+        d="M446 11.2 C 446 15.6, 448.2 18.8, 449.2 18.8 C 450.2 18.8, 452.4 15.6, 452.4 11.2 Z"
+        fill="rgba(224, 242, 254, 0.92)"
+      />
+      <path
+        d="M526 11.5 C 526 14.2, 527.5 16.2, 528.3 16.2 C 529.1 16.2, 530.5 14.2, 530.5 11.5 Z"
+        fill="rgba(255, 255, 255, 0.88)"
+      />
+    </svg>
+  );
+}

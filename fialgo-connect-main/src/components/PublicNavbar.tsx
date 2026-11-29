@@ -23,6 +23,7 @@ import {
   useChristmasTheme,
   useFestiveFavicon,
   SantaHatOverlay,
+  ButtonSnowCap,
 } from "@/components/ChristmasDecor";
 
 export interface PromoBannerConfig {
@@ -632,15 +633,17 @@ export default function PublicNavbar({
             <div style={{ display: "flex", alignItems: "center", gap: 10 }} className="hide-on-mobile hide-sm">
               <button
                 onClick={handleSignIn}
-                className="tactile-black-pill rounded-full px-4 py-2 text-[13px] font-semibold cursor-pointer"
+                className="tactile-black-pill relative overflow-visible rounded-full px-4 py-2 text-[13px] font-semibold cursor-pointer"
               >
-                Sign In
+                {christmas.showSnow && <ButtonSnowCap />}
+                <span>Sign In</span>
               </button>
               <button
                 onClick={handleSignUp}
-                className="tactile-blue-pill rounded-full px-5 py-2 text-[13px] font-bold cursor-pointer"
+                className="tactile-blue-pill relative overflow-visible rounded-full px-5 py-2 text-[13px] font-bold cursor-pointer"
               >
-                Get Started
+                {christmas.showSnow && <ButtonSnowCap />}
+                <span>Get Started</span>
               </button>
             </div>
 
@@ -648,9 +651,10 @@ export default function PublicNavbar({
             <div className="show-sm" style={{ display: "none", alignItems: "center", gap: 8 }}>
               <button
                 onClick={handleSignUp}
-                className="tactile-blue-pill rounded-full px-3.5 py-1.5 text-[12px] font-semibold cursor-pointer whitespace-nowrap"
+                className="tactile-blue-pill relative overflow-visible rounded-full px-3.5 py-1.5 text-[12px] font-semibold cursor-pointer whitespace-nowrap"
               >
-                Get Started
+                {christmas.showSnow && <ButtonSnowCap />}
+                <span>Get Started</span>
               </button>
               <button
                 onClick={() => setMobileMenuOpen(true)}

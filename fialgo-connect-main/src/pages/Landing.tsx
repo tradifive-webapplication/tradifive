@@ -71,6 +71,8 @@ import {
   ChristmasSnowCanvas,
   ChristmasFairyLights,
   ChristmasQuickToggle,
+  ButtonSnowCap,
+  CardSnowDrift,
 } from "../components/ChristmasDecor";
 import PublicFooter from "../components/PublicFooter";
 import { supabase } from "@/integrations/supabase/client";
@@ -2031,12 +2033,14 @@ function Hero({
         </motion.p>
 
         {/* Lowered Sleek Glass AI Coach Composer */}
-        <div className="w-full mt-8 sm:mt-14">
+        <div className="relative w-full max-w-[680px] mx-auto mt-8 sm:mt-14">
+          {showLights && <CardSnowDrift />}
           <HeroAICoachBox onStart={onStart} />
         </div>
 
         {/* Lowered Crisp Steady Live HD Dashboard Showcase */}
-        <div id="hero-white-zone" className="w-full mt-16 sm:mt-[116px]">
+        <div id="hero-white-zone" className="relative w-full max-w-[1160px] mx-auto mt-16 sm:mt-[116px]">
+          {showLights && <CardSnowDrift />}
           <HeroDashboard onStart={onStart} />
         </div>
       </div>
@@ -7024,8 +7028,9 @@ function CTA({
           <button
             type="button"
             onClick={onStart}
-            className="tactile-blue-pill h-12 px-8 rounded-full text-[14.5px] font-bold inline-flex items-center gap-2 cursor-pointer"
+            className="tactile-blue-pill relative overflow-visible h-12 px-8 rounded-full text-[14.5px] font-bold inline-flex items-center gap-2 cursor-pointer"
           >
+            {showLights && <ButtonSnowCap />}
             <span>Start Free Today</span>
             <ArrowRight size={16} strokeWidth={2.2} />
           </button>
