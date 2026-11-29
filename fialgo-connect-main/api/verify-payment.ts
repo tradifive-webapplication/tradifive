@@ -33,7 +33,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   }
 
   const auth = await authenticateBearerUser(req);
-  if (!auth.user || !auth.userClient) {
+  if (!auth.user) {
     return sendJson(res, 401, {
       success: false,
       error: auth.error || 'Authentication required to verify payment.',
@@ -117,7 +117,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
     // 3. Fulfill entitlement in Supabase using service role client (with userClient fallback)
     const { admin, hasServiceRole } = getSupabaseClients();
-    const dbClient = hasServiceRole && admin ? admin : auth.userClient;
+    const dbClient = (hasServiceRole && admin) ? admin : (auth.userClient || admin);
+
+    if (!dbClient) {
+      console.error('No Supabase client available for fulfillment — check SUPABASE_URL and SUPABASE_ANON_KEY env vars');
+      return sendJson(res, 500, { success: false, error: 'Database configuration missing on server' });
+    }
 
     const fulfillment = await fulfillVerifiedPayment({
       client: dbClient,

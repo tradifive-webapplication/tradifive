@@ -83,41 +83,29 @@ interface LandingAnnouncementItem {
   title: string;
   description: string;
   date?: string;
-  couponCode?: string;
 }
 
 const DEFAULT_ANNOUNCEMENTS: LandingAnnouncementItem[] = [
   {
-    id: "xmas-launch",
-    badge: "CHRISTMAS OFFER",
-    title: "25% Off Pro & Elite Launch Plans — Code XMAS25",
-    description:
-      "Celebrate the launch with 25% off Monthly or Annual memberships. Instant Razorpay activation.",
-    date: "Limited Offer",
-    couponCode: "XMAS25",
-  },
-  {
     id: "metaapi-live",
     badge: "NEW · v1.2",
-    title: "Live MetaAPI Bridge for Journal & Risk Guard",
+    title: "Live MT5 & MetaAPI Auto-Sync for Journal & Risk Guard",
     description:
       "Automatic MT5 trade imports, open position tracking, and real-time Kill Switch protection across Pro & Elite.",
     date: "Latest Release",
   },
+  {
+    id: "pro-launch",
+    badge: "PLATFORM LIVE",
+    title: "Instant Pro & Elite Plan Activation with Razorpay",
+    description:
+      "Seamless instant activation with secure Razorpay Standard Checkout. Switch or cancel anytime.",
+    date: "Live Now",
+  },
 ];
-
-const DEFAULT_LANDING_COUPONS: Record<string, { percentOff: number; label: string; featured?: boolean }> = {
-  XMAS25: { percentOff: 25, label: "Christmas Launch · 25% OFF", featured: true },
-  WELCOME20: { percentOff: 20, label: "20% Welcome Discount" },
-  TRADI20: { percentOff: 20, label: "20% Off Plan" },
-  TRADI10: { percentOff: 10, label: "10% Off Plan" },
-  ELITE30: { percentOff: 30, label: "30% Off Membership" },
-  FOUNDER50: { percentOff: 50, label: "50% Founder Offer" },
-};
 
 function useLandingPromos() {
   const [announcements, setAnnouncements] = useState<LandingAnnouncementItem[]>(DEFAULT_ANNOUNCEMENTS);
-  const [coupons, setCoupons] = useState(DEFAULT_LANDING_COUPONS);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,42 +113,18 @@ function useLandingPromos() {
       try {
         const { data } = await (supabase.from("system_settings") as any)
           .select("id, value")
-          .in("id", ["landing_announcements", "promo_codes"]);
+          .eq("id", "landing_announcements")
+          .maybeSingle();
 
-        if (cancelled || !Array.isArray(data)) return;
+        if (cancelled || !data?.value) return;
 
-        for (const row of data) {
-          const val = typeof row?.value === "string" ? JSON.parse(row.value) : row?.value;
-          if (!val) continue;
-
-          if (row.id === "landing_announcements") {
-            const list = Array.isArray(val) ? val : val.items;
-            if (Array.isArray(list) && list.length > 0) {
-              setAnnouncements(list);
-            }
-          }
-
-          if (row.id === "promo_codes" && typeof val === "object") {
-            const merged = { ...DEFAULT_LANDING_COUPONS };
-            Object.entries(val).forEach(([code, entry]: [string, any]) => {
-              if (!entry || entry.active === false) {
-                delete merged[code.toUpperCase()];
-                return;
-              }
-              const pct = Number(entry.percentOff ?? entry.discount ?? 0);
-              if (pct > 0) {
-                merged[code.toUpperCase()] = {
-                  percentOff: pct,
-                  label: entry.label || `${pct}% off`,
-                  featured: Boolean(entry.featured),
-                };
-              }
-            });
-            setCoupons(merged);
-          }
+        const val = typeof data.value === "string" ? JSON.parse(data.value) : data.value;
+        const list = Array.isArray(val) ? val : val?.items;
+        if (Array.isArray(list) && list.length > 0) {
+          setAnnouncements(list);
         }
       } catch {
-        // Default landing promotions apply seamlessly
+        // Default landing announcements apply seamlessly
       }
     })();
 
@@ -169,7 +133,7 @@ function useLandingPromos() {
     };
   }, []);
 
-  return { announcements, coupons };
+  return { announcements };
 }
 
 const AI_PLACEHOLDERS = [
@@ -1689,7 +1653,7 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
   const [headlineIndex, setHeadlineIndex] = useState(0);
   const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [showUpdatesModal, setShowUpdatesModal] = useState(false);
-  const { announcements, coupons } = useLandingPromos();
+  const { announcements } = useLandingPromos();
   const safeAnnList = announcements.length > 0 ? announcements : DEFAULT_ANNOUNCEMENTS;
   const primaryAnnouncement = safeAnnList[announcementIndex % safeAnnList.length];
 
@@ -1708,20 +1672,7 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
     return () => window.clearInterval(timer);
   }, [safeAnnList.length]);
 
-  const claimOfferFromModal = (code?: string) => {
-    if (code) {
-      const spec = coupons[code.toUpperCase()];
-      try {
-        localStorage.setItem(
-          "tradifive_applied_coupon",
-          JSON.stringify({
-            code: code.toUpperCase(),
-            percentOff: spec?.percentOff || 25,
-            label: spec?.label || "Launch Offer",
-          })
-        );
-      } catch {}
-    }
+  const viewPricingFromModal = () => {
     setShowUpdatesModal(false);
     document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" });
   };
@@ -1936,7 +1887,7 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600">
                     <Megaphone size={14} />
-                    <span>Updates &amp; Launch Offers</span>
+                    <span>What's New &amp; Releases</span>
                   </div>
                   <button
                     type="button"
@@ -1967,16 +1918,14 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
                       <p className="text-[12.5px] text-slate-600 leading-relaxed">
                         {item.description}
                       </p>
-                      {item.couponCode && (
-                        <button
-                          type="button"
-                          onClick={() => claimOfferFromModal(item.couponCode)}
-                          className="mt-1 w-full h-9 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                        >
-                          <Tag size={12} />
-                          <span>Apply {item.couponCode} &amp; View Plans</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={viewPricingFromModal}
+                        className="mt-1 w-full h-9 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <ArrowRight size={12} />
+                        <span>View Plans &amp; Pricing</span>
+                      </button>
                     </div>
                   ))}
                 </div>

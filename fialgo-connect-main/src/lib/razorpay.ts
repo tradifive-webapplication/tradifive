@@ -86,11 +86,6 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
       throw new Error("Razorpay SDK failed to load. Please check your internet connection.");
     }
 
-    const key_id = import.meta.env.VITE_RAZORPAY_KEY_ID;
-    if (!key_id) {
-      throw new Error("Payment gateway is not configured. Missing VITE_RAZORPAY_KEY_ID.");
-    }
-
     const kind =
       options.kind ||
       (options.packId
@@ -120,6 +115,11 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
 
     if (!orderRes.ok || !orderData.order_id) {
       throw new Error(orderData.error || "Failed to create payment order");
+    }
+
+    const key_id = orderData.key_id || import.meta.env.VITE_RAZORPAY_KEY_ID;
+    if (!key_id) {
+      throw new Error("Payment gateway is not configured. Missing Razorpay Key ID.");
     }
 
     toast.dismiss(loadingToast);

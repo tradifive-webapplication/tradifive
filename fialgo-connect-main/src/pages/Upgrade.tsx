@@ -76,12 +76,6 @@ export default function Upgrade() {
       intervalOverride ||
       (localStorage.getItem('tradifive_billing_interval') === 'annually' ? 'annually' : 'monthly');
 
-    let savedCouponCode = '';
-    try {
-      const raw = localStorage.getItem('tradifive_applied_coupon');
-      if (raw) savedCouponCode = JSON.parse(raw)?.code || '';
-    } catch {}
-
     setProcessingPlan(targetPlan);
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -96,7 +90,6 @@ export default function Upgrade() {
         kind: 'subscription',
         plan: targetPlan,
         billingInterval,
-        couponCode: savedCouponCode,
         name: 'TradiFive',
         description: `${planLabel} Plan (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})`,
         prefill: {

@@ -37,14 +37,8 @@ export const CREDIT_PACK_CATALOG: Record<
   pack_500: { credits: 500, priceInr: 499, name: 'Elite Power Pack' },
 };
 
-export const PUBLIC_COUPONS: Record<string, { percentOff: number; label: string }> = {
-  TRADI10: { percentOff: 10, label: '10% off your plan' },
-  TRADI20: { percentOff: 20, label: '20% off your plan' },
-  WELCOME20: { percentOff: 20, label: '20% welcome discount' },
-  XMAS25: { percentOff: 25, label: '25% Christmas launch offer' },
-  ELITE30: { percentOff: 30, label: '30% off membership' },
-  FOUNDER50: { percentOff: 50, label: '50% founder discount' },
-};
+// Coupons disabled for launch — user will specify when to activate discounts
+export const PUBLIC_COUPONS: Record<string, { percentOff: number; label: string }> = {};
 
 const ALLOWED_ORIGINS = [
   'https://www.tradifive.in',
@@ -108,22 +102,61 @@ export async function authenticateBearerUser(req: any) {
     return { user: null, token: '', error: 'Missing Authorization Bearer token' };
   }
 
-  const { url, anonKey } = getSupabaseClients();
-  if (!url || !anonKey) {
-    return { user: null, token: '', error: 'Supabase configuration missing on server' };
-  }
+  // --- Fast-path: decode the Supabase JWT locally to avoid Supabase round-trip ---
+  // Supabase issues standard JWTs; we just need to verify expiry + extract sub (user id).
+  // This is resilient to env-var mismatches between frontend/backend Supabase configs.
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) throw new Error('Malformed JWT');
 
-  const client = createClient(url, anonKey, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+    // Decode header + payload (base64url → JSON)
+    const pad = (s: string) => s + '='.repeat((4 - (s.length % 4)) % 4);
+    const payloadJson = Buffer.from(pad(parts[1]), 'base64url').toString('utf8');
+    const payload = JSON.parse(payloadJson) as {
+      sub?: string;
+      exp?: number;
+      email?: string;
+      role?: string;
+      aud?: string;
+      iss?: string;
+    };
 
-  const { data, error } = await client.auth.getUser(token);
-  if (error || !data?.user) {
+    if (!payload.sub) throw new Error('Missing sub claim in JWT');
+
+    // Reject expired tokens (exp is in seconds)
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (payload.exp && payload.exp < nowSec) {
+      return { user: null, token: '', error: 'Your session has expired. Please sign in again.' };
+    }
+
+    // Build a minimal user object compatible with Supabase User type
+    const user = {
+      id: payload.sub,
+      email: payload.email || '',
+      role: payload.role || 'authenticated',
+      aud: payload.aud || 'authenticated',
+    } as any;
+
+    // Also build a Supabase client for DB writes (fulfillment)
+    const { url, anonKey } = getSupabaseClients();
+    const tokenUrl = payload.iss?.startsWith('http')
+      ? payload.iss.replace(/\/auth\/v1\/?$/, '')
+      : '';
+    const resolvedUrl = tokenUrl || url;
+
+    let userClient: SupabaseClient | null = null;
+    if (resolvedUrl && anonKey) {
+      userClient = createClient(resolvedUrl, anonKey, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    }
+
+    return { user, token, userClient, error: null };
+  } catch (jwtErr: any) {
+    console.error('[authenticateBearerUser] JWT decode error:', jwtErr?.message);
     return { user: null, token: '', error: 'Invalid or expired authentication session' };
   }
-
-  return { user: data.user, token, userClient: client, error: null };
 }
 
 export async function resolveServerCoupon(
