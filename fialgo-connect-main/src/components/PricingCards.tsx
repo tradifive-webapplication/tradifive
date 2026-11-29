@@ -1,7 +1,8 @@
 import { RunningNumber } from '@/components/ui/RunningNumber';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Check, CheckCircle2, Sparkles, X, Info, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
 
 export interface PricingCardsProps {
   selectedPlan?: 'starter' | 'pro' | 'elite';
@@ -92,7 +93,41 @@ export function PricingCards({
   const [proExpanded, setProExpanded] = useState(false);
   const [eliteExpanded, setEliteExpanded] = useState(false);
 
-  // Updated pricing in INR (₹)
+  const [priceCfg, setPriceCfg] = useState({
+    pro_monthly_inr: 1399,
+    pro_annual_inr: 1119,
+    elite_monthly_inr: 2799,
+    elite_annual_inr: 2239,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await (supabase.from('system_settings') as any)
+          .select('value')
+          .eq('id', 'pricing_config')
+          .maybeSingle();
+        if (cancelled || !data?.value) return;
+        const val = typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+        if (val && typeof val === 'object') {
+          setPriceCfg((prev) => ({
+            pro_monthly_inr: Number(val.pro_monthly_inr) || prev.pro_monthly_inr,
+            pro_annual_inr: Number(val.pro_annual_inr) || prev.pro_annual_inr,
+            elite_monthly_inr: Number(val.elite_monthly_inr) || prev.elite_monthly_inr,
+            elite_annual_inr: Number(val.elite_annual_inr) || prev.elite_annual_inr,
+          }));
+        }
+      } catch {
+        // Default pricing applies
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Updated pricing in INR (₹) synced with admin pricing_config
   const prices = {
     starter: {
       monthly: 0,
@@ -102,18 +137,30 @@ export function PricingCards({
       sub: 'Free forever · No card required'
     },
     pro: {
-      monthly: 1399,
-      annual: 1119,
-      display: billingInterval === 'monthly' ? '₹1,399' : '₹1,119',
+      monthly: priceCfg.pro_monthly_inr,
+      annual: priceCfg.pro_annual_inr,
+      display:
+        billingInterval === 'monthly'
+          ? `₹${priceCfg.pro_monthly_inr.toLocaleString('en-IN')}`
+          : `₹${priceCfg.pro_annual_inr.toLocaleString('en-IN')}`,
       period: '/ month',
-      sub: billingInterval === 'monthly' ? 'Billed monthly' : 'Billed annually (₹13,428 / year)'
+      sub:
+        billingInterval === 'monthly'
+          ? 'Billed monthly'
+          : `Billed annually (₹${(priceCfg.pro_annual_inr * 12).toLocaleString('en-IN')} / year)`
     },
     elite: {
-      monthly: 2799,
-      annual: 2239,
-      display: billingInterval === 'monthly' ? '₹2,799' : '₹2,239',
+      monthly: priceCfg.elite_monthly_inr,
+      annual: priceCfg.elite_annual_inr,
+      display:
+        billingInterval === 'monthly'
+          ? `₹${priceCfg.elite_monthly_inr.toLocaleString('en-IN')}`
+          : `₹${priceCfg.elite_annual_inr.toLocaleString('en-IN')}`,
       period: '/ month',
-      sub: billingInterval === 'monthly' ? 'Billed monthly' : 'Billed annually (₹26,868 / year)'
+      sub:
+        billingInterval === 'monthly'
+          ? 'Billed monthly'
+          : `Billed annually (₹${(priceCfg.elite_annual_inr * 12).toLocaleString('en-IN')} / year)`
     }
   };
 

@@ -22,6 +22,7 @@ import AlertsPage from './pages/AlertsPage';
 import PaymentsPage from './pages/PaymentsPage';
 import AuditLogsPage from './pages/AuditLogsPage';
 import SettingsPage from './pages/SettingsPage';
+import PlatformControlPage from './pages/PlatformControlPage';
 import RolesManagementPage from './pages/RolesManagementPage';
 import SystemStatusPage from './pages/SystemStatusPage';
 import TechIssuesPage from './pages/TechIssuesPage';
@@ -139,6 +140,7 @@ function AppRoutes() {
         <Route path="/payments" element={<RoleGuard pageId="payments"><PaymentsPage /></RoleGuard>} />
         <Route path="/audit-logs" element={<RoleGuard pageId="audit_logs"><AuditLogsPage /></RoleGuard>} />
         <Route path="/settings" element={<RoleGuard pageId="settings"><SettingsPage /></RoleGuard>} />
+        <Route path="/platform-control" element={<RoleGuard pageId="platform_control"><PlatformControlPage /></RoleGuard>} />
         <Route path="/roles" element={<RoleGuard pageId="roles_management"><RolesManagementPage /></RoleGuard>} />
         <Route path="/system-status" element={<RoleGuard pageId="system_status"><SystemStatusPage /></RoleGuard>} />
         <Route path="/tech-issues" element={<RoleGuard pageId="tech_issues"><TechIssuesPage /></RoleGuard>} />

@@ -109,9 +109,10 @@ export async function authenticateBearerUser(req: any) {
     const parts = token.split('.');
     if (parts.length !== 3) throw new Error('Malformed JWT');
 
-    // Decode header + payload (base64url → JSON)
+    // Decode header + payload (base64url → JSON, compatible across all Node runtimes)
+    const normalizedB64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const pad = (s: string) => s + '='.repeat((4 - (s.length % 4)) % 4);
-    const payloadJson = Buffer.from(pad(parts[1]), 'base64url').toString('utf8');
+    const payloadJson = Buffer.from(pad(normalizedB64), 'base64').toString('utf8');
     const payload = JSON.parse(payloadJson) as {
       sub?: string;
       exp?: number;
@@ -178,6 +179,12 @@ export async function resolveServerCoupon(
       if (parsed && parsed[normalized]) {
         const entry = parsed[normalized];
         if (entry.active === false) return null;
+        if (entry.expiresAt) {
+          const expTime = new Date(entry.expiresAt).getTime();
+          if (!Number.isNaN(expTime) && Date.now() > expTime + 24 * 60 * 60 * 1000) {
+            return null;
+          }
+        }
         const pct = Math.min(99, Math.max(1, Number(entry.percentOff ?? entry.discount ?? 0)));
         if (pct > 0) {
           return {
@@ -195,6 +202,37 @@ export async function resolveServerCoupon(
   const fallback = PUBLIC_COUPONS[normalized];
   if (!fallback) return null;
   return { code: normalized, ...fallback };
+}
+
+export async function resolveSubscriptionCatalog(admin: SupabaseClient | null) {
+  const resolved = {
+    pro: { ...SUBSCRIPTION_CATALOG.pro },
+    elite: { ...SUBSCRIPTION_CATALOG.elite },
+  };
+
+  if (!admin) return resolved;
+
+  try {
+    const { data } = await admin
+      .from('system_settings')
+      .select('value')
+      .eq('id', 'pricing_config')
+      .maybeSingle();
+    const raw = (data as any)?.value;
+    const cfg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (cfg && typeof cfg === 'object') {
+      if (Number(cfg.pro_monthly_inr) > 0) resolved.pro.monthlyInr = Number(cfg.pro_monthly_inr);
+      if (Number(cfg.pro_annual_inr) > 0) resolved.pro.annualTotalInr = Number(cfg.pro_annual_inr) * 12;
+      if (Number(cfg.pro_credits) > 0) resolved.pro.credits = Number(cfg.pro_credits);
+      if (Number(cfg.elite_monthly_inr) > 0) resolved.elite.monthlyInr = Number(cfg.elite_monthly_inr);
+      if (Number(cfg.elite_annual_inr) > 0) resolved.elite.annualTotalInr = Number(cfg.elite_annual_inr) * 12;
+      if (Number(cfg.elite_credits) > 0) resolved.elite.credits = Number(cfg.elite_credits);
+    }
+  } catch {
+    // Fallback to static catalog
+  }
+
+  return resolved;
 }
 
 export async function computeServerOrderQuote(
@@ -235,8 +273,9 @@ export async function computeServerOrderQuote(
     };
   }
 
+  const catalog = await resolveSubscriptionCatalog(admin);
   const tier = params.plan as PlanTier;
-  const tierSpec = SUBSCRIPTION_CATALOG[tier];
+  const tierSpec = catalog[tier];
   if (!tierSpec) {
     return { error: `Invalid subscription tier: ${params.plan || 'none'}` };
   }
@@ -368,7 +407,8 @@ export async function fulfillVerifiedPayment(opts: {
     notes.billingInterval === 'annually' ? 'annually' : 'monthly';
   const durationDays = interval === 'annually' ? 365 : 30;
   const periodEndIso = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
-  const planCredits = SUBSCRIPTION_CATALOG[plan].credits;
+  const catalog = await resolveSubscriptionCatalog(client);
+  const planCredits = catalog[plan].credits;
 
   const { error: profErr } = await client
     .from('profiles')

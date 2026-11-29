@@ -66,6 +66,12 @@ import {
   Lock as IconlyLock,
 } from "react-iconly";
 import PublicNavbar, { ChristmasPromoBanner } from "../components/PublicNavbar";
+import {
+  useChristmasTheme,
+  ChristmasSnowCanvas,
+  ChristmasFairyLights,
+  ChristmasQuickToggle,
+} from "../components/ChristmasDecor";
 import PublicFooter from "../components/PublicFooter";
 import { supabase } from "@/integrations/supabase/client";
 import { AgentBentoGrid } from "@/components/ui/agent-bento-grid";
@@ -87,20 +93,20 @@ interface LandingAnnouncementItem {
 
 const DEFAULT_ANNOUNCEMENTS: LandingAnnouncementItem[] = [
   {
-    id: "metaapi-live",
-    badge: "NEW · v1.2",
-    title: "Live MT5 & MetaAPI Auto-Sync for Journal & Risk Guard",
+    id: "mt5-journal-risk",
+    badge: "MetaTrader 5",
+    title: "AI-Powered Trade Journal & Live Risk Protection",
     description:
-      "Automatic MT5 trade imports, open position tracking, and real-time Kill Switch protection across Pro & Elite.",
-    date: "Latest Release",
+      "Automatic MetaTrader 5 trade sync, AI coaching debriefs, and real-time drawdown protection across Pro & Elite.",
+    date: "Live Now",
   },
   {
-    id: "pro-launch",
-    badge: "PLATFORM LIVE",
-    title: "Instant Pro & Elite Plan Activation with Razorpay",
+    id: "risk-guard",
+    badge: "Risk Guard",
+    title: "Revenge-Trade Shield & Automated Loss Cooldowns",
     description:
-      "Seamless instant activation with secure Razorpay Standard Checkout. Switch or cancel anytime.",
-    date: "Live Now",
+      "Protect your trading capital with automated daily loss limits, loss cooldowns, and instant MetaTrader 5 locks.",
+    date: "Included",
   },
 ];
 
@@ -1648,7 +1654,14 @@ const HERO_HEADLINES = [
   },
 ];
 
-function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
+function Hero({
+  onStart,
+  showLights = false,
+}: {
+  onStart: () => void;
+  onSignIn: () => void;
+  showLights?: boolean;
+}) {
   const navigate = useNavigate();
   const [headlineIndex, setHeadlineIndex] = useState(0);
   const [announcementIndex, setAnnouncementIndex] = useState(0);
@@ -1684,6 +1697,7 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
       className="relative w-full overflow-x-clip"
       style={{ backgroundColor: "#ffffff" }}
     >
+      {showLights && <ChristmasFairyLights />}
       {/* Top Space Horizon Image + Crisp Twinkling Cosmic Starfield */}
       <div
         aria-hidden="true"
@@ -1852,7 +1866,7 @@ function Hero({ onStart }: { onStart: () => void; onSignIn: () => void }) {
       </div>
 
       {/* Centered Hero Stack (shifted gently lower with balanced subheadline & generous space above Dashboard) */}
-      <div className="relative z-10 max-w-[1220px] mx-auto px-3.5 sm:px-6 pt-24 sm:pt-44 pb-10 sm:pb-16 flex flex-col items-center text-center">
+      <div className="relative z-10 max-w-[1220px] mx-auto px-3.5 sm:px-6 pt-28 sm:pt-44 pb-10 sm:pb-16 flex flex-col items-center text-center">
         {/* Dynamic Announcement & Launch Offer Pill */}
         <motion.button
           type="button"
@@ -5523,6 +5537,43 @@ function Pricing({ onStart }: { onStart: () => void }) {
     }
   });
   const [expanded, setExpanded] = useState(false);
+  const [priceCfg, setPriceCfg] = useState({
+    pro_monthly_inr: 1399,
+    pro_annual_inr: 1119,
+    elite_monthly_inr: 2799,
+    elite_annual_inr: 2239,
+    pro_credits: 50,
+    elite_credits: 150,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await (supabase.from("system_settings") as any)
+          .select("value")
+          .eq("id", "pricing_config")
+          .maybeSingle();
+        if (cancelled || !data?.value) return;
+        const val = typeof data.value === "string" ? JSON.parse(data.value) : data.value;
+        if (val && typeof val === "object") {
+          setPriceCfg((prev) => ({
+            pro_monthly_inr: Number(val.pro_monthly_inr) || prev.pro_monthly_inr,
+            pro_annual_inr: Number(val.pro_annual_inr) || prev.pro_annual_inr,
+            elite_monthly_inr: Number(val.elite_monthly_inr) || prev.elite_monthly_inr,
+            elite_annual_inr: Number(val.elite_annual_inr) || prev.elite_annual_inr,
+            pro_credits: Number(val.pro_credits) || prev.pro_credits,
+            elite_credits: Number(val.elite_credits) || prev.elite_credits,
+          }));
+        }
+      } catch {
+        // Default pricing applies
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handlePlanStart = () => {
     try {
@@ -5532,6 +5583,10 @@ function Pricing({ onStart }: { onStart: () => void }) {
   };
 
   const isAnnual = billing === "annually";
+  const proYearTotal = priceCfg.pro_annual_inr * 12;
+  const proYearSave = Math.max(0, (priceCfg.pro_monthly_inr - priceCfg.pro_annual_inr) * 12);
+  const eliteYearTotal = priceCfg.elite_annual_inr * 12;
+  const eliteYearSave = Math.max(0, (priceCfg.elite_monthly_inr - priceCfg.elite_annual_inr) * 12);
 
   const TIERS = [
     {
@@ -5560,17 +5615,19 @@ function Pricing({ onStart }: { onStart: () => void }) {
       name: "Pro",
       eyebrow: "Most Chosen",
       tagline: "Automated broker sync, active Revenge-Trade Shield, and daily AI debriefs.",
-      monthlyNum: 1399,
-      annualNum: 1119,
+      monthlyNum: priceCfg.pro_monthly_inr,
+      annualNum: priceCfg.pro_annual_inr,
       period: "/ month",
-      billingNote: isAnnual ? "Billed ₹13,428 yearly · Save ₹3,360" : "Billed monthly · Cancel anytime",
+      billingNote: isAnnual
+        ? `Billed ₹${proYearTotal.toLocaleString("en-IN")} yearly${proYearSave > 0 ? ` · Save ₹${proYearSave.toLocaleString("en-IN")}` : ""}`
+        : "Billed monthly · Cancel anytime",
       cta: "Continue with Pro",
       variant: "obsidian" as const,
       features: [
         "1 Live MT5 Account (Auto-sync + Verified)",
         "Full Smart Journal + Chart Screenshots",
         "Balance Privacy Hide & PDF Statement Exports",
-        "50 AI Coach credits/day + Live trade review",
+        `${priceCfg.pro_credits} AI Coach credits/day + Live trade review`,
         "Revenge-Trade Shield & Loss Cooldowns",
         "Up to 3 Private or Public Signal Channels",
         "Join 1 Competition/month + Refer & Earn",
@@ -5581,16 +5638,18 @@ function Pricing({ onStart }: { onStart: () => void }) {
       name: "Elite",
       eyebrow: "Private Desk",
       tagline: "Multi-account execution protection, WhatsApp alerts, and VIP channel reach.",
-      monthlyNum: 2799,
-      annualNum: 2239,
+      monthlyNum: priceCfg.elite_monthly_inr,
+      annualNum: priceCfg.elite_annual_inr,
       period: "/ month",
-      billingNote: isAnnual ? "Billed ₹26,868 yearly · Save ₹6,720" : "Billed monthly · Cancel anytime",
+      billingNote: isAnnual
+        ? `Billed ₹${eliteYearTotal.toLocaleString("en-IN")} yearly${eliteYearSave > 0 ? ` · Save ₹${eliteYearSave.toLocaleString("en-IN")}` : ""}`
+        : "Billed monthly · Cancel anytime",
       cta: "Unlock Elite Desk",
       variant: "champagne" as const,
       features: [
         "Up to 3 Live MT5 Accounts (Multi-sync)",
         "Full Risk Guard (Strategy Kill-Switch & News Lock)",
-        "150 AI Coach credits/day + Weekly AI PDF Review",
+        `${priceCfg.elite_credits} AI Coach credits/day + Weekly AI PDF Review`,
         "Unlimited VIP & Paid Signal Channels",
         "Instant Telegram & WhatsApp Execution Alerts",
         "Mentor Account Monitoring & Shared Workspace",
@@ -6620,7 +6679,7 @@ const FAQS = [
   {
     tag: "Security",
     q: "How is my MT5 connection secured?",
-    a: "Tradifive connects via MetaAPI with read/execute permissions only — we can never withdraw funds or modify account ownership. All traffic is encrypted with TLS 1.3 in transit and AES-256 at rest.",
+    a: "TradiFive connects to your MetaTrader 5 account with read/execute permissions only — we can never withdraw funds or modify account ownership. All traffic is encrypted with TLS 1.3 in transit and AES-256 at rest.",
   },
   {
     tag: "Verification",
@@ -6795,7 +6854,7 @@ function FAQ() {
                 </span>
               </div>
               <p className="text-[12.5px] text-slate-500 leading-relaxed">
-                Your funds remain 100% inside your broker account. MetaAPI bridges only execute and read authorized risk controls.
+                Your funds remain 100% inside your broker account. Our encrypted MetaTrader 5 bridge only reads trades and enforces authorized risk controls.
               </p>
               <div className="pt-3 border-t border-slate-200/75 flex items-center justify-between gap-3">
                 <span className="text-[11.5px] text-slate-500 font-medium">
@@ -6995,6 +7054,7 @@ function Sep() {
 export default function TradiFive() {
   const navigate = useNavigate();
   const location = useLocation();
+  const christmas = useChristmasTheme();
 
   useEffect(() => {
     const hash = window.location.hash || "";
@@ -7069,8 +7129,10 @@ export default function TradiFive() {
         lightOnScroll={false}
       />
 
+      {christmas.showSnow && <ChristmasSnowCanvas />}
+
       <main style={{ position: "relative", zIndex: 1 }}>
-        <Hero onStart={handleStart} onSignIn={handleSignIn} />
+        <Hero onStart={handleStart} onSignIn={handleSignIn} showLights={christmas.showLights} />
         <PlatformPillars />
         <Sep />
         <WhyTradiFive />
@@ -7093,6 +7155,12 @@ export default function TradiFive() {
         <Sep />
         <CTA onStart={handleStart} />
       </main>
+
+      <ChristmasQuickToggle
+        active={christmas.active}
+        remoteEnabled={christmas.remoteEnabled}
+        onToggle={() => (christmas.active ? christmas.hideAll() : christmas.restoreAll())}
+      />
 
       <PublicFooter lightMode />
     </div>

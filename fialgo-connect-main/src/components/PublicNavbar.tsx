@@ -1,124 +1,303 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Menu, X, Sparkles, ChevronRight, Tag, Smartphone, Mail,
-  Zap, TrendingUp, Gift, Star,
+  Menu,
+  X,
+  ChevronRight,
+  Tag,
+  Smartphone,
+  Mail,
+  Layers,
+  ArrowRight,
+  Copy,
+  Check,
 } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import {
+  useChristmasTheme,
+  useFestiveFavicon,
+  SantaHatOverlay,
+} from "@/components/ChristmasDecor";
 
-// ─── Christmas / Promo Banner ──────────────────────────────────────────────
+export interface PromoBannerConfig {
+  enabled: boolean;
+  badge: string;
+  headline: string;
+  subtext: string;
+  discountCode?: string;
+  ctaLabel: string;
+  ctaScrollTo: string;
+}
+
+const DEFAULT_PROMO_BANNER: PromoBannerConfig = {
+  enabled: true,
+  badge: "Christmas offer",
+  headline: "Save 20% on Pro and Elite plans",
+  subtext: "Seasonal pricing available for a limited period",
+  discountCode: "XMAS20",
+  ctaLabel: "View plans",
+  ctaScrollTo: "pricing",
+};
+
+function usePromoBannerConfig() {
+  const [config, setConfig] = useState<PromoBannerConfig>(DEFAULT_PROMO_BANNER);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await (supabase.from("system_settings") as any)
+          .select("value")
+          .eq("id", "landing_promo_banner")
+          .maybeSingle();
+
+        if (cancelled || !data?.value) return;
+        const val = typeof data.value === "string" ? JSON.parse(data.value) : data.value;
+        if (val && typeof val === "object") {
+          setConfig((prev) => ({
+            ...prev,
+            enabled: val.enabled !== false,
+            badge: typeof val.badge === "string" && val.badge.trim() ? val.badge.trim() : prev.badge,
+            headline: typeof val.headline === "string" && val.headline.trim() ? val.headline.trim() : prev.headline,
+            subtext: typeof val.subtext === "string" ? val.subtext.trim() : prev.subtext,
+            discountCode: typeof val.discountCode === "string" ? val.discountCode.trim().toUpperCase() : prev.discountCode,
+            ctaLabel: typeof val.ctaLabel === "string" && val.ctaLabel.trim() ? val.ctaLabel.trim() : prev.ctaLabel,
+            ctaScrollTo: typeof val.ctaScrollTo === "string" && val.ctaScrollTo.trim() ? val.ctaScrollTo.trim() : prev.ctaScrollTo,
+          }));
+        }
+      } catch {
+        // Default seasonal config applies
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return config;
+}
+
+// ─── Top Announcement / Discount Banner ──────────────────────────────────────
 export function ChristmasPromoBanner() {
-  const [visible, setVisible] = useState(true);
+  const config = usePromoBannerConfig();
+  const christmas = useChristmasTheme();
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem("tradifive_promo_dismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [copied, setCopied] = useState(false);
+
+  const visible = config.enabled && !dismissed && !christmas.visitorHidden;
+
+  useEffect(() => {
+    window.dispatchEvent(new Event("tradifive_banner_change"));
+  }, [visible]);
 
   if (!visible) return null;
 
+  const handleCopy = () => {
+    if (!config.discountCode) return;
+    navigator.clipboard?.writeText(config.discountCode).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleCta = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    const targetId = config.ctaScrollTo || "pricing";
+    const el = document.getElementById(targetId);
+    if (el) {
+      const y = el.getBoundingClientRect().top + window.scrollY - 88;
+      window.scrollTo({ top: y, behavior: "smooth" });
+    }
+  };
+
+  const handleDismiss = () => {
+    setDismissed(true);
+    try {
+      sessionStorage.setItem("tradifive_promo_dismissed", "1");
+    } catch {}
+    setTimeout(() => window.dispatchEvent(new Event("tradifive_banner_change")), 0);
+  };
+
   return (
     <div
+      id="top-promo-bar"
       style={{
         width: "100%",
-        background: "linear-gradient(90deg, #0d1b0f 0%, #0a2010 40%, #0d1b0f 100%)",
-        borderBottom: "1px solid rgba(34, 197, 94, 0.18)",
+        background: "#060A13",
+        borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
         position: "relative",
-        zIndex: 1001,
-        overflow: "hidden",
+        zIndex: 990,
       }}
     >
-      {/* subtle sparkle line */}
-      <div style={{
-        position: "absolute", inset: 0, pointerEvents: "none",
-        background: "linear-gradient(90deg, transparent 0%, rgba(34,197,94,0.04) 50%, transparent 100%)",
-      }} />
-
-      <div style={{
-        maxWidth: 1200, margin: "0 auto",
-        padding: "9px 16px",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        gap: 10, flexWrap: "wrap",
-        position: "relative",
-      }}>
-        {/* Christmas icon pill */}
-        <div style={{
-          display: "flex", alignItems: "center", gap: 5,
-          background: "rgba(34,197,94,0.12)",
-          border: "1px solid rgba(34,197,94,0.25)",
-          borderRadius: 100, padding: "2px 10px 2px 7px",
-          flexShrink: 0,
-        }}>
-          <span style={{ fontSize: 14 }}>🎄</span>
-          <span style={{
-            fontSize: 10, fontWeight: 800, color: "#4ade80",
-            letterSpacing: "0.08em", textTransform: "uppercase",
-          }}>
-            Holiday Offer
-          </span>
-        </div>
-
-        {/* Message */}
-        <span style={{
-          fontSize: 13, color: "rgba(255,255,255,0.88)", fontWeight: 500,
-          textAlign: "center", lineHeight: 1.4,
-        }}>
-          🎅 <strong style={{ color: "#fff" }}>Christmas Special</strong> — Upgrade to Pro or Elite this festive season and trade smarter in 2025!
-          <span style={{
-            marginLeft: 8,
-            background: "linear-gradient(90deg, #4ade80, #22c55e)",
-            WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-            fontWeight: 700, fontSize: 13,
-          }}>
-            Limited slots 🎁
-          </span>
+      <div
+        style={{
+          maxWidth: 1240,
+          margin: "0 auto",
+          minHeight: 40,
+          padding: "8px 40px 8px 16px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexWrap: "wrap",
+          gap: "6px 12px",
+          position: "relative",
+        }}
+      >
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            fontSize: 11.5,
+            fontWeight: 600,
+            color: "#93C5FD",
+            background: "rgba(37, 99, 235, 0.14)",
+            border: "1px solid rgba(96, 165, 250, 0.24)",
+            borderRadius: 999,
+            padding: "2px 9px",
+            lineHeight: 1.4,
+            flexShrink: 0,
+          }}
+        >
+          <Tag size={11} strokeWidth={1.75} />
+          {config.badge}
         </span>
 
-        {/* CTA */}
-        <a
-          href="/#pricing"
-          onClick={(e) => {
-            e.preventDefault();
-            const el = document.getElementById("pricing");
-            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}
+        <span
           style={{
-            display: "inline-flex", alignItems: "center", gap: 4,
-            background: "linear-gradient(135deg, #16a34a, #15803d)",
-            color: "#fff", fontSize: 11.5, fontWeight: 700,
-            padding: "5px 14px", borderRadius: 100,
-            textDecoration: "none", flexShrink: 0,
-            border: "1px solid rgba(74,222,128,0.3)",
-            boxShadow: "0 2px 8px rgba(34,197,94,0.25)",
-            transition: "all 0.2s ease",
+            fontSize: 12.5,
+            color: "rgba(241, 245, 249, 0.86)",
+            fontWeight: 400,
+            lineHeight: 1.4,
+            textAlign: "center",
           }}
         >
-          <Gift size={11} />
-          Claim Offer
+          <strong style={{ color: "#FFFFFF", fontWeight: 600 }}>{config.headline}</strong>
+          {config.subtext ? (
+            <span className="hidden md:inline" style={{ color: "rgba(203, 213, 225, 0.72)" }}>
+              {" — "}
+              {config.subtext}
+            </span>
+          ) : null}
+        </span>
+
+        {config.discountCode ? (
+          <button
+            type="button"
+            onClick={handleCopy}
+            title="Copy discount code"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              background: "rgba(255, 255, 255, 0.06)",
+              border: "1px solid rgba(255, 255, 255, 0.14)",
+              borderRadius: 6,
+              padding: "2px 8px",
+              fontSize: 11.5,
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+              fontWeight: 600,
+              color: "#FFFFFF",
+              cursor: "pointer",
+              lineHeight: 1.5,
+              flexShrink: 0,
+              transition: "background 0.15s ease, border-color 0.15s ease",
+            }}
+          >
+            <span>{config.discountCode}</span>
+            {copied ? (
+              <Check size={11} strokeWidth={2} color="#34D399" />
+            ) : (
+              <Copy size={11} strokeWidth={1.75} color="rgba(255,255,255,0.55)" />
+            )}
+          </button>
+        ) : null}
+
+        <a
+          href={`/#${config.ctaScrollTo || "pricing"}`}
+          onClick={handleCta}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 4,
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: "#60A5FA",
+            textDecoration: "none",
+            flexShrink: 0,
+            transition: "color 0.15s ease",
+          }}
+        >
+          <span>{config.ctaLabel}</span>
+          <ArrowRight size={12} strokeWidth={1.75} />
         </a>
 
-        {/* Close */}
         <button
-          onClick={() => setVisible(false)}
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Dismiss announcement"
           style={{
-            position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)",
-            background: "none", border: "none", cursor: "pointer",
-            color: "rgba(255,255,255,0.35)", padding: 4, lineHeight: 1,
-            display: "flex", alignItems: "center",
+            position: "absolute",
+            right: 12,
+            top: "50%",
+            transform: "translateY(-50%)",
+            background: "transparent",
+            border: "none",
+            cursor: "pointer",
+            color: "rgba(255, 255, 255, 0.45)",
+            padding: 6,
+            borderRadius: 6,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
           }}
-          aria-label="Dismiss banner"
         >
-          <X size={13} />
+          <X size={14} strokeWidth={1.75} />
         </button>
       </div>
     </div>
   );
 }
 
-// ─── Desktop nav links (single source of truth) ───────────────────────────
+// ─── Desktop nav links (single source of truth for desktop & mobile drawer) ──
 const DESKTOP_NAV = [
-  { label: "Features",  scrollId: "features",  path: "/#features",  icon: Zap,         color: "#818cf8" },
-  { label: "Pricing",   scrollId: "pricing",   path: "/#pricing",   icon: Tag,         color: "#34d399" },
-  { label: "App",       scrollId: null,        path: "/download",   icon: Smartphone,  color: "#60a5fa" },
-  { label: "Contact",   scrollId: null,        path: "/contact",    icon: Mail,        color: "#f472b6" },
+  {
+    label: "Features",
+    desc: "Risk Guard, Journal and AI Coach",
+    scrollId: "features",
+    path: "/#features",
+    icon: Layers,
+  },
+  {
+    label: "Pricing",
+    desc: "Starter, Pro and Elite plans",
+    scrollId: "pricing",
+    path: "/#pricing",
+    icon: Tag,
+  },
+  {
+    label: "App",
+    desc: "Desktop, iOS and Android apps",
+    scrollId: null,
+    path: "/download",
+    icon: Smartphone,
+  },
+  {
+    label: "Contact",
+    desc: "Support desk and inquiries",
+    scrollId: null,
+    path: "/contact",
+    icon: Mail,
+  },
 ];
 
-// ─── Main Navbar ───────────────────────────────────────────────────────────
+// ─── Main Navbar ─────────────────────────────────────────────────────────────
 export default function PublicNavbar({
   onSignIn,
   onSignUp,
@@ -144,6 +323,11 @@ export default function PublicNavbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [inDeepDives, setInDeepDives] = useState(false);
   const [isHoveredTop, setIsHoveredTop] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+
+  const promoBanner = usePromoBannerConfig();
+  const christmas = useChristmasTheme();
+  useFestiveFavicon(christmas.showSantaHat);
 
   void onDownloadClick;
 
@@ -154,18 +338,31 @@ export default function PublicNavbar({
   const handleSignUp = onSignUp || (() => navigate("/login", { state: { mode: "signup" } }));
 
   useEffect(() => {
-    const h = () => {
+    const updateTopDirect = () => {
+      const el = navRef.current;
+      if (!el) return;
+      const isMob = window.innerWidth <= 1024;
+      const bannerEl = document.getElementById("top-promo-bar");
+      const bannerBottom = bannerEl ? Math.max(0, Math.round(bannerEl.getBoundingClientRect().bottom)) : 0;
+      const topPx = isMob ? bannerBottom : bannerBottom > 0 ? bannerBottom + 8 : 12;
+      el.style.top = `${topPx}px`;
+    };
+
+    const measure = () => {
+      updateTopDirect();
+
       const y = window.scrollY;
-      setScrolled(y > 20);
+      const nextScrolled = y > 36;
+      setScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
 
       if (alwaysLight) {
-        setInLightZone(false);
+        setInLightZone((prev) => (prev === false ? prev : false));
       } else if (lightOnScroll) {
         const whiteAnchor = document.getElementById("hero-white-zone");
-        if (whiteAnchor) setInLightZone(whiteAnchor.getBoundingClientRect().top <= 84);
-        else setInLightZone(y > 540);
+        const nextLight = whiteAnchor ? whiteAnchor.getBoundingClientRect().top <= 84 : y > 540;
+        setInLightZone((prev) => (prev === nextLight ? prev : nextLight));
       } else {
-        setInLightZone(false);
+        setInLightZone((prev) => (prev === false ? prev : false));
       }
 
       const deepDives = document.getElementById("deep-dives");
@@ -179,22 +376,41 @@ export default function PublicNavbar({
         const rect = hideNavZone.getBoundingClientRect();
         if (rect.top <= window.innerHeight * 0.7 && rect.bottom > 0) isActive = true;
       }
-      setInDeepDives(isActive);
+      setInDeepDives((prev) => (prev === isActive ? prev : isActive));
     };
-    window.addEventListener("scroll", h, { passive: true });
-    window.addEventListener("resize", h, { passive: true });
-    h();
-    return () => { window.removeEventListener("scroll", h); window.removeEventListener("resize", h); };
-  }, [alwaysLight, lightOnScroll]);
+
+    window.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure, { passive: true });
+    window.addEventListener("tradifive_banner_change", measure);
+
+    let ro: ResizeObserver | null = null;
+    const bannerEl = document.getElementById("top-promo-bar");
+    if (bannerEl && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(measure);
+      ro.observe(bannerEl);
+    }
+
+    measure();
+    return () => {
+      window.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("tradifive_banner_change", measure);
+      if (ro) ro.disconnect();
+    };
+  }, [alwaysLight, lightOnScroll, location.pathname]);
 
   useEffect(() => {
-    const timer = setTimeout(() => { import("../pages/Login").catch(() => {}); }, 1000);
+    const timer = setTimeout(() => {
+      import("../pages/Login").catch(() => {});
+    }, 1000);
     return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
     document.body.style.overflow = mobileMenuOpen ? "hidden" : "auto";
-    return () => { document.body.style.overflow = "auto"; };
+    return () => {
+      document.body.style.overflow = "auto";
+    };
   }, [mobileMenuOpen]);
 
   const handleLogoClick = () => {
@@ -203,23 +419,25 @@ export default function PublicNavbar({
   };
 
   const handleScrollTo = (e: React.MouseEvent<HTMLElement>, id: string) => {
+    setMobileMenuOpen(false);
     if (isHome) {
       e.preventDefault();
       const element = document.getElementById(id);
       if (element) {
-        const y = element.getBoundingClientRect().top + window.scrollY - 100;
+        const y = element.getBoundingClientRect().top + window.scrollY - 96;
         window.scrollTo({ top: y, behavior: "smooth" });
       }
-      setMobileMenuOpen(false);
     }
   };
 
-  const isLinkActive = (item: typeof DESKTOP_NAV[number]) => {
+  const isLinkActive = (item: (typeof DESKTOP_NAV)[number]) => {
     if (item.label === "Features") return isFeaturesActive;
     if (item.label === "App") return isAppActive;
     if (item.label === "Contact") return isContactActive;
     return false;
   };
+
+  const isSolidPill = !isHome || scrolled;
 
   return (
     <>
@@ -227,7 +445,7 @@ export default function PublicNavbar({
         .nav-link-item {
           font-size: 13px; font-weight: 500; text-decoration: none;
           color: rgba(255,255,255,0.86); padding: 6px 13px;
-          border-radius: 999px; transition: all 0.22s cubic-bezier(0.4,0,0.2,1); position: relative;
+          border-radius: 999px; transition: color 0.2s ease, background 0.2s ease; position: relative;
         }
         .nav-link-item:hover { color: #fff; background: rgba(255,255,255,0.09); }
         .nav-link-item.active { color: #fff; background: rgba(255,255,255,0.14); }
@@ -235,60 +453,95 @@ export default function PublicNavbar({
         .nav-light-scrolled .nav-link-item:hover { color: #0F172A; }
         .nav-light-scrolled .nav-link-item.active { color: #2563EB; }
         @media (max-width: 1024px) {
-          .public-nav-container { display: flex !important; justify-content: space-between !important; padding: 0 14px !important; gap: 8px !important; }
+          .public-nav-container { display: flex !important; justify-content: space-between !important; padding: 0 16px !important; gap: 8px !important; }
           .public-nav-brand, .public-nav-actions { min-width: 0 !important; }
           .public-nav-logo-icon { height: 26px !important; margin-left: 0; }
           .public-nav-logo-text { height: 22px !important; }
           .hide-sm { display: none !important; }
           .hide-on-mobile { display: none !important; }
           .show-sm { display: flex !important; }
-          .public-nav { top: 0 !important; left: 0 !important; transform: translateY(var(--nav-translate-y, 0%)) !important; width: 100% !important; max-width: 100% !important; border-radius: 0 !important; border-left: none !important; border-right: none !important; border-top: none !important; height: 60px !important; }
+          .public-nav {
+            left: 0 !important;
+            transform: translateY(var(--nav-translate-y, 0%)) !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            border-radius: 0 !important;
+            border-left: none !important;
+            border-right: none !important;
+            border-top: none !important;
+            height: 60px !important;
+          }
         }
       `}</style>
 
       {/* Deep-dives hover trigger */}
       {inDeepDives && !mobileMenuOpen && (
         <div
-          style={{ position: "fixed", top: 0, left: 0, right: 0, height: "20px", background: "transparent", zIndex: 999, pointerEvents: "auto" }}
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: "20px",
+            background: "transparent",
+            zIndex: 999,
+            pointerEvents: "auto",
+          }}
           onMouseEnter={() => setIsHoveredTop(true)}
         />
       )}
 
       <nav
+        ref={navRef}
         className={`public-nav ${inLightZone ? "nav-light-scrolled" : ""}`}
         onMouseEnter={() => setIsHoveredTop(true)}
         onMouseLeave={() => setIsHoveredTop(false)}
         style={{
           position: "fixed",
-          top: !isHome || scrolled ? 12 : 8,
+          top: 12,
           left: "50%",
           transform: "translateX(-50%) translateY(var(--nav-translate-y, 0%))",
           ["--nav-translate-y" as any]: inDeepDives && !isHoveredTop && !mobileMenuOpen ? "-120%" : "0%",
-          width: !isHome || scrolled ? "min(94%, 1040px)" : "min(96%, 1240px)",
-          maxWidth: 1240,
+          width: "min(94%, 1120px)",
+          maxWidth: 1120,
           height: 60,
-          borderRadius: !isHome || scrolled ? 999 : 0,
-          background: inLightZone
-            ? scrolled ? "rgba(255,255,255,0.90)" : "transparent"
-            : !isHome || scrolled ? "rgba(8,12,24,0.56)" : "transparent",
-          backdropFilter: !isHome || scrolled ? "blur(24px) saturate(1.4)" : "none",
-          WebkitBackdropFilter: !isHome || scrolled ? "blur(24px) saturate(1.4)" : "none",
-          border: !isHome || scrolled
-            ? inLightZone ? "1px solid rgba(15,23,42,0.09)" : "1px solid rgba(255,255,255,0.14)"
-            : "1px solid transparent",
-          boxShadow: !isHome || scrolled
-            ? inLightZone ? "0 12px 32px rgba(15,23,42,0.08), inset 0 1px 0 rgba(255,255,255,0.92)" : "0 14px 36px rgba(2,6,23,0.35), 0 0 0 0.5px rgba(255,255,255,0.08) inset"
-            : "none",
-          display: "flex", alignItems: "center", justifyContent: "center",
+          borderRadius: 999,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
           zIndex: 1000,
-          transition: "all 0.4s cubic-bezier(0.22,1,0.36,1)"
+          transition: "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
+          willChange: "transform",
         }}
       >
+        {/* GPU-composited frosted pill backdrop (no layout width/radius/blur reflow on scroll) */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            borderRadius: "inherit",
+            pointerEvents: "none",
+            opacity: isSolidPill ? 1 : 0,
+            background: inLightZone ? "rgba(255,255,255,0.92)" : "rgba(8,12,24,0.74)",
+            backdropFilter: "blur(18px) saturate(1.3)",
+            WebkitBackdropFilter: "blur(18px) saturate(1.3)",
+            border: inLightZone
+              ? "1px solid rgba(15,23,42,0.09)"
+              : "1px solid rgba(255,255,255,0.12)",
+            boxShadow: inLightZone
+              ? "0 12px 32px rgba(15,23,42,0.08), inset 0 1px 0 rgba(255,255,255,0.92)"
+              : "0 14px 36px rgba(2,6,23,0.35), 0 0 0 0.5px rgba(255,255,255,0.08) inset",
+            transition: "opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+        />
         <div
           className="public-nav-container"
           style={{
+            position: "relative",
+            zIndex: 1,
             width: "100%",
-            padding: !isHome || scrolled ? "0 14px 0 20px" : "0 24px",
+            padding: "0 16px 0 20px",
             display: "grid",
             gridTemplateColumns: "1fr auto 1fr",
             alignItems: "center",
@@ -302,11 +555,32 @@ export default function PublicNavbar({
             onClick={handleLogoClick}
           >
             {inLightZone ? (
-              <img className="public-nav-logo-text" src="/Tradifive_logo1.png" style={{ height: 26, width: "auto" }} alt="TradiFive" />
+              <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+                {christmas.showSantaHat && <SantaHatOverlay size={20} />}
+                <img
+                  className="public-nav-logo-text"
+                  src="/Tradifive_logo1.png"
+                  style={{ height: 26, width: "auto" }}
+                  alt="TradiFive"
+                />
+              </span>
             ) : (
               <>
-                <img className="public-nav-logo-icon" src="/Logo_only.png" style={{ height: 32, width: "auto" }} alt="Icon" />
-                <img className="public-nav-logo-text" src="/Dark mode logo with white.png" style={{ height: 28, width: "auto" }} alt="TradiFive" />
+                <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+                  {christmas.showSantaHat && <SantaHatOverlay size={22} />}
+                  <img
+                    className="public-nav-logo-icon"
+                    src="/Logo_only.png"
+                    style={{ height: 32, width: "auto" }}
+                    alt="Icon"
+                  />
+                </span>
+                <img
+                  className="public-nav-logo-text"
+                  src="/Dark mode logo with white.png"
+                  style={{ height: 28, width: "auto" }}
+                  alt="TradiFive"
+                />
               </>
             )}
           </div>
@@ -314,7 +588,14 @@ export default function PublicNavbar({
           {/* Desktop Center Nav */}
           <div
             className="hide-sm"
-            style={{ display: "flex", alignItems: "center", justifyContent: "center", justifySelf: "center", gap: 6, whiteSpace: "nowrap" }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              justifySelf: "center",
+              gap: 6,
+              whiteSpace: "nowrap",
+            }}
           >
             {DESKTOP_NAV.map((item) =>
               item.scrollId ? (
@@ -344,44 +625,55 @@ export default function PublicNavbar({
             style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", justifySelf: "end", gap: 10 }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 10 }} className="hide-on-mobile hide-sm">
-              <button onClick={handleSignIn} className="tactile-black-pill rounded-full px-4 py-2 text-[13px] font-semibold cursor-pointer">
+              <button
+                onClick={handleSignIn}
+                className="tactile-black-pill rounded-full px-4 py-2 text-[13px] font-semibold cursor-pointer"
+              >
                 Sign In
               </button>
-              <button onClick={handleSignUp} className="tactile-blue-pill rounded-full px-5 py-2 text-[13px] font-bold cursor-pointer">
+              <button
+                onClick={handleSignUp}
+                className="tactile-blue-pill rounded-full px-5 py-2 text-[13px] font-bold cursor-pointer"
+              >
                 Get Started
               </button>
             </div>
 
-            {/* Mobile */}
+            {/* Mobile Controls */}
             <div className="show-sm" style={{ display: "none", alignItems: "center", gap: 8 }}>
               <button
                 onClick={handleSignUp}
-                className="tactile-blue-pill rounded-full px-3.5 py-1.5 text-[11.5px] font-bold cursor-pointer whitespace-nowrap"
+                className="tactile-blue-pill rounded-full px-3.5 py-1.5 text-[12px] font-semibold cursor-pointer whitespace-nowrap"
               >
                 Get Started
               </button>
               <button
                 onClick={() => setMobileMenuOpen(true)}
-                aria-label="Open menu"
+                aria-label="Open navigation menu"
                 style={{
-                  background: "rgba(255,255,255,0.08)",
-                  border: "1px solid rgba(255,255,255,0.12)",
+                  background: inLightZone ? "rgba(15,23,42,0.05)" : "rgba(255,255,255,0.07)",
+                  border: inLightZone
+                    ? "1px solid rgba(15,23,42,0.1)"
+                    : "1px solid rgba(255,255,255,0.12)",
                   color: inLightZone ? "#0F172A" : "#fff",
                   cursor: "pointer",
-                  padding: "7px",
-                  borderRadius: "12px",
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
                   display: "flex",
-                  transition: "all 0.15s",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  transition: "background 0.15s ease",
                 }}
               >
-                <Menu size={20} />
+                <Menu size={18} strokeWidth={1.75} />
               </button>
             </div>
           </div>
         </div>
       </nav>
 
-      {/* ─── Mobile Drawer ─────────────────────────────────────────────── */}
+      {/* ─── Mobile Navigation Drawer (Exact Match to Desktop Header) ─────────── */}
       <AnimatePresence>
         {mobileMenuOpen && (
           <>
@@ -390,147 +682,190 @@ export default function PublicNavbar({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               style={{
-                position: "fixed", inset: 0,
-                background: "rgba(0,0,0,0.65)",
-                backdropFilter: "blur(10px)",
-                WebkitBackdropFilter: "blur(10px)",
+                position: "fixed",
+                inset: 0,
+                background: "rgba(2, 6, 23, 0.68)",
+                backdropFilter: "blur(8px)",
+                WebkitBackdropFilter: "blur(8px)",
                 zIndex: 10000,
               }}
               onClick={() => setMobileMenuOpen(false)}
             />
 
-            {/* Panel */}
-            <motion.div
+            {/* Drawer Sheet */}
+            <motion.aside
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
-              transition={{ type: "spring", damping: 28, stiffness: 240 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              aria-label="Mobile navigation"
               style={{
-                position: "fixed", top: 0, right: 0, bottom: 0,
-                width: "82%", maxWidth: 340,
-                background: "#080c14",
-                borderLeft: "1px solid rgba(255,255,255,0.07)",
+                position: "fixed",
+                top: 0,
+                right: 0,
+                bottom: 0,
+                width: "84%",
+                maxWidth: 340,
+                background: "#0B0F19",
+                borderLeft: "1px solid rgba(255, 255, 255, 0.08)",
                 zIndex: 10001,
-                display: "flex", flexDirection: "column",
-                boxShadow: "-30px 0 80px rgba(0,0,0,0.9)",
-                overflow: "hidden",
-                borderTopLeftRadius: 24,
-                borderBottomLeftRadius: 24,
+                display: "flex",
+                flexDirection: "column",
+                boxShadow: "-24px 0 64px rgba(0, 0, 0, 0.72)",
               }}
             >
-              {/* Top gradient accent */}
-              <div style={{
-                position: "absolute", top: 0, left: "10%", right: "10%", height: 1,
-                background: "linear-gradient(to right, transparent, rgba(99,102,241,0.6), transparent)",
-              }} />
-
-              {/* Ambient glow top-right */}
-              <div style={{
-                position: "absolute", top: -60, right: -60, width: 220, height: 220,
-                background: "radial-gradient(circle, rgba(99,102,241,0.1) 0%, transparent 70%)",
-                pointerEvents: "none",
-              }} />
-              {/* Ambient glow bottom-left */}
-              <div style={{
-                position: "absolute", bottom: -40, left: -40, width: 180, height: 180,
-                background: "radial-gradient(circle, rgba(16,185,129,0.06) 0%, transparent 70%)",
-                pointerEvents: "none",
-              }} />
-
-              {/* ── Header ── */}
-              <div style={{
-                padding: "20px 20px 16px",
-                display: "flex", justifyContent: "space-between", alignItems: "center",
-                flexShrink: 0,
-              }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <img src="/favicon.png" style={{ height: 26, width: "auto" }} alt="Icon" />
-                  <img src="/Dark mode logo with white.png" style={{ height: 20, width: "auto" }} alt="TradiFive" />
-                </div>
-                <motion.button
-                  whileTap={{ scale: 0.88 }}
-                  onClick={() => setMobileMenuOpen(false)}
-                  style={{
-                    background: "rgba(255,255,255,0.06)",
-                    border: "1px solid rgba(255,255,255,0.1)",
-                    borderRadius: 12, width: 32, height: 32,
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    color: "rgba(255,255,255,0.6)", cursor: "pointer",
+              {/* Header */}
+              <div
+                style={{
+                  height: 64,
+                  padding: "0 20px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  borderBottom: "1px solid rgba(255, 255, 255, 0.07)",
+                  flexShrink: 0,
+                }}
+              >
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleLogoClick();
                   }}
                 >
-                  <X size={15} />
-                </motion.button>
+                  <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+                    {christmas.showSantaHat && <SantaHatOverlay size={18} />}
+                    <img src="/Logo_only.png" style={{ height: 24, width: "auto" }} alt="TradiFive icon" />
+                  </span>
+                  <img
+                    src="/Dark mode logo with white.png"
+                    style={{ height: 20, width: "auto" }}
+                    alt="TradiFive"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 10,
+                    background: "rgba(255, 255, 255, 0.05)",
+                    border: "1px solid rgba(255, 255, 255, 0.09)",
+                    color: "rgba(255, 255, 255, 0.72)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                  }}
+                >
+                  <X size={16} strokeWidth={1.75} />
+                </button>
               </div>
 
-              {/* Divider */}
-              <div style={{ height: 1, background: "rgba(255,255,255,0.05)", marginInline: 20 }} />
-
-              {/* ── Nav Links ── */}
-              <div style={{
-                flex: 1, overflowY: "auto",
-                padding: "20px 16px",
-                display: "flex", flexDirection: "column", gap: 8,
-                WebkitOverflowScrolling: "touch",
-              }}>
-                {/* Section label */}
-                <div style={{
-                  fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.3)",
-                  letterSpacing: "0.14em", textTransform: "uppercase",
-                  padding: "0 4px 8px",
-                }}>
-                  Navigate
+              {/* Navigation Links — consistent boxed cards matching desktop header */}
+              <div
+                style={{
+                  flex: 1,
+                  overflowY: "auto",
+                  padding: "20px 16px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 10,
+                  WebkitOverflowScrolling: "touch",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 500,
+                    color: "rgba(148, 163, 184, 0.72)",
+                    padding: "0 4px 2px",
+                  }}
+                >
+                  Menu
                 </div>
 
-                {DESKTOP_NAV.map((item, i) => {
+                {DESKTOP_NAV.map((item) => {
                   const Icon = item.icon;
-                  const isActive = isLinkActive(item);
+                  const active = isLinkActive(item);
 
-                  const content = (
-                    <motion.div
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.06 + i * 0.055, duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                  const cardInner = (
+                    <div
                       style={{
-                        display: "flex", alignItems: "center", gap: 14,
-                        padding: "13px 14px",
-                        borderRadius: 16,
-                        background: isActive ? "rgba(99,102,241,0.1)" : "rgba(255,255,255,0.03)",
-                        border: isActive ? "1px solid rgba(99,102,241,0.25)" : "1px solid rgba(255,255,255,0.07)",
-                        cursor: "pointer",
-                        transition: "all 0.18s ease",
+                        minHeight: 60,
+                        padding: "10px 12px",
+                        borderRadius: 14,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 12,
+                        background: active
+                          ? "rgba(37, 99, 235, 0.14)"
+                          : "rgba(255, 255, 255, 0.03)",
+                        border: active
+                          ? "1px solid rgba(96, 165, 250, 0.32)"
+                          : "1px solid rgba(255, 255, 255, 0.08)",
+                        boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.04)",
+                        color: "#FFFFFF",
+                        transition: "background 0.15s ease, border-color 0.15s ease",
                       }}
                     >
-                      {/* Icon box */}
-                      <div style={{
-                        width: 38, height: 38, borderRadius: 11,
-                        background: `${item.color}18`,
-                        border: `1px solid ${item.color}30`,
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        flexShrink: 0,
-                        color: item.color,
-                      }}>
-                        <Icon size={16} />
+                      <div
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: 10,
+                          background: active
+                            ? "rgba(37, 99, 235, 0.22)"
+                            : "rgba(255, 255, 255, 0.05)",
+                          border: active
+                            ? "1px solid rgba(96, 165, 250, 0.34)"
+                            : "1px solid rgba(255, 255, 255, 0.08)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          color: active ? "#93C5FD" : "rgba(226, 232, 240, 0.82)",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Icon size={16} strokeWidth={1.6} />
                       </div>
-
-                      {/* Label */}
-                      <span style={{
-                        flex: 1,
-                        fontSize: 15, fontWeight: 600,
-                        color: isActive ? "#fff" : "rgba(255,255,255,0.88)",
-                        letterSpacing: "-0.01em",
-                      }}>
-                        {item.label}
-                      </span>
-
-                      {/* Arrow */}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: 14.5,
+                            fontWeight: 600,
+                            color: active ? "#FFFFFF" : "rgba(248, 250, 252, 0.94)",
+                            letterSpacing: "-0.01em",
+                            lineHeight: 1.25,
+                          }}
+                        >
+                          {item.label}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 400,
+                            color: "rgba(148, 163, 184, 0.78)",
+                            marginTop: 2,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {item.desc}
+                        </div>
+                      </div>
                       <ChevronRight
                         size={15}
-                        color={isActive ? "rgba(99,102,241,0.7)" : "rgba(255,255,255,0.22)"}
+                        strokeWidth={1.6}
+                        color={active ? "#93C5FD" : "rgba(148, 163, 184, 0.45)"}
                         style={{ flexShrink: 0 }}
                       />
-                    </motion.div>
+                    </div>
                   );
 
                   return item.scrollId ? (
@@ -540,7 +875,7 @@ export default function PublicNavbar({
                       onClick={(e) => handleScrollTo(e, item.scrollId!)}
                       style={{ textDecoration: "none", display: "block" }}
                     >
-                      {content}
+                      {cardInner}
                     </a>
                   ) : (
                     <Link
@@ -549,103 +884,130 @@ export default function PublicNavbar({
                       onClick={() => setMobileMenuOpen(false)}
                       style={{ textDecoration: "none", display: "block" }}
                     >
-                      {content}
+                      {cardInner}
                     </Link>
                   );
                 })}
 
-                {/* Christmas promo card inside drawer */}
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.32, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                  style={{
-                    marginTop: 12,
-                    padding: "14px 16px",
-                    borderRadius: 18,
-                    background: "linear-gradient(135deg, rgba(16,185,129,0.09) 0%, rgba(5,150,105,0.05) 100%)",
-                    border: "1px solid rgba(16,185,129,0.18)",
-                    display: "flex", alignItems: "center", gap: 12,
-                  }}
-                >
-                  <div style={{
-                    width: 40, height: 40, borderRadius: 12,
-                    background: "rgba(16,185,129,0.12)",
-                    border: "1px solid rgba(16,185,129,0.25)",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    fontSize: 18, flexShrink: 0,
-                  }}>
-                    🎄
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: "#4ade80", marginBottom: 2 }}>
-                      Christmas Special
+                {/* Consistent Offer Card (same 14px box & 36px icon tile language, synced with admin) */}
+                {promoBanner.enabled && !christmas.visitorHidden && (
+                  <a
+                    href={`/#${promoBanner.ctaScrollTo || "pricing"}`}
+                    onClick={(e) => handleScrollTo(e, promoBanner.ctaScrollTo || "pricing")}
+                    style={{
+                      marginTop: 8,
+                      padding: "12px",
+                      borderRadius: 14,
+                      background: "rgba(37, 99, 235, 0.08)",
+                      border: "1px solid rgba(96, 165, 250, 0.24)",
+                      boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.05)",
+                      textDecoration: "none",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 10,
+                        background: "rgba(37, 99, 235, 0.18)",
+                        border: "1px solid rgba(96, 165, 250, 0.3)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: "#93C5FD",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Tag size={16} strokeWidth={1.6} />
                     </div>
-                    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.5)", lineHeight: 1.4 }}>
-                      Upgrade this festive season & trade smarter in 2025!
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          marginBottom: 2,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: 12.5,
+                            fontWeight: 600,
+                            color: "#93C5FD",
+                          }}
+                        >
+                          {promoBanner.badge}
+                        </span>
+                        {promoBanner.discountCode ? (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontFamily:
+                                "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                              fontWeight: 600,
+                              color: "#FFFFFF",
+                              background: "rgba(255, 255, 255, 0.08)",
+                              border: "1px solid rgba(255, 255, 255, 0.16)",
+                              borderRadius: 6,
+                              padding: "1px 6px",
+                            }}
+                          >
+                            {promoBanner.discountCode}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 500,
+                          color: "rgba(241, 245, 249, 0.88)",
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {promoBanner.headline}
+                      </div>
                     </div>
-                  </div>
-                  <Star size={13} color="rgba(74,222,128,0.5)" style={{ flexShrink: 0 }} />
-                </motion.div>
+                    <ChevronRight size={15} strokeWidth={1.6} color="#93C5FD" style={{ flexShrink: 0 }} />
+                  </a>
+                )}
               </div>
 
-              {/* ── Bottom CTA ── */}
-              <motion.div
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              {/* Footer Actions */}
+              <div
                 style={{
-                  padding: "16px 16px 36px",
-                  borderTop: "1px solid rgba(255,255,255,0.05)",
-                  display: "flex", flexDirection: "column", gap: 10,
+                  padding: "16px 16px 28px",
+                  borderTop: "1px solid rgba(255, 255, 255, 0.07)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 10,
                   flexShrink: 0,
-                  background: "rgba(255,255,255,0.01)",
                 }}
               >
-                {/* Sign In */}
-                <motion.button
-                  whileTap={{ scale: 0.985 }}
-                  onClick={(e: any) => { setMobileMenuOpen(false); handleSignIn(e); }}
-                  style={{
-                    background: "rgba(255,255,255,0.06)",
-                    border: "1px solid rgba(255,255,255,0.1)",
-                    color: "rgba(255,255,255,0.88)",
-                    padding: "13px",
-                    borderRadius: 100,
-                    fontSize: 14.5, fontWeight: 600,
-                    width: "100%",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    gap: 8, cursor: "pointer", outline: "none",
-                    transition: "all 0.2s ease",
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleSignIn();
                   }}
+                  className="tactile-black-pill w-full h-11 rounded-full text-[14px] font-semibold cursor-pointer"
                 >
                   Sign In
-                </motion.button>
-
-                {/* Get Started */}
-                <motion.button
-                  whileTap={{ scale: 0.985 }}
-                  onClick={() => { setMobileMenuOpen(false); handleSignUp(); }}
-                  style={{
-                    background: "linear-gradient(135deg, #1e3a5f 0%, #0f2040 100%)",
-                    border: "1px solid rgba(96,165,250,0.2)",
-                    boxShadow: "0 2px 12px rgba(37,99,235,0.3), inset 0 1px 0 rgba(255,255,255,0.08)",
-                    color: "#93c5fd",
-                    padding: "14px",
-                    borderRadius: 100,
-                    fontSize: 14.5, fontWeight: 700,
-                    width: "100%",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    gap: 8, cursor: "pointer", outline: "none",
-                    transition: "all 0.2s ease",
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleSignUp();
                   }}
+                  className="tactile-blue-pill w-full h-11 rounded-full text-[14px] font-semibold cursor-pointer"
                 >
-                  <Sparkles size={15} />
-                  <span>Get Started Free</span>
-                  <TrendingUp size={13} style={{ opacity: 0.7 }} />
-                </motion.button>
-              </motion.div>
-            </motion.div>
+                  Get Started
+                </button>
+              </div>
+            </motion.aside>
           </>
         )}
       </AnimatePresence>

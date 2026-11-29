@@ -74,7 +74,7 @@ export default function BrokerConnect() {
                 </div>
                 <h1 className="text-4xl font-black text-slate-900 dark:text-white tracking-tight">Connect Broker Account</h1>
                 <p className="text-slate-500 dark:text-slate-400 font-medium max-w-lg mx-auto">
-                  Sync your trading accounts in minutes. We support 40+ brokers via high-frequency MetaAPI and Direct FIX bridges.
+                  Sync your trading accounts in minutes. We support 40+ brokers via high-frequency MetaTrader 5 and Direct FIX bridges.
                 </p>
               </div>
 

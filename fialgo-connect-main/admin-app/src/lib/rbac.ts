@@ -61,6 +61,7 @@ export type PageId =
   | "payments"
   | "audit_logs"
   | "settings"
+  | "platform_control"
   | "roles_management"
   | "system_status"
   | "tech_issues"
@@ -216,6 +217,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
   { id: "my_profile", label: "My Profile", icon: User, path: "/my-profile", department: "My Workspace" },
 
   // CONFIG
+  { id: "platform_control", label: "Platform & Offers", icon: Megaphone, path: "/platform-control", department: "Config", badge: "LIVE" },
   { id: "settings", label: "Global Config", icon: Settings, path: "/settings", department: "Config" },
 ];
 
@@ -271,6 +273,7 @@ const PAGE_ACCESS: Record<AdminRole, PageId[]> = {
     "feedback_inbox",
 
     // Technology & Config
+    "platform_control",
     "settings",
     "agent_command",
   ],
@@ -280,6 +283,7 @@ const PAGE_ACCESS: Record<AdminRole, PageId[]> = {
     "marketplace_manager",
     "auto_trade_manager",
     "system_status", "tech_issues", "maintenance_master", "ai_coach_monitor", "global_radar",
+    "platform_control",
     "settings",
     "agent_command",
   ],
@@ -291,6 +295,7 @@ const PAGE_ACCESS: Record<AdminRole, PageId[]> = {
     "waitlist",
     "users", "deleted_records", "roles_management",
     "operations_panel", "task_protocol",
+    "platform_control",
     "agent_command",
     "mentor_manager",
   ],
