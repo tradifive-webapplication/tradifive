@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { Twitter, Linkedin, Mail, ArrowUpRight, ArrowUp, Check } from "lucide-react";
+import { Mail, ArrowUpRight, ArrowUp, Check } from "lucide-react";
 import { toast } from "sonner";
 
 type FooterLink = {
@@ -42,8 +42,58 @@ const COLS: { title: string; links: FooterLink[] }[] = [
 ];
 
 const SOCIALS = [
-  { icon: Twitter, label: "X (Twitter)", href: "https://twitter.com/tradifive" },
-  { icon: Linkedin, label: "LinkedIn", href: "https://linkedin.com/company/tradifive" },
+  {
+    label: "Instagram",
+    href: "https://instagram.com/tradifive",
+    icon: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+      </svg>
+    ),
+  },
+  {
+    label: "Telegram",
+    href: "https://t.me/tradifive",
+    icon: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13" />
+        <polygon points="22 2 15 22 11 13 2 9 22 2" />
+      </svg>
+    ),
+  },
+  {
+    label: "X (Twitter)",
+    href: "https://twitter.com/tradifive",
+    icon: (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 4l11.733 16h4.267l-11.733 -16z" />
+        <path d="M4 20l6.768 -6.768m2.46 -2.46l6.772 -6.772" />
+      </svg>
+    ),
+  },
+  {
+    label: "LinkedIn",
+    href: "https://linkedin.com/company/tradifive",
+    icon: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
+        <rect x="2" y="9" width="4" height="12" />
+        <circle cx="4" cy="4" r="2" />
+      </svg>
+    ),
+  },
+  {
+    label: "YouTube",
+    href: "https://youtube.com/@tradifive",
+    icon: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z" />
+        <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02" />
+      </svg>
+    ),
+  },
 ];
 
 export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boolean }) {
@@ -190,8 +240,8 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
               </form>
             </div>
 
-            {/* Direct Contact + Clean Social Buttons */}
-            <div className="w-full max-w-[320px] flex flex-wrap items-center justify-between gap-4 pt-1">
+            {/* Direct Contact + Clean Social Suite */}
+            <div className="w-full max-w-[360px] flex flex-col items-start gap-3.5 pt-1">
               <a
                 href="mailto:hello@tradifive.in"
                 className="inline-flex items-center gap-2 text-[13px] font-semibold text-blue-600 hover:text-blue-700 transition-colors"
@@ -200,22 +250,20 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
                 hello@tradifive.in
               </a>
 
-              <div className="flex items-center gap-2">
-                {SOCIALS.map((soc) => {
-                  const Icon = soc.icon;
-                  return (
-                    <a
-                      key={soc.label}
-                      href={soc.href}
-                      title={soc.label}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="w-9 h-9 rounded-[12px_5px_12px_5px] bg-white border border-slate-200 text-slate-600 hover:text-slate-950 hover:border-[#D4AF37]/60 shadow-2xs flex items-center justify-center transition-all"
-                    >
-                      <Icon size={15} />
-                    </a>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-2">
+                {SOCIALS.map((soc) => (
+                  <a
+                    key={soc.label}
+                    href={soc.href}
+                    title={soc.label}
+                    aria-label={soc.label}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-9 h-9 rounded-[12px_5px_12px_5px] bg-[#FAFBFD] border border-slate-200/90 text-slate-600 hover:bg-[#0B0F19] hover:text-white hover:border-slate-800 hover:-translate-y-0.5 shadow-2xs flex items-center justify-center transition-all duration-200"
+                  >
+                    {soc.icon}
+                  </a>
+                ))}
               </div>
             </div>
           </div>
