@@ -65,7 +65,7 @@ import {
   Notification as IconlyNotification,
   Lock as IconlyLock,
 } from "react-iconly";
-import PublicNavbar from "../components/PublicNavbar";
+import PublicNavbar, { ChristmasPromoBanner } from "../components/PublicNavbar";
 import PublicFooter from "../components/PublicFooter";
 import { supabase } from "@/integrations/supabase/client";
 import { AgentBentoGrid } from "@/components/ui/agent-bento-grid";
@@ -7061,6 +7061,7 @@ export default function TradiFive() {
         overflowX: "clip",
       }}
     >
+      <ChristmasPromoBanner />
       <PublicNavbar
         onSignIn={handleSignIn}
         onSignUp={handleSignUp}
