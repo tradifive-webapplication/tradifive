@@ -325,6 +325,9 @@ export default function TradifiveAI() {
 
   // Load a historic session
   const handleLoadSession = async (sessionId: string) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsSidebarCollapsed(true);
+    }
     const isMock = isMockSession(sessionId);
     if (isMock) {
       const session = sessions.find(s => s.id === sessionId);
@@ -351,6 +354,9 @@ export default function TradifiveAI() {
     setMessages([]);
     setInput("");
     setCurrentSessionId(null);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsSidebarCollapsed(true);
+    }
     toast.info("Created new strategy consultation");
   };
 
@@ -1354,6 +1360,179 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
     );
   };
 
+  const renderConsoleSidebarContent = (collapsed: boolean, isMobileOverlay: boolean) => (
+    <>
+      {/* Sidebar Header */}
+      <div className="h-14 px-4 flex items-center justify-between border-b border-slate-100 dark:border-white/[0.06] shrink-0">
+        {!collapsed && (
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-blue-600" />
+            <span className="text-[11px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">
+              AI Console
+            </span>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setIsSidebarCollapsed(isMobileOverlay ? true : !isSidebarCollapsed)}
+          className={`w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/[0.06] text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer ${
+            collapsed ? "mx-auto" : ""
+          }`}
+          title={isMobileOverlay ? "Close History" : collapsed ? "Expand Console" : "Collapse Console"}
+        >
+          {isMobileOverlay ? <X size={16} /> : <Menu size={16} />}
+        </button>
+      </div>
+
+      {/* Sidebar Body */}
+      <div className="flex-1 overflow-y-auto p-3.5 flex flex-col gap-4 no-scrollbar">
+        <button
+          type="button"
+          onClick={handleNewChat}
+          className={`flex items-center gap-2.5 w-full rounded-xl transition-all h-10 font-bold shadow-sm cursor-pointer active:scale-[0.98] ${
+            collapsed
+              ? "justify-center px-0 bg-blue-600 hover:bg-blue-700 text-white"
+              : "px-3.5 bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
+          }`}
+          title="New Consultation"
+        >
+          <Plus size={16} strokeWidth={2.5} className="shrink-0" />
+          {!collapsed && <span>New Chat</span>}
+        </button>
+
+        {!collapsed && (
+          <div className="flex-1 flex flex-col min-h-0">
+            <div className="flex items-center justify-between px-1 mb-2 shrink-0">
+              <span className="text-[10.5px] font-bold text-slate-400 dark:text-neutral-500 uppercase tracking-widest">
+                Recent Audits
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !showSidebarSearch;
+                  setShowSidebarSearch(next);
+                  if (!next) setSearchQuery("");
+                }}
+                className="w-6 h-6 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                title="Search Audits"
+              >
+                <Search size={13} />
+              </button>
+            </div>
+
+            {showSidebarSearch && (
+              <input
+                type="text"
+                placeholder="Search audits..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                autoFocus
+                className="w-full bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] rounded-xl py-1.5 px-3 text-[12px] font-medium text-slate-800 dark:text-white outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 transition-all placeholder:text-slate-400 mb-2 shrink-0"
+              />
+            )}
+
+            <div className="flex-1 overflow-y-auto space-y-1 no-scrollbar">
+              {filteredSessions.map((session) => (
+                <div
+                  key={session.id}
+                  onClick={() => handleLoadSession(session.id)}
+                  className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-xl text-left cursor-pointer transition-all group border ${
+                    currentSessionId === session.id
+                      ? "bg-slate-100/90 dark:bg-white/[0.08] border-slate-200/80 dark:border-white/[0.1] text-slate-900 dark:text-white shadow-2xs"
+                      : "bg-transparent border-transparent hover:bg-slate-50 dark:hover:bg-white/[0.04] text-slate-600 dark:text-neutral-400"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 overflow-hidden flex-1 min-w-0">
+                    <MessageSquare
+                      size={14}
+                      className={`shrink-0 mt-0.5 transition-colors ${
+                        currentSessionId === session.id
+                          ? "text-blue-600 dark:text-blue-400"
+                          : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"
+                      }`}
+                    />
+                    <div className="overflow-hidden min-w-0">
+                      <p className={`text-[12.5px] font-semibold truncate leading-snug ${
+                        currentSessionId === session.id
+                          ? "text-slate-900 dark:text-white"
+                          : "text-slate-700 dark:text-slate-200"
+                      }`}>
+                        {stripContextPrefix(session.title)}
+                      </p>
+                      <p className="text-[10.5px] text-slate-400 dark:text-neutral-500 truncate mt-0.5">
+                        {stripContextPrefix(session.lastMessage)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => handleDeleteSession(e, session.id)}
+                    className="w-6 h-6 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-all cursor-pointer shrink-0"
+                    title="Delete audit"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+              {filteredSessions.length === 0 && (
+                <div className="text-center py-8 px-2 text-slate-400 dark:text-neutral-500 text-[11.5px] font-medium">
+                  No saved consultations yet. Start a new chat above.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* MT5 / Broker Bridge Card (Sidebar Footer) */}
+      <div className="p-3.5 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02] shrink-0">
+        {!collapsed ? (
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 px-0.5">
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+              <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-500 uppercase tracking-widest leading-none">
+                Active MT5 Bridge
+              </span>
+            </div>
+            {isConnected ? (
+              <div className="bg-white dark:bg-[#17171A] rounded-xl p-3 border border-slate-200/80 dark:border-white/[0.08] shadow-2xs flex items-center justify-between gap-2">
+                <div className="overflow-hidden">
+                  <p className="text-[12px] font-bold text-slate-800 dark:text-white truncate leading-snug">
+                    {accountMetrics?.name || "Connected Workspace"}
+                  </p>
+                  <p className="text-[10px] text-slate-400 dark:text-neutral-400 font-semibold leading-none mt-1 tabular-nums">
+                    {activeMarket === 'indian' ? 'Broker' : 'MT5'} #{accountMetrics?.account_number || '000000'}
+                  </p>
+                </div>
+                <span className="bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-md shrink-0 border border-emerald-500/20">
+                  Live
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate(isBrokerLocked ? '/upgrade' : '/settings?tab=trading')}
+                className="w-full py-2.5 px-3 rounded-xl bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] hover:border-blue-500/40 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-[12px] font-bold text-slate-700 dark:text-slate-200 shadow-2xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 active:scale-[0.98]"
+              >
+                {isBrokerLocked && (
+                  <span className="inline-flex items-center shrink-0 text-slate-500 dark:text-slate-400">
+                    <IconlyLock set="curved" primaryColor="currentColor" size={13} stroke="bold" />
+                  </span>
+                )}
+                <span className={isBrokerLocked ? "btn-shine" : ""}>Connect Broker</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="flex justify-center py-1" title={isConnected ? "MT5 Bridge Live" : "Broker Not Connected"}>
+            <span className={`w-2.5 h-2.5 rounded-full ${isConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+          </div>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <DashboardLayout
       onBack={() => navigate(-1)}
@@ -1449,187 +1628,43 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
           }
         `}</style>
 
-        {/* AI CONSOLE LEFT SIDEBAR */}
+        {/* AI CONSOLE LEFT SIDEBAR — Desktop inline */}
         <motion.div
           initial={false}
           animate={{ width: isSidebarCollapsed ? 72 : 280 }}
           transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
-          className={`bg-white dark:bg-[#141417] border-r border-slate-200/70 dark:border-white/[0.07] ${isSidebarCollapsed ? "hidden md:flex" : "flex"} flex-col h-full shrink-0 relative z-10 overflow-hidden`}
+          className="hidden md:flex bg-white dark:bg-[#141417] border-r border-slate-200/70 dark:border-white/[0.07] flex-col h-full shrink-0 relative z-10 overflow-hidden"
         >
-          {/* Sidebar Header */}
-          <div className="h-14 px-4 flex items-center justify-between border-b border-slate-100 dark:border-white/[0.06]">
-            {!isSidebarCollapsed && (
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-blue-600" />
-                <span className="text-[11px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">
-                  AI Console
-                </span>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              className={`w-8 h-8 rounded-lg flex items-center justify-center hover:bg-slate-100 dark:hover:bg-white/[0.06] text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer ${
-                isSidebarCollapsed ? "mx-auto" : ""
-              }`}
-              title={isSidebarCollapsed ? "Expand Console" : "Collapse Console"}
-            >
-              <Menu size={16} />
-            </button>
-          </div>
-
-          {/* Sidebar Body */}
-          <div className="flex-1 overflow-y-auto p-3.5 flex flex-col gap-4 no-scrollbar">
-            {/* Primary New Chat Button */}
-            <button
-              type="button"
-              onClick={handleNewChat}
-              className={`flex items-center gap-2.5 w-full rounded-xl transition-all h-10 font-bold shadow-sm cursor-pointer active:scale-[0.98] ${
-                isSidebarCollapsed
-                  ? "justify-center px-0 bg-blue-600 hover:bg-blue-700 text-white"
-                  : "px-3.5 bg-blue-600 hover:bg-blue-700 text-white text-[13px]"
-              }`}
-              title="New Consultation"
-            >
-              <Plus size={16} strokeWidth={2.5} className="shrink-0" />
-              {!isSidebarCollapsed && <span>New Chat</span>}
-            </button>
-
-            {/* Historic Consultations list (directly below, no awkward empty void) */}
-            {!isSidebarCollapsed && (
-              <div className="flex-1 flex flex-col min-h-0">
-                <div className="flex items-center justify-between px-1 mb-2 shrink-0">
-                  <span className="text-[10.5px] font-bold text-slate-400 dark:text-neutral-500 uppercase tracking-widest">
-                    Recent Audits
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = !showSidebarSearch;
-                      setShowSidebarSearch(next);
-                      if (!next) setSearchQuery("");
-                    }}
-                    className="w-6 h-6 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                    title="Search Audits"
-                  >
-                    <Search size={13} />
-                  </button>
-                </div>
-
-                {showSidebarSearch && (
-                  <input
-                    type="text"
-                    placeholder="Search audits..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    autoFocus
-                    className="w-full bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] rounded-xl py-1.5 px-3 text-[12px] font-medium text-slate-800 dark:text-white outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 transition-all placeholder:text-slate-400 mb-2 shrink-0"
-                  />
-                )}
-
-                <div className="flex-1 overflow-y-auto space-y-1 no-scrollbar">
-                  {filteredSessions.map((session) => (
-                    <div
-                      key={session.id}
-                      onClick={() => handleLoadSession(session.id)}
-                      className={`w-full flex items-center justify-between gap-2 p-2.5 rounded-xl text-left cursor-pointer transition-all group border ${
-                        currentSessionId === session.id
-                          ? "bg-slate-100/90 dark:bg-white/[0.08] border-slate-200/80 dark:border-white/[0.1] text-slate-900 dark:text-white shadow-2xs"
-                          : "bg-transparent border-transparent hover:bg-slate-50 dark:hover:bg-white/[0.04] text-slate-600 dark:text-neutral-400"
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5 overflow-hidden flex-1 min-w-0">
-                        <MessageSquare
-                          size={14}
-                          className={`shrink-0 mt-0.5 transition-colors ${
-                            currentSessionId === session.id
-                              ? "text-blue-600 dark:text-blue-400"
-                              : "text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300"
-                          }`}
-                        />
-                        <div className="overflow-hidden min-w-0">
-                          <p className={`text-[12.5px] font-semibold truncate leading-snug ${
-                            currentSessionId === session.id
-                              ? "text-slate-900 dark:text-white"
-                              : "text-slate-700 dark:text-slate-200"
-                          }`}>
-                            {stripContextPrefix(session.title)}
-                          </p>
-                          <p className="text-[10.5px] text-slate-400 dark:text-neutral-500 truncate mt-0.5">
-                            {stripContextPrefix(session.lastMessage)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => handleDeleteSession(e, session.id)}
-                        className="w-6 h-6 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-all cursor-pointer shrink-0"
-                        title="Delete audit"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  ))}
-                  {filteredSessions.length === 0 && (
-                    <div className="text-center py-8 px-2 text-slate-400 dark:text-neutral-500 text-[11.5px] font-medium">
-                      No saved consultations yet. Start a new chat above.
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* MT5 / Broker Bridge Card (Sidebar Footer) */}
-          <div className="p-3.5 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02]">
-            {!isSidebarCollapsed ? (
-              <div className="space-y-2">
-                <div className="flex items-center gap-1.5 px-0.5">
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
-                  <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-500 uppercase tracking-widest leading-none">
-                    Active MT5 Bridge
-                  </span>
-                </div>
-                {isConnected ? (
-                  <div className="bg-white dark:bg-[#17171A] rounded-xl p-3 border border-slate-200/80 dark:border-white/[0.08] shadow-2xs flex items-center justify-between gap-2">
-                    <div className="overflow-hidden">
-                      <p className="text-[12px] font-bold text-slate-800 dark:text-white truncate leading-snug">
-                        {accountMetrics?.name || "Connected Workspace"}
-                      </p>
-                      <p className="text-[10px] text-slate-400 dark:text-neutral-400 font-semibold leading-none mt-1 tabular-nums">
-                        {activeMarket === 'indian' ? 'Broker' : 'MT5'} #{accountMetrics?.account_number || '000000'}
-                      </p>
-                    </div>
-                    <span className="bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-md shrink-0 border border-emerald-500/20">
-                      Live
-                    </span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => navigate(isBrokerLocked ? '/upgrade' : '/settings?tab=trading')}
-                    className="w-full py-2.5 px-3 rounded-xl bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] hover:border-blue-500/40 hover:bg-slate-50 dark:hover:bg-white/[0.04] text-[12px] font-bold text-slate-700 dark:text-slate-200 shadow-2xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 active:scale-[0.98]"
-                  >
-                    {isBrokerLocked && (
-                      <span className="inline-flex items-center shrink-0 text-slate-500 dark:text-slate-400">
-                        <IconlyLock set="curved" primaryColor="currentColor" size={13} stroke="bold" />
-                      </span>
-                    )}
-                    <span className={isBrokerLocked ? "btn-shine" : ""}>Connect Broker</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="flex justify-center py-1" title={isConnected ? "MT5 Bridge Live" : "Broker Not Connected"}>
-                <span className={`w-2.5 h-2.5 rounded-full ${isConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
-              </div>
-            )}
-          </div>
+          {renderConsoleSidebarContent(isSidebarCollapsed, false)}
         </motion.div>
 
+        {/* AI CONSOLE MOBILE HISTORY DRAWER — Slide-over overlay (never squishes chat) */}
+        <AnimatePresence>
+          {!isSidebarCollapsed && (
+            <div className="fixed inset-0 z-50 md:hidden flex">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => setIsSidebarCollapsed(true)}
+                className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+              />
+              <motion.aside
+                initial={{ x: "-100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "-100%" }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="relative z-10 w-[285px] max-w-[84vw] h-full bg-white dark:bg-[#141417] border-r border-slate-200/80 dark:border-white/[0.08] shadow-2xl flex flex-col overflow-hidden"
+              >
+                {renderConsoleSidebarContent(false, true)}
+              </motion.aside>
+            </div>
+          )}
+        </AnimatePresence>
+
         {/* MAIN CONTENT AREA (RIGHT) */}
-        <div className="flex-1 flex flex-col h-full bg-transparent relative z-10 overflow-hidden">
+        <div className="flex-1 min-w-0 flex flex-col h-full bg-transparent relative z-10 overflow-hidden">
           {/* Mobile compact AI Coach bar (History toggle + Weekly PDF + Clear Chat) */}
           <div className="md:hidden px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2 shrink-0 border-b border-slate-200/60 dark:border-white/[0.06] bg-white/70 dark:bg-[#111114]/70 backdrop-blur-sm">
             <button
@@ -1860,14 +1895,31 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
                 ))}
 
                 {isThinking && (
-                  <div className="flex gap-3 justify-start items-center">
-                    <div className={`${SURFACE_CARD} px-4 py-2.5 flex items-center gap-2.5`}>
-                      <span className="w-2 h-2 rounded-full bg-blue-600 animate-ping" />
-                      <span className="text-[11px] font-bold text-slate-500 dark:text-neutral-400 tracking-widest uppercase">
-                        Analyzing metrics...
-                      </span>
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="flex gap-2.5 justify-start items-start"
+                  >
+                    <div className="w-7 h-7 mt-0.5 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/25 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                      <Sparkles size={13} className="animate-pulse" />
                     </div>
-                  </div>
+                    <div className={`${SURFACE_CARD} rounded-2xl rounded-tl-sm px-4 py-3 space-y-2 min-w-[210px] max-w-[280px]`}>
+                      <div className="flex items-center gap-2">
+                        <span className="flex items-end gap-[3px] h-3" aria-hidden="true">
+                          <span className="w-[3px] h-2 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce [animation-delay:-0.24s]" />
+                          <span className="w-[3px] h-3 rounded-full bg-indigo-500 dark:bg-indigo-400 animate-bounce [animation-delay:-0.12s]" />
+                          <span className="w-[3px] h-2 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce" />
+                        </span>
+                        <span className="text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+                          Thinking
+                        </span>
+                      </div>
+                      <div className="space-y-1.5 pt-0.5" aria-hidden="true">
+                        <div className="h-2 w-44 rounded-full bg-gradient-to-r from-slate-200 via-blue-100 to-slate-200 dark:from-white/10 dark:via-blue-500/25 dark:to-white/10 animate-pulse" />
+                        <div className="h-2 w-28 rounded-full bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 dark:from-white/10 dark:via-white/5 dark:to-white/10 animate-pulse [animation-delay:0.15s]" />
+                      </div>
+                    </div>
+                  </motion.div>
                 )}
               </div>
             )}

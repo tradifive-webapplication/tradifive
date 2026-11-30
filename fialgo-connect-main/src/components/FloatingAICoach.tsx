@@ -654,17 +654,25 @@ To get started, head over to the **[Referrals](/referrals)** page from your main
           )}
 
           {isThinking && (
-            <div className="flex gap-2.5 items-center">
-              <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
-                <Sparkles size={13} strokeWidth={2.2} />
+            <div className="flex gap-2.5 items-start">
+              <div className="w-6 h-6 mt-0.5 rounded-lg bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/20 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
+                <Sparkles size={12} strokeWidth={2.2} className="animate-pulse" />
               </div>
-              <div className="px-3.5 py-2 rounded-[16px] rounded-tl-[5px] bg-white dark:bg-[#1C1C20] border border-slate-200/75 dark:border-white/[0.07] text-[12px] font-medium text-slate-500 dark:text-neutral-400 flex items-center gap-2">
-                <span className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] animate-bounce [animation-delay:-0.2s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] animate-bounce [animation-delay:-0.1s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] animate-bounce" />
-                </span>
-                <span>Analyzing...</span>
+              <div className="px-3.5 py-2.5 rounded-[16px] rounded-tl-[5px] bg-white dark:bg-[#1C1C20] border border-slate-200/75 dark:border-white/[0.07] space-y-1.5 min-w-[165px]">
+                <div className="flex items-center gap-2">
+                  <span className="flex items-end gap-[2.5px] h-2.5" aria-hidden="true">
+                    <span className="w-[2.5px] h-1.5 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce [animation-delay:-0.24s]" />
+                    <span className="w-[2.5px] h-2.5 rounded-full bg-indigo-500 dark:bg-indigo-400 animate-bounce [animation-delay:-0.12s]" />
+                    <span className="w-[2.5px] h-1.5 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce" />
+                  </span>
+                  <span className="text-[11.5px] font-semibold text-slate-600 dark:text-slate-200">
+                    Thinking
+                  </span>
+                </div>
+                <div className="space-y-1 pt-0.5" aria-hidden="true">
+                  <div className="h-1.5 w-32 rounded-full bg-gradient-to-r from-slate-200 via-blue-100 to-slate-200 dark:from-white/10 dark:via-blue-500/25 dark:to-white/10 animate-pulse" />
+                  <div className="h-1.5 w-20 rounded-full bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 dark:from-white/10 dark:via-white/5 dark:to-white/10 animate-pulse [animation-delay:0.15s]" />
+                </div>
               </div>
             </div>
           )}
