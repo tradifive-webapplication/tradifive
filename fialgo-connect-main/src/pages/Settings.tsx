@@ -2116,7 +2116,7 @@ export default function Settings() {
             initial={{ opacity: 0.98, scale: 0.99 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.12, ease: "easeOut" }}
-            className="relative w-full h-full sm:h-[88vh] sm:max-h-[860px] max-w-[1160px] rounded-none sm:rounded-[24px] bg-white dark:bg-[#141417] text-slate-800 dark:text-[#dbdee1] flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(15,23,42,0.22)] border-0 sm:border sm:border-slate-200/70 dark:sm:border-white/[0.08] z-10 pb-16 md:pb-0"
+            className="relative w-full h-full sm:h-[88vh] sm:max-h-[860px] max-w-[1160px] rounded-none sm:rounded-[24px] bg-white dark:bg-[#141417] text-slate-800 dark:text-[#dbdee1] flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(15,23,42,0.22)] border-0 sm:border sm:border-slate-200/70 dark:sm:border-white/[0.08] z-10"
          >
             
             {/* ── DESKTOP TOP BANNER HERO (md+ web user app) ── */}
@@ -2202,7 +2202,7 @@ export default function Settings() {
                    </button>
                 </div>
 
-                <div className="p-4 space-y-4 pb-28">
+                <div className="p-4 space-y-4 pb-6">
                    {/* 1. Hero Profile Card with cover banner, overlapping avatar, Name, Username and Edit button */}
                    <div className="bg-white dark:bg-[#1A1A1E] rounded-2xl overflow-hidden border border-black/[0.05] dark:border-white/5 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.06),0_2px_6px_-1px_rgba(0,0,0,0.03)] relative">
                       {/* Banner Image with clean editorial fallback */}
@@ -2343,6 +2343,16 @@ export default function Settings() {
                             </div>
                          </div>
                       ))}
+                   </div>
+
+                   {/* Subtle Discipline Quote Footer */}
+                   <div className="pt-2 pb-1 px-2 text-center">
+                      <p className="text-[12px] italic font-medium text-slate-500 dark:text-neutral-400 leading-relaxed">
+                         &ldquo;Discipline is doing the boring things consistently when nobody is watching.&rdquo;
+                      </p>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-neutral-500 mt-1">
+                         TradiFive Terminal
+                      </p>
                    </div>
                 </div>
              </div>
