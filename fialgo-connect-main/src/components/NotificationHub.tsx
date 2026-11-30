@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
-import { getMockNotifications } from "@/lib/mockNotifications";
 
 const getTypeConfig = (type: string) => {
   switch (type) {
@@ -66,13 +65,9 @@ export default function NotificationHub() {
         .order("created_at", { ascending: false })
         .limit(20);
 
-      if (data && data.length > 0) {
+      if (data) {
         setNotifications(data);
         setUnreadCount(data.filter(n => !n.is_read).length);
-      } else {
-        const mocks = getMockNotifications();
-        setNotifications(mocks);
-        setUnreadCount(mocks.filter(n => !n.is_read).length);
       }
     };
 

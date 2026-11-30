@@ -8,11 +8,6 @@ import {
 } from "react-iconly";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
-import {
-  getMockFollowRequests,
-  getMockNotifications,
-  MOCK_NOTIFICATION_ACTORS,
-} from "@/lib/mockNotifications";
 
 interface InlineNotificationsPanelProps {
   userId?: string;
@@ -83,42 +78,34 @@ export default function InlineNotificationsPanel({
       const reqs = reqRes.data || [];
       const notifs = notifRes.data || [];
 
-      const useMockPreview = reqs.length === 0 && notifs.length === 0;
-      const finalReqs = useMockPreview ? getMockFollowRequests() : reqs;
-      const finalNotifs = useMockPreview ? getMockNotifications() : notifs;
+      setFollowRequests(reqs);
+      setNotifications(notifs);
 
-      setFollowRequests(finalReqs);
-      setNotifications(finalNotifs);
-
-      if (useMockPreview) {
-        setActorProfiles(MOCK_NOTIFICATION_ACTORS);
-      } else {
-        // Hydrate sender avatars if present
-        const actorIds = Array.from(
-          new Set(
-            notifs
-              .map((n: any) => n.sender_id || n.actor_id || n.from_user_id)
-              .filter(Boolean)
-          )
-        );
-        if (actorIds.length > 0) {
-          const { data: profs } = await supabase
-            .from("profiles")
-            .select("id, full_name, display_name, username, avatar_url")
-            .in("id", actorIds);
-          if (profs) {
-            const map: Record<string, any> = {};
-            profs.forEach((p: any) => {
-              map[p.id] = p;
-            });
-            setActorProfiles(map);
-          }
+      // Hydrate sender avatars if present
+      const actorIds = Array.from(
+        new Set(
+          notifs
+            .map((n: any) => n.sender_id || n.actor_id || n.from_user_id)
+            .filter(Boolean)
+        )
+      );
+      if (actorIds.length > 0) {
+        const { data: profs } = await supabase
+          .from("profiles")
+          .select("id, full_name, display_name, username, avatar_url")
+          .in("id", actorIds);
+        if (profs) {
+          const map: Record<string, any> = {};
+          profs.forEach((p: any) => {
+            map[p.id] = p;
+          });
+          setActorProfiles(map);
         }
       }
 
       if (onUnreadCountChange) {
-        const unreadNotifs = finalNotifs.filter((n: any) => !n.is_read).length;
-        onUnreadCountChange(unreadNotifs + finalReqs.length);
+        const unreadNotifs = notifs.filter((n: any) => !n.is_read).length;
+        onUnreadCountChange(unreadNotifs + reqs.length);
       }
     } catch (err) {
       console.error("Error loading inline notifications:", err);

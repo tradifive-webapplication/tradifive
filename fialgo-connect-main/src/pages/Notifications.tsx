@@ -38,7 +38,6 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import CommunityHeaderBar from "@/components/CommunityHeaderBar";
 import InlineNotificationsPanel from "@/components/InlineNotificationsPanel";
-import { getMockFollowRequests, getMockNotifications } from "@/lib/mockNotifications";
 
 export default function Notifications() {
   const navigate = useNavigate();
@@ -79,16 +78,16 @@ export default function Notifications() {
             .limit(100)
         ]);
 
-        const reqsData = requestsRes.data ?? [];
-        const { data, error } = notifsRes;
-        const notifsData = error ? [] : (data ?? []);
+        if (requestsRes.data) {
+          setFollowRequests(requestsRes.data);
+        }
 
-        const useMockPreview = reqsData.length === 0 && notifsData.length === 0;
-        if (useMockPreview) {
-          setFollowRequests(getMockFollowRequests());
-          setNotifications(getMockNotifications());
+        const { data, error } = notifsRes;
+
+        if (error) {
+          setNotifications([]);
         } else {
-          setFollowRequests(reqsData);
+          const notifsData = data ?? [];
           setNotifications(notifsData);
 
           // Hydrate initial 'Following' state for Follow notifications
@@ -164,12 +163,12 @@ export default function Notifications() {
           }
         }
       } else {
-        setFollowRequests(getMockFollowRequests());
-        setNotifications(getMockNotifications());
+        setFollowRequests([]);
+        setNotifications([]);
       }
     } catch (err) {
-      setFollowRequests(getMockFollowRequests());
-      setNotifications(getMockNotifications());
+      setFollowRequests([]);
+      setNotifications([]);
     } finally {
       setLoading(false);
     }

@@ -7,7 +7,6 @@ import {
   Check,
 } from "lucide-react";
 import {
-  Filter as IconlyFilter,
   Category as IconlyCategory,
   TicketStar as IconlyTicketStar,
   Download as IconlyDownload,
@@ -643,30 +642,36 @@ export default function PublicNavbar({
                 <span>Get Started</span>
               </button>
               <button
+                type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open navigation menu"
                 style={{
-                  background: inLightZone ? "rgba(15,23,42,0.05)" : "rgba(255,255,255,0.08)",
-                  border: inLightZone
-                    ? "1px solid rgba(15,23,42,0.1)"
-                    : "1px solid rgba(255,255,255,0.14)",
+                  background: "transparent",
+                  border: "none",
+                  padding: 4,
                   color: inLightZone ? "#0F172A" : "#FFFFFF",
                   cursor: "pointer",
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
+                  width: 32,
+                  height: 32,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  transition: "background 0.15s ease",
                 }}
               >
-                <IconlyFilter
-                  set="two-tone"
-                  size={18}
-                  primaryColor={inLightZone ? "#0F172A" : "#FFFFFF"}
-                  secondaryColor={inLightZone ? "#2563EB" : "#60A5FA"}
-                />
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <line x1="3.5" y1="6.5" x2="20.5" y2="6.5" />
+                  <line x1="3.5" y1="12" x2="20.5" y2="12" />
+                  <line x1="3.5" y1="17.5" x2="20.5" y2="17.5" />
+                </svg>
               </button>
             </div>
           </div>
