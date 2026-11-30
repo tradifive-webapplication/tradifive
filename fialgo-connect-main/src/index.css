@@ -1751,6 +1751,23 @@ svg.recharts-surface:focus-visible {
   background-color: transparent;
 }
 
+.aui-mini-coach .aui-thread-root {
+  background-color: transparent;
+}
+
+.aui-mini-coach [data-slot="aui_thread-viewport"] > div {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.aui-mini-coach .aui-thread-footer {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  padding-bottom: 0.5rem;
+}
+
+
 
 
 

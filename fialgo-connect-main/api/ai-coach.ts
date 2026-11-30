@@ -76,7 +76,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 400, { error: 'Empty prompt' });
   }
 
-  const creditCheck = await checkAndSyncDailyCredits(userId, adminClient, hasServiceRole);
+  const creditCheck = await checkAndSyncDailyCredits(
+    userId,
+    adminClient,
+    Boolean(hasServiceRole),
+    auth.token
+  );
   const { planTier, currentRemaining, effectiveMax } = creditCheck;
   if (!creditCheck.allowed) {
     return sendJson(res, 402, {
@@ -164,8 +169,14 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
     let updatedRemaining = currentRemaining;
 
-    if (answerText && adminClient) {
-      updatedRemaining = await deductDailyAiCredit(userId, currentRemaining, adminClient);
+    if (answerText) {
+      updatedRemaining = await deductDailyAiCredit(
+        userId,
+        currentRemaining,
+        adminClient,
+        Boolean(hasServiceRole),
+        auth.token
+      );
     }
 
     return sendJson(res, 200, {

@@ -1301,11 +1301,14 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
         }
       }
 
+      if (typeof creditsLeft === "number") {
+        syncCredits(Math.max(0, creditsLeft - 1), maxCredits);
+      }
       if (refreshCredits) {
         await refreshCredits();
       }
     },
-    [activePersona, createSession, refreshCredits, saveMessage]
+    [activePersona, createSession, creditsLeft, maxCredits, refreshCredits, saveMessage, syncCredits]
   );
 
   const handleAssistantError = useCallback(

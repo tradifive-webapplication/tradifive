@@ -88,7 +88,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 400, { error: 'Empty messages payload' });
   }
 
-  const creditCheck = await checkAndSyncDailyCredits(userId, adminClient, hasServiceRole);
+  const creditCheck = await checkAndSyncDailyCredits(
+    userId,
+    adminClient,
+    Boolean(hasServiceRole),
+    auth.token
+  );
   if (!creditCheck.allowed) {
     return sendJson(res, 402, {
       error: 'out_of_credits',
@@ -176,9 +181,30 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
                 writer.write(buffered);
               }
               streamedWithText = true;
+              if (!creditDeducted) {
+                creditDeducted = true;
+                await deductDailyAiCredit(
+                  userId,
+                  creditCheck.currentRemaining,
+                  adminClient,
+                  Boolean(hasServiceRole),
+                  auth.token
+                );
+              }
               return;
             }
             continue;
+          }
+
+          if (streamedWithText && !creditDeducted) {
+            creditDeducted = true;
+            await deductDailyAiCredit(
+              userId,
+              creditCheck.currentRemaining,
+              adminClient,
+              Boolean(hasServiceRole),
+              auth.token
+            );
           }
 
           return;
@@ -205,7 +231,13 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     onFinish: async ({ isAborted }) => {
       if (!isAborted && streamedWithText && !creditDeducted) {
         creditDeducted = true;
-        await deductDailyAiCredit(userId, creditCheck.currentRemaining, adminClient);
+        await deductDailyAiCredit(
+          userId,
+          creditCheck.currentRemaining,
+          adminClient,
+          Boolean(hasServiceRole),
+          auth.token
+        );
       }
     },
     onError: (error: unknown) => {

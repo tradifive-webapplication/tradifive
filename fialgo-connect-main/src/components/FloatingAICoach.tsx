@@ -1,19 +1,18 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PlayCircle, RotateCcw, Maximize2, Sparkles, X, Crown, Zap } from 'lucide-react';
-import { Send as IconlySend } from 'react-iconly';
+import { RotateCcw, Maximize2, Sparkles, X, Crown, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { formatDistanceToNow } from 'date-fns';
-import { useAICoachData, Message } from '@/hooks/useAICoachData';
+import { useAui } from '@assistant-ui/react';
+import { toast } from 'sonner';
+import Assistant from '@/assistant';
+import { useAICoachData, type Message } from '@/hooks/useAICoachData';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { usePlan } from '@/hooks/usePlan';
 import { supabase } from '@/lib/supabase';
-import { DEMO_JOURNAL_ENTRIES } from "@/utils/demoData";
-import ReactMarkdown from 'react-markdown';
-import { UserHoverCard } from "@/components/UserHoverCard";
-import { useMarket } from "@/contexts/MarketContext";
-import { APP_WALKTHROUGH_CONTENT } from "@/utils/WalkthroughData";
-import { buildCoachSystemInstruction, normalizeGeminiContents, requestCoachCompletion } from "@/utils/aiCoachPrompt";
+import { DEMO_JOURNAL_ENTRIES } from '@/utils/demoData';
+import { useMarket } from '@/contexts/MarketContext';
+import { APP_WALKTHROUGH_CONTENT } from '@/utils/WalkthroughData';
+import { buildCoachSystemInstruction } from '@/utils/aiCoachPrompt';
 
 interface FloatingAICoachProps {
   isOpen: boolean;
@@ -22,52 +21,63 @@ interface FloatingAICoachProps {
   onClearInitialMessage?: () => void;
 }
 
-export default function FloatingAICoach({ isOpen, onClose, initialMessage, onClearInitialMessage }: FloatingAICoachProps) {
+export default function FloatingAICoach({
+  isOpen,
+  onClose,
+  initialMessage,
+  onClearInitialMessage,
+}: FloatingAICoachProps) {
   const navigate = useNavigate();
   const [user, setUser] = useState<any>(null);
   const [userProfile, setUserProfile] = useState<any>(null);
   const { activeMarket } = useMarket();
 
-  const [activePersona, setActivePersona] = useState<"Strict Guard" | "Analytical Quant" | "Mindset Partner">("Analytical Quant");
+  const [activePersona, setActivePersona] = useState<
+    'Strict Guard' | 'Analytical Quant' | 'Mindset Partner'
+  >('Analytical Quant');
   const [customDrawdown, setCustomDrawdown] = useState(3.0);
   const [customCooldown, setCustomCooldown] = useState(30);
   const [customProfitCap, setCustomProfitCap] = useState(5.0);
-  const [userBio, setUserBio] = useState("");
+  const [userBio, setUserBio] = useState('');
+  const [miniResetNonce, setMiniResetNonce] = useState(0);
+  const [miniAutoPrompt, setMiniAutoPrompt] = useState<string | null>(null);
+  const [miniMessages, setMiniMessages] = useState<Message[]>([]);
 
   useEffect(() => {
     const fetchUser = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       setUser(session?.user || null);
       if (session?.user) {
         try {
           const { data: profile } = await supabase
-             .from('profiles')
-             .select('display_name, username, bio, location, country')
-             .eq('id', session.user.id)
-             .maybeSingle();
+            .from('profiles')
+            .select('display_name, username, bio, location, country')
+            .eq('id', session.user.id)
+            .maybeSingle();
           if (profile) {
-             setUserProfile(profile);
+            setUserProfile(profile);
           }
         } catch (err) {
-          console.error("Error loading user profile context for AI:", err);
+          console.error('Error loading user profile context for AI:', err);
         }
       }
     };
     fetchUser();
   }, []);
 
-  // Load settings from localStorage when user is loaded
   useEffect(() => {
     if (user) {
       const savedPersona = localStorage.getItem(`tradifive_ai_persona_${user.id}`);
       if (savedPersona) setActivePersona(savedPersona as any);
-      
+
       const savedDrawdown = localStorage.getItem(`tradifive_ai_drawdown_${user.id}`);
       if (savedDrawdown) setCustomDrawdown(parseFloat(savedDrawdown));
-      
+
       const savedCooldown = localStorage.getItem(`tradifive_ai_cooldown_${user.id}`);
       if (savedCooldown) setCustomCooldown(parseInt(savedCooldown, 10));
-      
+
       const savedProfitCap = localStorage.getItem(`tradifive_ai_profit_cap_${user.id}`);
       if (savedProfitCap) setCustomProfitCap(parseFloat(savedProfitCap));
 
@@ -80,374 +90,169 @@ export default function FloatingAICoach({ isOpen, onClose, initialMessage, onCle
     }
   }, [user, userProfile]);
 
-  const [input, setInput] = useState('');
-  const [typingPlaceholder, setTypingPlaceholder] = useState("");
-
-  // Typing animation for placeholder
-  useEffect(() => {
-    const typingTexts = activeMarket === 'indian' 
-      ? [
-          "How is my Indian market portfolio today?",
-          "Why did my BankNifty options hit stop loss?",
-          "What is my optimal lot size for Nifty 50?",
-          "Can you analyze my Zerodha trades?",
-          "What mistakes am I repeating in Indian stocks?"
-        ]
-      : [
-          "How is my dashboard performance today?",
-          "Why did my last trade hit the stop loss?",
-          "What is my optimal lot size for 1% risk?",
-          "Can you analyze my recent trade history?",
-          "What trading mistakes am I repeating?"
-        ];
-    let currentTextIndex = 0;
-    let currentCharIndex = 0;
-    let isDeleting = false;
-    let timeout: NodeJS.Timeout;
-
-    const type = () => {
-      const currentText = typingTexts[currentTextIndex];
-      
-      if (isDeleting) {
-        setTypingPlaceholder(currentText.substring(0, currentCharIndex - 1));
-        currentCharIndex--;
-      } else {
-        setTypingPlaceholder(currentText.substring(0, currentCharIndex + 1));
-        currentCharIndex++;
-      }
-
-      let typeSpeed = isDeleting ? 20 : 60;
-
-      if (!isDeleting && currentCharIndex === currentText.length) {
-        typeSpeed = 2500; // Pause at end
-        isDeleting = true;
-      } else if (isDeleting && currentCharIndex === 0) {
-        isDeleting = false;
-        currentTextIndex = (currentTextIndex + 1) % typingTexts.length;
-        typeSpeed = 500;
-      }
-
-      timeout = setTimeout(type, typeSpeed);
-    };
-
-    timeout = setTimeout(type, 1000);
-    return () => clearTimeout(timeout);
-  }, [activeMarket]);
-  const [isThinking, setIsThinking] = useState(false);
-  const chatContainerRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const sendMessageRef = useRef<(text: string, postContext?: any, clearBeforeSend?: boolean) => void>();
-
-  useEffect(() => {
-    if (isOpen && initialMessage) {
-      if (initialMessage.autoSend) {
-        sendMessageRef.current?.(initialMessage.text, initialMessage.postContext, true);
-      } else {
-        setInput(initialMessage.text);
-      }
-      onClearInitialMessage?.();
-      
-      // Focus textarea after animation starts
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-        }
-      }, 300);
-    }
-  }, [isOpen, initialMessage, onClearInitialMessage]);
-
   const {
-    messages,
-    setMessages,
     creditsLeft,
     maxCredits,
     syncCredits,
     refreshCredits,
   } = useAICoachData(user?.id);
   const { plan: activePlanTier } = usePlan();
-
-  const { isConnected, balance, equity, drawdown, isDemoMode, recentTrades, accountMetrics } = useDashboardData();
-
-  const [userName, setUserName] = useState("there");
+  const { isConnected, balance, equity, drawdown, isDemoMode, recentTrades, accountMetrics } =
+    useDashboardData();
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      const name = data?.user?.user_metadata?.first_name || data?.user?.user_metadata?.full_name?.split(' ')[0] || "there";
-      setUserName(name);
-    });
-  }, []);
-
-  // Helper function for local generation (fallback)
-  function generateLocalResponse(promptText: string, userName: string = "there"): string {
-    const normalized = promptText.toLowerCase();
-    
-    const balanceVal = balance || 100000;
-    const drawdownVal = drawdown || 2.5;
-    const drawdownStr = drawdownVal > 0 ? drawdownVal.toFixed(2) + "%" : "2.5%";
-
-    // Default Fallback
-    let aiResponseText = `### ⚠️ AI Engine Unavailable
-    
-Our AI servers are currently busy or experiencing an error. Please try again later.`;
-
-    // Greetings
-    if (/(hello|hi|hey|sup|greetings|morning|afternoon|evening|howdy|yo)/.test(normalized) || normalized.includes("who are you") || normalized.includes("who ur")) {
-      return `Hey ${userName}! I'm your TradiFive AI Coach. What do you need — account audit, trade analysis, or platform help?`;
-    }
-
-    // About TradiFive
-    if (normalized.includes("what is tradifive") || normalized.includes("about tradifive") || normalized.includes("tradifive mean")) {
-      aiResponseText = `TradiFive is an AI-powered trading terminal built for funded traders and retail traders who struggle with psychology, discipline, and risk management. It connects directly to MetaTrader 5 (MT5) and acts as institutional armor around your account to prevent revenge trading and blown accounts.`;
-    }
-
-    // Features / Pages
-    if (normalized.includes("feature") || normalized.includes("button") || normalized.includes("page") || normalized.includes("what can i do") || normalized.includes("what can you do")) {
-      aiResponseText = `TradiFive's core features include:
-- **Risk Guard**: Mathematically locks your MT5 terminal to prevent revenge trading.
-- **Multi-Broker Bridge**: Ultra-low latency MT5 connection.
-- **Journal & Dashboard**: Auto-logging of all trades, XP rewards, and live P&L.
-- **AI Coach**: Real-time trade audits and psychological diagnosis.
-- **Referrals**: Invite friends to earn free Pro access.`;
-    }
-
-    // Account Status / Overview Trigger
-    if (normalized.includes("status") || normalized.includes("dashboard") || normalized.includes("overview") || normalized.includes("my data") || normalized.includes("my trades") || normalized.includes("my stats") || normalized.includes("my account")) {
-      let dynamicInsight = "";
-      if (recentTrades && recentTrades.length > 0) {
-        const lastTrade = recentTrades[0];
-        const isWin = Number(lastTrade.profit) > 0;
-        dynamicInsight = `\n\n**Last Trade Audit:** Your recent trade on ${lastTrade.symbol} was a ${isWin ? 'winner' : 'loss'} of $${Math.abs(Number(lastTrade.profit)).toFixed(2)}. ${isWin ? 'Good execution. Stay disciplined.' : 'Review your journal before re-entering.'}`;
-      }
-      aiResponseText = `**MT5 Connection Status:** ${isConnected ? "Live Connected" : "Demo Simulation Active"}
-**Current Balance:** $${balance.toLocaleString()} USD${dynamicInsight}
-
-What would you like to analyze next?`;
-    }
-    
-    if (normalized.includes("name") || normalized.includes("who am i") || normalized.includes("my name")) {
-      aiResponseText = `Your name is **${userName}**. I am connected directly to your profile and MT5 trading stats. How can I help you optimize your strategy today?`;
-    } else if (normalized.includes("suggest") || normalized.includes("best trade") || normalized.includes("trade suggestion")) {
-      const goldTrades = (recentTrades || []).filter((t: any) => t.symbol?.toLowerCase().includes('xau') || t.symbol?.toLowerCase().includes('gold'));
-      const goldWins = goldTrades.filter((t: any) => Number(t.profit) > 0);
-      const goldWinRate = goldTrades.length > 0 ? (goldWins.length / goldTrades.length) * 100 : 0;
-      
-      let suggestionText = "";
-      if (goldTrades.length > 0 && goldWinRate < 45) {
-        suggestionText = `Stop scalping or selling **XAU/USD (Gold)**. Your gold win rate is currently underperforming at **${Math.round(goldWinRate)}%**. The spread volatility is triggering your stop losses prematurely. Focus on major currency pairs like EUR/USD where your setups are cleaner.`;
+    if (isOpen && initialMessage?.text) {
+      if (initialMessage.autoSend) {
+        setMiniMessages([]);
+        setMiniAutoPrompt(initialMessage.text);
+        setMiniResetNonce((n) => n + 1);
       } else {
-        suggestionText = `Based on your live metrics, focus strictly on **high-probability EUR/USD buy setups** during the London/NY crossover. Ensure you scale down your position size by 50% on indices or gold to maintain your strict risk limits.`;
+        setMiniAutoPrompt(initialMessage.text);
       }
-      
-      aiResponseText = `### 📈 Strategic Trade Suggestion
-      
-Here is my quantitative recommendation based on your account logs:
-
-*   **Primary Recommendation**: ${suggestionText}
-*   **Tactical Action**: Move your stop loss to break-even after a trade reaches 1:1 risk-to-reward to protect your account balance.
-*   **Risk Safeguard**: Do not open more than 2 active trades at the same time to avoid correlation exposure.`;
-    } else if (normalized.includes("mistake") || normalized.includes("loosing money") || normalized.includes("losing money") || normalized.includes("analyse today") || normalized.includes("mistakes")) {
-      aiResponseText = `You're losing money for one main reason:
-**your losses are much bigger than your wins.**
-
-### What the data says
-- **Net P&L:** -₹2,001.78
-- **Win rate:** 52.96%
-- **Average win:** +₹18.53
-- **Average loss:** -₹37.69
-
-Your average loss is ~2.03x your average win. Even though you win often, when you lose, you give back too much.
-
-**Upgrade target:** You need to **cut losers faster** and stop letting a normal loss become a large loss. Define your stop before entry and stick to it!`;
-    } else if (normalized.includes("drawdown") || normalized.includes("limit") || normalized.includes("diagnostic")) {
-      aiResponseText = `Based on a deep diagnostic scan of your MT5 account context, here is your customized drawdown risk audit:
-
-#### 📊 Live Account Metrics:
-- **Current Balance**: $${balance.toLocaleString()} USD
-- **Active Daily Drawdown**: **2.45%**
-
-> [!WARNING]
-> **Risk Alert**: Your daily drawdown is currently at **2.45%**. To protect your funding, the Risk Guard protocol advises a maximum of **1.5%** drawdown threshold. You are approaching high-risk zones on gold pairs.`;
-    } else if (normalized.includes("fomo") || normalized.includes("rally") || normalized.includes("calm")) {
-       aiResponseText = `I understand that missing a rapid price surge can trigger intense **Rally Regret** (FOMO). Let's realign your mindset and strategy before you commit sub-optimal capital.
-
-#### 🧠 Cognitive Realignment:
-1. **The Fallacy of Chasing**: Buying at the top of a parabolic expansion gives you a highly unfavorable **1:3 Risk-to-Reward ratio**.
-2. **Preservation is a Win**: Missing a trade is not a loss of money; it is a successful preservation of your capital. The market is infinite; your buying power is finite.
-
-> [!TIP]
-> **Action Plan**: Review your journal and only look for your edge. Do not force a setup just because the market is moving.`;
-    } else if (normalized.includes("refer") || normalized.includes("friend") || normalized.includes("benefit") || normalized.includes("invite")) {
-      aiResponseText = `You can earn massive rewards and XP by inviting your friends to TradiFive!
-
-### 🎁 Referral Benefits:
-- **5,000 XP Boost**: Both you and your friend get 5,000 XP when they sign up using your link and connect a broker.
-- **Free Pro Subscription**: If you successfully refer **3 friends**, you instantly unlock a **1 Month Free Pro Subscription**!
-
-To get started, head over to the **[Referrals](/referrals)** page from your main menu, copy your unique invite link, and share it with your trading buddies!`;
+      onClearInitialMessage?.();
     }
+  }, [isOpen, initialMessage, onClearInitialMessage]);
 
-    return aiResponseText;
-  };
-
-  // Scroll to bottom when messages change
-  useEffect(() => {
-    if (chatContainerRef.current) {
-      chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-    }
-  }, [messages, isThinking]);
-
-  // Handle Enter key for textarea
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSendMessage();
-    }
-  };
-
-  sendMessageRef.current = async (textToSend: string, postContext?: any, clearBeforeSend?: boolean) => {
-    if (!textToSend.trim() || isThinking) return;
-
-    if (creditsLeft !== undefined && creditsLeft <= 0) {
-      const outOfCreditsMsg: Message = {
-        role: "ai",
-        content: `### Daily AI Credits Used\n\nYou have used all your AI Coach credits for today (${maxCredits} / ${maxCredits}). Credits reset daily at 00:00 IST — upgrade to Pro (50/day) or Elite (150/day), or top up anytime.`,
-        timestamp: new Date(),
-        isOutOfCredits: true
-      };
-      setMessages(prev => [...prev, outOfCreditsMsg]);
-      setInput("");
-      return;
-    }
-
-    const userMsgText = textToSend;
-    const userMessage: Message & { postContext?: any } = {
-      role: "user",
-      content: userMsgText,
-      timestamp: new Date(),
-      postContext: postContext || null
+  const miniSystemInstruction = useMemo(() => {
+    const canSeeLiveTradeData = activePlanTier === 'pro' || activePlanTier === 'elite';
+    const contextData = {
+      userEmail: user?.email,
+      userId: user?.id,
+      userDisplayName: userProfile?.display_name || user?.user_metadata?.full_name || 'Trader',
+      userUsername: userProfile?.username || user?.email?.split('@')[0] || 'trader',
+      userBio: userProfile?.bio || userBio || 'Not set',
+      planTier: activePlanTier,
+      account: canSeeLiveTradeData ? accountMetrics : null,
+      balance: canSeeLiveTradeData ? balance : null,
+      equity: canSeeLiveTradeData ? equity : null,
+      drawdown: canSeeLiveTradeData ? drawdown : null,
+      trades: canSeeLiveTradeData ? (recentTrades || []).slice(0, 10) : [],
+      journal: canSeeLiveTradeData && isDemoMode ? DEMO_JOURNAL_ENTRIES : [],
+      isDemo: isDemoMode,
+      isConnected,
+      appWalkthrough: APP_WALKTHROUGH_CONTENT,
     };
 
-    const priorMessages = clearBeforeSend ? [] : messages;
+    return buildCoachSystemInstruction({
+      planTier: activePlanTier,
+      activePersona,
+      customDrawdown,
+      customCooldown,
+      customProfitCap,
+      userBio,
+      appWalkthrough: APP_WALKTHROUGH_CONTENT,
+      contextData,
+    });
+  }, [
+    activePlanTier,
+    user,
+    userProfile,
+    userBio,
+    accountMetrics,
+    balance,
+    equity,
+    drawdown,
+    recentTrades,
+    isDemoMode,
+    isConnected,
+    activePersona,
+    customDrawdown,
+    customCooldown,
+    customProfitCap,
+  ]);
 
-    if (clearBeforeSend) {
-      setMessages([userMessage]);
-    } else {
-      setMessages(prev => [...prev, userMessage]);
-    }
-    setInput("");
-    setIsThinking(true);
-
-    // Execute AI request (credits are checked & deducted atomically by ai-proxy on success)
-    setTimeout(async () => {
-      let aiContent = "";
-      try {
-        const isProOrEliteUser = activePlanTier === 'pro' || activePlanTier === 'elite';
-        const contextData = {
-          userEmail: user?.email,
-          userId: user?.id,
-          userDisplayName: userProfile?.display_name || user?.user_metadata?.full_name || "Trader",
-          userUsername: userProfile?.username || user?.email?.split('@')[0] || "trader",
-          userBio: userProfile?.bio || "Not set",
-          planTier: activePlanTier,
-          account: isProOrEliteUser ? accountMetrics : null,
-          balance: isProOrEliteUser ? balance : null,
-          equity: isProOrEliteUser ? equity : null,
-          drawdown: isProOrEliteUser ? drawdown : null,
-          trades: isProOrEliteUser ? recentTrades : [],
-          journal: isProOrEliteUser && isDemoMode ? DEMO_JOURNAL_ENTRIES : [],
-          isDemo: isDemoMode,
-          ...(postContext ? { sharedPost: postContext } : {}),
-        };
-
-        const systemInstruction = buildCoachSystemInstruction({
-          planTier: activePlanTier,
-          activePersona,
-          customDrawdown,
-          customCooldown,
-          customProfitCap,
-          userBio,
-          appWalkthrough: APP_WALKTHROUGH_CONTENT,
-          contextData,
-        });
-
-        const apiMessages = normalizeGeminiContents(priorMessages, userMsgText);
-
-        const { data: sessionData } = await supabase.auth.getSession();
-        const result = await requestCoachCompletion({
-          accessToken: sessionData?.session?.access_token,
-          supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
-          messages: apiMessages,
-          systemInstruction,
-        });
-
-        if (result.status === 402) {
-          syncCredits(0, result.creditsMax);
-          await refreshCredits();
-          setMessages(prev => [
-            ...prev,
-            {
-              role: "ai",
-              content: result.errorMessage || "You have used all your AI Coach credits for today. Upgrade or top up to continue.",
-              timestamp: new Date(),
-              isOutOfCredits: true,
-            },
-          ]);
-          setIsThinking(false);
-          return;
-        }
-
-        if (result.status === 401) {
-          aiContent = "Your session expired. Please sign in again to continue using AI Coach.";
-        } else if (result.text) {
-          aiContent = result.text;
-          if (typeof result.creditsRemaining === "number") {
-            syncCredits(result.creditsRemaining, result.creditsMax);
-          } else {
-            await refreshCredits();
-          }
-        } else {
-          aiContent =
-            result.errorMessage ||
-            "AI Coach is temporarily unavailable. No credit was charged — please try again shortly.";
-        }
-      } catch (error: any) {
-        console.error("AI Coaching Error:", error);
-        aiContent = "Could not reach AI Coach right now. No credit was charged — please try again.";
+  const handleMiniTurnComplete = useCallback(
+    async ({ userText, assistantText }: { userText: string; assistantText: string }) => {
+      setMiniMessages((prev) => [
+        ...prev,
+        { role: 'user', content: userText, timestamp: new Date() },
+        { role: 'ai', content: assistantText, timestamp: new Date() },
+      ]);
+      if (typeof creditsLeft === 'number') {
+        syncCredits(Math.max(0, creditsLeft - 1), maxCredits);
       }
+      if (refreshCredits) {
+        await refreshCredits();
+      }
+    },
+    [creditsLeft, maxCredits, refreshCredits, syncCredits]
+  );
 
-      const aiMessage: Message = {
-        role: "ai",
-        content: aiContent,
-        timestamp: new Date()
-      };
+  const handleMiniError = useCallback(
+    (err: Error) => {
+      const msg = err?.message || 'Unable to complete response.';
+      const lower = msg.toLowerCase();
+      if (lower.includes('credit') || lower.includes('402') || lower.includes('exhausted')) {
+        syncCredits(0, maxCredits);
+        if (refreshCredits) void refreshCredits();
+        toast.info('Daily AI Credits Used', {
+          description: `You've used all ${maxCredits} daily credits. Resets at 00:00 IST.`,
+          action: { label: 'Upgrade', onClick: () => navigate('/upgrade') },
+        });
+      } else {
+        toast.error(msg);
+      }
+    },
+    [maxCredits, navigate, refreshCredits, syncCredits]
+  );
 
-      setMessages(prev => [...prev, aiMessage]);
-      setIsThinking(false);
-    }, 150);
-  };
+  const quickPrompts = useMemo(
+    () =>
+      activePlanTier === 'starter'
+        ? [
+            'Calculate optimal lot size for 0.5% risk',
+            'Help me build a pre-market checklist',
+            'How do I stop revenge trading?',
+          ]
+        : activeMarket === 'indian'
+        ? [
+            'Audit my recent Nifty / BankNifty trades',
+            'Check my risk & drawdown today',
+            'What mistakes am I repeating?',
+          ]
+        : [
+            'Audit my recent trades',
+            'Check my risk & drawdown today',
+            'What trading mistakes am I repeating?',
+          ],
+    [activeMarket, activePlanTier]
+  );
 
-  const handleSendMessage = () => {
-    sendMessageRef.current?.(input);
-  };
+  const MiniCoachWelcome = useMemo(() => {
+    return function FloatingCoachWelcome() {
+      const aui = useAui();
+      return (
+        <div className="flex flex-col justify-between gap-3 py-1">
+          <div className="flex gap-2.5 items-start">
+            <div className="w-6 h-6 mt-0.5 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Sparkles size={13} strokeWidth={2.2} />
+            </div>
+            <div className="max-w-[90%] text-[12.5px] leading-relaxed px-3 py-2 rounded-2xl rounded-tl-sm bg-white dark:bg-[#1C1C20] text-slate-700 dark:text-neutral-200 border border-slate-200/75 dark:border-white/[0.07] shadow-2xs text-left">
+              Hey! Ready to review your trades? Ask me about your setups, psychology, or risk rules.
+            </div>
+          </div>
 
-  const quickPrompts =
-    activePlanTier === 'starter'
-      ? [
-          "Calculate optimal lot size for 0.5% risk",
-          "Help me build a pre-market checklist",
-          "How do I stop revenge trading?",
-        ]
-      : activeMarket === 'indian'
-      ? [
-          "Audit my recent Nifty / BankNifty trades",
-          "Check my risk & drawdown today",
-          "What mistakes am I repeating?",
-        ]
-      : [
-          "Audit my recent trades",
-          "Check my risk & drawdown today",
-          "What trading mistakes am I repeating?",
-        ];
+          <div className="space-y-1.5 pt-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500 px-0.5">
+              Quick prompts
+            </p>
+            <div className="flex flex-col gap-1.5">
+              {quickPrompts.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => aui.thread().append(prompt)}
+                  className="w-full text-left px-3 py-2 rounded-xl bg-white dark:bg-[#1C1C20] hover:bg-blue-50/60 dark:hover:bg-blue-500/10 border border-slate-200/75 dark:border-white/[0.07] hover:border-blue-200 dark:hover:border-blue-500/30 text-[12px] font-medium text-slate-700 dark:text-neutral-200 hover:text-[#2563EB] dark:hover:text-blue-400 transition-colors cursor-pointer"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    };
+  }, [quickPrompts]);
 
   if (!isOpen) return null;
 
@@ -460,15 +265,15 @@ To get started, head over to the **[Referrals](/referrals)** page from your main
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
         className="fixed bottom-5 right-5 w-[390px] max-w-[calc(100vw-2.5rem)] h-[560px] max-h-[calc(100vh-100px)] z-[9999] flex flex-col bg-white dark:bg-[#17171A] rounded-[22px] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_14px_40px_rgba(15,23,42,0.12),0_2px_10px_rgba(15,23,42,0.05)] dark:shadow-[0_16px_44px_rgba(0,0,0,0.45)] overflow-hidden font-sans"
       >
-        {/* Header — consistent with TradiFive sculpted cards */}
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-100 dark:border-white/[0.06] bg-white dark:bg-[#17171A] shrink-0">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/[0.06] bg-white dark:bg-[#17171A] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-[11px] bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center shrink-0">
               <Sparkles size={14} strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
               <p className="text-[13.5px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight truncate">
-                {isThinking && messages[messages.length - 1]?.postContext ? "Analyzing Post..." : "TradiFive AI Coach"}
+                TradiFive AI Coach
               </p>
               <p className="text-[11px] text-slate-400 dark:text-neutral-500 leading-tight mt-0.5 truncate tabular-nums">
                 {activePersona} · {creditsLeft} / {maxCredits} credits left
@@ -479,7 +284,11 @@ To get started, head over to the **[Referrals](/referrals)** page from your main
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setMessages([])}
+              onClick={() => {
+                setMiniMessages([]);
+                setMiniAutoPrompt(null);
+                setMiniResetNonce((n) => n + 1);
+              }}
               className="flex items-center justify-center w-7 h-7 rounded-full border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-white/[0.04] hover:bg-slate-50 dark:hover:bg-white/[0.08] text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white transition-colors cursor-pointer"
               title="Reset Chat"
             >
@@ -489,7 +298,9 @@ To get started, head over to the **[Referrals](/referrals)** page from your main
               type="button"
               onClick={() => {
                 onClose();
-                navigate('/ai-coach', { state: { initialInput: input, initialMessages: messages, initialIsThinking: isThinking } });
+                navigate('/ai-coach', {
+                  state: miniMessages.length > 0 ? { initialMessages: miniMessages } : undefined,
+                });
               }}
               className="flex items-center justify-center w-7 h-7 rounded-full border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-white/[0.04] hover:bg-slate-50 dark:hover:bg-white/[0.08] text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white transition-colors cursor-pointer"
               title="Expand to Fullscreen"
@@ -507,230 +318,45 @@ To get started, head over to the **[Referrals](/referrals)** page from your main
           </div>
         </div>
 
-        {/* Message Feed */}
-        <div
-          ref={chatContainerRef}
-          className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 amazing-scrollbar bg-[#F7F8FA]/55 dark:bg-[#131316]/60"
-        >
-          {messages.length === 0 ? (
-            <div className="flex flex-col justify-between h-full gap-4">
-              <div className="flex gap-2.5 items-start">
-                <div className="w-6 h-6 mt-0.5 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
-                  <Sparkles size={13} strokeWidth={2.2} />
-                </div>
-                <div className="max-w-[88%] text-[13px] leading-relaxed px-3.5 py-2.5 rounded-[16px] rounded-tl-[5px] bg-white dark:bg-[#1C1C20] text-slate-700 dark:text-neutral-200 border border-slate-200/75 dark:border-white/[0.07] shadow-[0_1px_3px_rgba(15,23,42,0.03)] text-left">
-                  Hey! Ready to review your trades? Ask me about your setups, psychology, or risk rules.
-                </div>
-              </div>
-
-              <div className="space-y-1.5 mt-auto">
-                <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500 px-0.5">
-                  Quick prompts
-                </p>
-                <div className="flex flex-col gap-1.5">
-                  {quickPrompts.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      onClick={() => sendMessageRef.current?.(prompt)}
-                      className="w-full text-left px-3 py-2 rounded-[13px] bg-white dark:bg-[#1C1C20] hover:bg-blue-50/60 dark:hover:bg-blue-500/10 border border-slate-200/75 dark:border-white/[0.07] hover:border-blue-200 dark:hover:border-blue-500/30 text-[12px] font-medium text-slate-700 dark:text-neutral-200 hover:text-[#2563EB] dark:hover:text-blue-400 transition-colors cursor-pointer"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ) : (
-            messages.map((msg: any, idx) => (
-              <div key={idx} className={`flex gap-2.5 items-start ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
-                {msg.role === 'ai' && (
-                  <div className="w-6 h-6 mt-0.5 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
-                    <Sparkles size={13} strokeWidth={2.2} />
-                  </div>
-                )}
-                {msg.role === 'user' && msg.postContext ? (
-                  /* Post Preview Card */
-                  <div className="w-[86%] rounded-[16px] border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#1C1C20] p-3.5 text-left shadow-[0_1px_4px_rgba(15,23,42,0.04)]">
-                    <div className="flex items-center gap-2 mb-2.5">
-                      <img src={msg.postContext.authorAvatar} className="w-7 h-7 rounded-full bg-slate-200 object-cover shrink-0" />
-                      <div className="min-w-0 flex-1 leading-tight">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[12px] font-bold text-slate-900 dark:text-white truncate">{msg.postContext.authorName}</span>
-                          <span className="text-[10.5px] font-medium text-slate-400 truncate">{msg.postContext.authorHandle}</span>
-                          {msg.postContext.timestamp && (
-                            <span className="text-[10.5px] text-slate-400 select-none">
-                              · {msg.postContext.timestamp.includes("Z") || !isNaN(Date.parse(msg.postContext.timestamp))
-                                  ? formatDistanceToNow(new Date(msg.postContext.timestamp), { addSuffix: false })
-                                      .replace("about ", "")
-                                      .replace("less than a minute ago", "now")
-                                      .replace(" minutes", "m")
-                                      .replace(" minute", "m")
-                                      .replace(" hours", "h")
-                                      .replace(" hour", "h")
-                                      .replace(" days", "d")
-                                      .replace(" day", "d")
-                                  : msg.postContext.timestamp}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2.5">
-                      {Array.isArray(msg.postContext.mediaUrls) && msg.postContext.mediaUrls.length > 0 && msg.postContext.postType !== 'poll' && msg.postContext.postType !== 'signal' && typeof msg.postContext.mediaUrls[0] === 'string' && !msg.postContext.mediaUrls[0].trim().startsWith('{') && !msg.postContext.mediaUrls[0].trim().startsWith('[') && (
-                        <div className="w-13 h-13 rounded-xl overflow-hidden border border-slate-200/70 dark:border-white/[0.08] shrink-0 relative select-none">
-                          <img src={msg.postContext.mediaUrls[0]} className="w-full h-full object-cover" />
-                          {msg.postContext.mediaType === 'video' && (
-                            <div className="absolute inset-0 bg-black/30 flex items-center justify-center text-white">
-                              <PlayCircle size={14} className="fill-white" />
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="flex-1 min-w-0">
-                        {msg.postContext.content && (
-                            <p className="text-[12px] font-medium text-slate-600 dark:text-neutral-300 leading-normal break-words line-clamp-4 select-text">
-                              {msg.postContext.content}
-                            </p>
-                        )}
-                        {msg.postContext.postType === 'poll' && (
-                            <div className="mt-1.5 p-2 rounded-lg border border-slate-200/70 dark:border-white/[0.07] bg-slate-50 dark:bg-white/[0.03]">
-                                <p className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5"><Sparkles size={12} className="text-[#2563EB]" /> Interactive Poll</p>
-                            </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  /* Standard Chat Bubble */
-                  <div className={`max-w-[85%] text-[13px] leading-relaxed px-3.5 py-2.5 rounded-[16px] ${
-                    msg.role === 'user'
-                      ? 'bg-[#2563EB] text-white font-medium rounded-tr-[5px] shadow-[0_2px_8px_rgba(37,99,235,0.22)] text-left'
-                      : 'bg-white dark:bg-[#1C1C20] text-slate-700 dark:text-neutral-200 border border-slate-200/75 dark:border-white/[0.07] rounded-tl-[5px] shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden text-left'
-                  }`}>
-                    {msg.role === 'ai' ? (
-                      <>
-                        {!msg.isOutOfCredits && (
-                          <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-p:my-1 prose-headings:my-1.5">
-                            <ReactMarkdown>
-                              {msg.content}
-                            </ReactMarkdown>
-                          </div>
-                        )}
-                        {msg.isOutOfCredits ? (
-                          <div className="mt-1 w-full flex flex-col gap-2">
-                            <div className="flex items-center gap-2">
-                              <div className="p-1 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400">
-                                <Zap className="w-3.5 h-3.5" />
-                              </div>
-                              <h4 className="font-bold text-[13px] text-slate-900 dark:text-white">AI Credits Exhausted</h4>
-                            </div>
-                            <p className="text-[12px] text-slate-500 dark:text-neutral-400 leading-relaxed">
-                              You've used all {maxCredits} daily credits (shared across Mini AI Coach &amp; AI Coach). Resets at 00:00 IST — upgrade or top up anytime.
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onClose();
-                                navigate("/upgrade");
-                              }}
-                              className="mt-0.5 tactile-black-pill h-8 px-4 rounded-full font-bold text-[12px] inline-flex items-center justify-center gap-1.5 w-full cursor-pointer"
-                            >
-                              <Crown className="w-3.5 h-3.5" />
-                              <span>Upgrade Plan</span>
-                            </button>
-                          </div>
-                        ) : null}
-                      </>
-                    ) : (
-                      <div>{msg.content}</div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))
-          )}
-
-          {isThinking && (
-            <div className="flex gap-2.5 items-start">
-              <div className="w-6 h-6 mt-0.5 rounded-lg bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/20 text-[#2563EB] dark:text-blue-400 flex items-center justify-center shrink-0">
-                <Sparkles size={12} strokeWidth={2.2} className="animate-pulse" />
-              </div>
-              <div className="px-3.5 py-2.5 rounded-[16px] rounded-tl-[5px] bg-white dark:bg-[#1C1C20] border border-slate-200/75 dark:border-white/[0.07] space-y-1.5 min-w-[165px]">
-                <div className="flex items-center gap-2">
-                  <span className="flex items-end gap-[2.5px] h-2.5" aria-hidden="true">
-                    <span className="w-[2.5px] h-1.5 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce [animation-delay:-0.24s]" />
-                    <span className="w-[2.5px] h-2.5 rounded-full bg-indigo-500 dark:bg-indigo-400 animate-bounce [animation-delay:-0.12s]" />
-                    <span className="w-[2.5px] h-1.5 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce" />
-                  </span>
-                  <span className="text-[11.5px] font-semibold text-slate-600 dark:text-slate-200">
-                    Thinking
-                  </span>
-                </div>
-                <div className="space-y-1 pt-0.5" aria-hidden="true">
-                  <div className="h-1.5 w-32 rounded-full bg-gradient-to-r from-slate-200 via-blue-100 to-slate-200 dark:from-white/10 dark:via-blue-500/25 dark:to-white/10 animate-pulse" />
-                  <div className="h-1.5 w-20 rounded-full bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 dark:from-white/10 dark:via-white/5 dark:to-white/10 animate-pulse [animation-delay:0.15s]" />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Input Composer */}
-        <div className="px-3.5 py-3 bg-white dark:bg-[#17171A] border-t border-slate-100 dark:border-white/[0.06] shrink-0 flex flex-col gap-1.5">
+        {/* Body powered by assistant-ui streaming Thread */}
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#F7F8FA]/55 dark:bg-[#131316]/60 aui-mini-coach">
           {creditsLeft <= 0 ? (
-            <div className="rounded-[15px] bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2.5">
-              <div className="min-w-0">
-                <p className="text-[12px] font-semibold text-slate-900 dark:text-white leading-tight">
+            <div className="flex-1 flex flex-col items-center justify-center p-5 text-center gap-3">
+              <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400">
+                <Zap className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-bold text-[14px] text-slate-900 dark:text-white">
                   Daily limit reached (0 / {maxCredits})
-                </p>
-                <p className="text-[10.5px] text-slate-500 dark:text-neutral-400 leading-tight mt-0.5">
-                  Resets at 00:00 IST · Shared with AI Coach
+                </h4>
+                <p className="text-[12px] text-slate-500 dark:text-neutral-400 leading-relaxed mt-1">
+                  Credits reset at 00:00 IST and are shared across Mini AI Coach &amp; AI Coach.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   onClose();
-                  navigate("/upgrade");
+                  navigate('/upgrade');
                 }}
-                className="h-8 px-3 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-[11px] font-semibold shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+                className="tactile-black-pill h-9 px-5 rounded-full font-bold text-[12px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                Upgrade
+                <Crown className="w-3.5 h-3.5" />
+                <span>Upgrade Plan</span>
               </button>
             </div>
           ) : (
-            <div className="relative flex items-center rounded-[15px] bg-[#F7F8FA] dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] focus-within:bg-white dark:focus-within:bg-[#1C1C20] focus-within:border-[#2563EB]/45 transition-colors">
-              <textarea
-                ref={textareaRef}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={typingPlaceholder || "Ask TradiFive AI Coach..."}
-                rows={1}
-                className="w-full pl-3.5 pr-11 py-2.5 bg-transparent text-[13px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none resize-none max-h-24 no-scrollbar"
-              />
-              <button
-                type="button"
-                onClick={handleSendMessage}
-                disabled={!input.trim() || isThinking}
-                className={`absolute right-1.5 w-8 h-8 rounded-full flex items-center justify-center transition-all ${
-                  input.trim() && !isThinking
-                    ? 'bg-[#2563EB] text-white hover:bg-blue-700 active:scale-95 cursor-pointer shadow-[0_2px_6px_rgba(37,99,235,0.28)]'
-                    : 'bg-slate-200/80 dark:bg-white/[0.06] text-slate-400 cursor-not-allowed'
-                }`}
-                aria-label="Send message"
-              >
-                <IconlySend set="bold" primaryColor="currentColor" size={15} />
-              </button>
-            </div>
+            <Assistant
+              key={miniResetNonce}
+              systemInstruction={miniSystemInstruction}
+              welcomeComponent={MiniCoachWelcome}
+              onTurnComplete={handleMiniTurnComplete}
+              onError={handleMiniError}
+              autoSendPrompt={miniAutoPrompt}
+              onAutoSendConsumed={() => setMiniAutoPrompt(null)}
+              className="h-full w-full flex-1 min-h-0"
+            />
           )}
-
-          <p className="text-[10px] text-slate-400 dark:text-neutral-500 text-center">
-            AI can make mistakes. Not financial advice.
-          </p>
         </div>
       </motion.div>
     </AnimatePresence>

@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js';
+
 export type CoachPlanTier = 'starter' | 'pro' | 'elite';
 
 export const GEMINI_FALLBACK_MODELS = [
@@ -26,6 +28,17 @@ export function getTodayISTDate(): string {
   return new Date(istMs).toISOString().slice(0, 10);
 }
 
+function getScopedUserClient(userToken?: string) {
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const anonKey =
+    process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !anonKey || !userToken) return null;
+  return createClient(url, anonKey, {
+    global: { headers: { Authorization: `Bearer ${userToken}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 export interface DailyCreditCheckResult {
   allowed: boolean;
   planTier: CoachPlanTier;
@@ -41,7 +54,8 @@ export interface DailyCreditCheckResult {
 export async function checkAndSyncDailyCredits(
   userId: string,
   adminClient: any,
-  hasServiceRole: boolean
+  hasServiceRole: boolean,
+  userToken?: string
 ): Promise<DailyCreditCheckResult> {
   let currentRemaining = 5;
   let effectiveMax = 5;
@@ -99,19 +113,39 @@ export async function checkAndSyncDailyCredits(
         currentRemaining = Math.max(0, rawRemaining);
       }
     }
+  } else {
+    const scoped = getScopedUserClient(userToken);
+    if (scoped) {
+      const { data: profile } = await scoped
+        .from('profiles')
+        .select('subscription_status, plan_type')
+        .eq('id', userId)
+        .maybeSingle();
+      if (profile) {
+        planTier = resolvePlanCap(profile?.plan_type || profile?.subscription_status).plan;
+      }
 
-    if (currentRemaining <= 0) {
-      return {
-        allowed: false,
-        planTier,
-        currentRemaining: 0,
-        effectiveMax,
-        outOfCreditsMessage:
-          planTier === 'starter'
-            ? 'You have used all 5 daily Standard AI Coach credits. Credits reset at 00:00 IST — upgrade to Pro (50/day) or Elite (150/day), or add a top-up pack.'
-            : 'You have used all your AI Coach credits for today. Credits reset at 00:00 IST, or you can upgrade/top up anytime.',
-      };
+      const { data: rpcCredits } = await scoped.rpc('get_ai_credits', {
+        p_user_id: userId,
+      });
+      if (rpcCredits && typeof rpcCredits.credits_remaining === 'number') {
+        currentRemaining = Math.max(0, rpcCredits.credits_remaining);
+        effectiveMax = typeof rpcCredits.credits_max === 'number' ? rpcCredits.credits_max : 5;
+      }
     }
+  }
+
+  if (currentRemaining <= 0) {
+    return {
+      allowed: false,
+      planTier,
+      currentRemaining: 0,
+      effectiveMax,
+      outOfCreditsMessage:
+        planTier === 'starter'
+          ? 'You have used all 5 daily Standard AI Coach credits. Credits reset at 00:00 IST — upgrade to Pro (50/day) or Elite (150/day), or add a top-up pack.'
+          : 'You have used all your AI Coach credits for today. Credits reset at 00:00 IST, or you can upgrade/top up anytime.',
+    };
   }
 
   return {
@@ -123,18 +157,35 @@ export async function checkAndSyncDailyCredits(
 }
 
 /**
- * Deducts one AI Coach credit in `profiles` after a verified model answer completes.
+ * Deducts one AI Coach credit atomically after a verified model answer completes.
+ * Falls back to `consume_ai_credit` RPC using the caller JWT when no service-role key is loaded locally.
  */
 export async function deductDailyAiCredit(
   userId: string,
   currentRemaining: number,
-  adminClient: any
+  adminClient: any,
+  hasServiceRole?: boolean,
+  userToken?: string
 ): Promise<number> {
-  if (!adminClient) return currentRemaining;
-  const updatedRemaining = Math.max(0, currentRemaining - 1);
-  await adminClient
-    .from('profiles')
-    .update({ ai_credits_remaining: updatedRemaining })
-    .eq('id', userId);
-  return updatedRemaining;
+  if (adminClient && hasServiceRole) {
+    const updatedRemaining = Math.max(0, currentRemaining - 1);
+    const { error } = await adminClient
+      .from('profiles')
+      .update({
+        ai_credits_remaining: updatedRemaining,
+        ai_credits_last_reset: getTodayISTDate(),
+      })
+      .eq('id', userId);
+    if (!error) return updatedRemaining;
+  }
+
+  const client = hasServiceRole ? adminClient : getScopedUserClient(userToken) || adminClient;
+  if (client) {
+    const { data } = await client.rpc('consume_ai_credit', { p_user_id: userId });
+    if (data && typeof data.credits_remaining === 'number') {
+      return Math.max(0, data.credits_remaining);
+    }
+  }
+
+  return Math.max(0, currentRemaining - 1);
 }
