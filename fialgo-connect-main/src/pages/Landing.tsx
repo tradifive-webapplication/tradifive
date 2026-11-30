@@ -5799,13 +5799,8 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
           )}
         </div>
 
-        {/* 3 Luxury Architectural Tier Cards (Horizontal Swipe on Mobile, 3-Col Grid on Desktop) */}
-        <MobileCarouselShell
-          total={TIERS.length}
-          breakpoint="lg"
-          hintLabel="Slide plans"
-          trackClassName="flex lg:grid lg:grid-cols-3 overflow-x-auto lg:overflow-visible snap-x snap-mandatory gap-4 sm:gap-6 items-stretch pb-2 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0 no-scrollbar [&>*]:w-[84vw] [&>*]:max-w-[360px] [&>*]:shrink-0 [&>*]:snap-center lg:[&>*]:w-auto lg:[&>*]:max-w-none"
-        >
+        {/* 3 Luxury Architectural Tier Cards (Locked Vertical Stack on Mobile, 3-Col Grid on Desktop) */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-stretch touch-pan-y w-full">
           {TIERS.map((tier, idx) => {
             const isObsidian = tier.variant === "obsidian";
             const isChampagne = tier.variant === "champagne";
@@ -5995,7 +5990,7 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
               </motion.div>
             );
           })}
-        </MobileCarouselShell>
+        </div>
 
         <p className="text-center mt-6 sm:mt-10 text-[12px] sm:text-[12.5px] font-medium text-slate-400">
           No credit card required to start · Instant MT5 read/execute access · Cancel anytime in 1 click
