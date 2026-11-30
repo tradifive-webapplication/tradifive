@@ -1638,24 +1638,24 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
           {renderConsoleSidebarContent(isSidebarCollapsed, false)}
         </motion.div>
 
-        {/* AI CONSOLE MOBILE HISTORY DRAWER — Slide-over overlay (never squishes chat) */}
+        {/* AI CONSOLE MOBILE HISTORY DRAWER — Contained inside AI Coach page card */}
         <AnimatePresence>
           {!isSidebarCollapsed && (
-            <div className="fixed inset-0 z-50 md:hidden flex">
+            <div className="absolute inset-0 z-30 md:hidden flex overflow-hidden">
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 onClick={() => setIsSidebarCollapsed(true)}
-                className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+                className="absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]"
               />
               <motion.aside
                 initial={{ x: "-100%" }}
                 animate={{ x: 0 }}
                 exit={{ x: "-100%" }}
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="relative z-10 w-[285px] max-w-[84vw] h-full bg-white dark:bg-[#141417] border-r border-slate-200/80 dark:border-white/[0.08] shadow-2xl flex flex-col overflow-hidden"
+                className="relative z-10 w-[275px] max-w-[82%] h-full bg-white dark:bg-[#141417] border-r border-slate-200/80 dark:border-white/[0.08] shadow-2xl flex flex-col overflow-hidden"
               >
                 {renderConsoleSidebarContent(false, true)}
               </motion.aside>
