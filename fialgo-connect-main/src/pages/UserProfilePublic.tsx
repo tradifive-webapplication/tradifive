@@ -860,29 +860,22 @@ export default function UserProfilePublic() {
       const user1_id = authUser.id < targetId ? authUser.id : targetId;
       const user2_id = authUser.id > targetId ? authUser.id : targetId;
       const { data: existing } = await supabase
-        .from('dm_conversations').select('id')
+        .from('dm_conversations').select('id, last_message_id')
         .eq('user1_id', user1_id).eq('user2_id', user2_id).maybeSingle();
-      if (existing) {
+      if (existing?.last_message_id) {
         navigate(`/inbox?conv=${existing.id}&partnerId=${targetId}&focus=true`);
         return;
       }
       const { data: existingReversed } = await supabase
-        .from('dm_conversations').select('id')
+        .from('dm_conversations').select('id, last_message_id')
         .eq('user1_id', user2_id).eq('user2_id', user1_id).maybeSingle();
-      if (existingReversed) {
+      if (existingReversed?.last_message_id) {
         navigate(`/inbox?conv=${existingReversed.id}&partnerId=${targetId}&focus=true`);
         return;
       }
-      const { data: created, error } = await supabase
-        .from('dm_conversations')
-        .insert({ user1_id, user2_id, last_message_at: new Date().toISOString() })
-        .select().single();
-      if (error) {
-        console.error(error);
-        navigate(`/inbox?partnerId=${targetId}&focus=true`);
-        return;
-      }
-      navigate(`/inbox?conv=${created.id}&partnerId=${targetId}&focus=true`);
+      // Do NOT pre-create an empty dm_conversations row before a message is actually sent.
+      // Inbox creates & displays the conversation only once the user sends their first message.
+      navigate(`/inbox?partnerId=${targetId}&focus=true`);
     } catch (err) {
       console.error('Error starting conversation:', err);
       navigate('/inbox');

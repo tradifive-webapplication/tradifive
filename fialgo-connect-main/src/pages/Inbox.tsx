@@ -127,13 +127,15 @@ export default function InboxPage() {
   const messageEndRef = useRef<HTMLDivElement>(null);
   const chatInputRef = useRef<HTMLInputElement>(null);
 
+  const partnerIdParam = searchParams.get('partnerId');
+
   const {
     conversations: dbConversations,
     messages: dbMessages,
     loading: inboxLoading,
     sendMessage,
     refetchConversations
-  } = useInboxData(user?.id, activeConvId || null);
+  } = useInboxData(user?.id, activeConvId || null, partnerIdParam);
 
   const displayedConversations = dbConversations;
 
@@ -297,34 +299,43 @@ export default function InboxPage() {
     loading: false
   });
 
-  // Set active conversation: URL param takes priority, then first conversation
+  // Set active conversation: URL param (?conv or ?partnerId) takes priority, then first real conversation
   useEffect(() => {
     const convParam = searchParams.get('conv');
-    const partnerIdParam = searchParams.get('partnerId');
+    const pIdParam = searchParams.get('partnerId');
     if (convParam) {
       if (convParam !== activeConvId) {
         setActiveConvId(convParam);
+        setMobileView("chat");
+      }
+    } else if (pIdParam) {
+      const existingForPartner = dbConversations.find((c) => c.partnerId === pIdParam);
+      const nextId = existingForPartner ? existingForPartner.id : 'direct';
+      if (activeConvId !== nextId) {
+        setActiveConvId(nextId);
         setMobileView("chat");
       }
     } else if (dbConversations.length > 0 && !activeConvId) {
       setActiveConvId(dbConversations[0].id);
     }
 
-    if (partnerIdParam) {
+    if (pIdParam) {
       supabase
         .from('profiles')
         .select('*')
-        .eq('id', partnerIdParam)
+        .eq('id', pIdParam)
         .maybeSingle()
         .then(({ data }) => {
           if (data) setPartnerFallback(data);
         });
+    } else if (!convParam) {
+      setPartnerFallback(null);
     }
   }, [dbConversations, searchParams, activeConvId]);
 
   // Auto-focus chat input when navigated with focus=true or conv
   useEffect(() => {
-    const shouldFocus = searchParams.get('focus') === 'true' || searchParams.get('conv');
+    const shouldFocus = searchParams.get('focus') === 'true' || searchParams.get('conv') || searchParams.get('partnerId');
     if (shouldFocus) {
       const timer = setTimeout(() => {
         chatInputRef.current?.focus();
@@ -336,7 +347,8 @@ export default function InboxPage() {
   // Only reset to first conversation if activeConvId is completely unset or invalid
   useEffect(() => {
     const convParam = searchParams.get('conv');
-    if (convParam) return; // Don't override URL-specified conversation
+    const pIdParam = searchParams.get('partnerId');
+    if (convParam || pIdParam) return; // Don't override URL-specified conversation or profile draft
     const isCurrentValid = displayedConversations.some(c => c.id === activeConvId);
     if (displayedConversations.length > 0 && !isCurrentValid && !activeConvId) {
       setActiveConvId(displayedConversations[0].id);
@@ -364,22 +376,23 @@ export default function InboxPage() {
     };
   }, [navigate]);
 
-  const foundConv = dbConversations.find(c => c.id === activeConvId);
+  const foundConv = dbConversations.find(c => c.id === activeConvId)
+    || (partnerIdParam ? dbConversations.find(c => c.partnerId === partnerIdParam) : undefined);
   const activeConv: any = foundConv || (partnerFallback ? {
     id: activeConvId || searchParams.get('conv') || 'direct',
-    name: partnerFallback.display_name || partnerFallback.username || "User",
+    name: partnerFallback.display_name || partnerFallback.full_name || partnerFallback.username || "User",
     username: partnerFallback.username || "",
-    designation: partnerFallback.trading_style || "Trader",
+    designation: partnerFallback.trading_style || "",
     department: "Direct Message",
-    roleTag: "Member",
+    roleTag: "",
     unread: 0,
     time: "Now",
-    content: "Start conversation...",
+    content: "",
     avatar: partnerFallback.avatar_url || "/default-avatar.svg",
     verified: partnerFallback.is_verified || false,
-    status: "Online",
+    status: "Offline",
     email: partnerFallback.email || "",
-    timezone: "UTC",
+    timezone: partnerFallback.location || "Global (UTC)",
     partnerId: partnerFallback.id,
   } : null);
   const activeDetails = {
@@ -564,10 +577,14 @@ function InboxSkeleton() {
     e.preventDefault();
     if (!inputText.trim()) return;
 
-    triggerHaptic("light");
-    // Send message to Supabase database via hook
-    await sendMessage(inputText);
+    const textToSend = inputText;
     setInputText("");
+    triggerHaptic("light");
+    const result = await sendMessage(textToSend);
+    if (result?.conversationId && result.conversationId !== activeConvId) {
+      setActiveConvId(result.conversationId);
+      navigate(`/inbox?conv=${result.conversationId}`, { replace: true });
+    }
     setTimeout(() => {
       messageEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, 50);
@@ -575,16 +592,14 @@ function InboxSkeleton() {
 
   // Filter logic based on tabs and search query
   const filteredConversations = displayedConversations.filter(c => {
-    // 1. Tab filtering
-    if (activeFilter === "favorites" && c.roleTag !== "TRADER") return false;
     if (activeFilter === "mentors" && c.roleTag !== "MENTOR") return false;
     if (activeFilter === "support" && !c.ticketId) return false;
 
-    // 2. Search query
-    const matchName = c.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchDesignation = c.designation.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchContent = c.content.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchName || matchDesignation || matchContent;
+    const q = searchQuery.toLowerCase();
+    const matchName = c.name.toLowerCase().includes(q);
+    const matchUsername = (c.username || "").toLowerCase().includes(q);
+    const matchContent = c.content.toLowerCase().includes(q);
+    return matchName || matchUsername || matchContent;
   });
 
   const handleOpenPartnerProfile = () => {
@@ -772,14 +787,6 @@ function InboxSkeleton() {
                 ) : (
               filteredConversations.map(conv => {
                 const isActive = conv.id === activeConvId;
-                
-                // Map role tag background colors
-                let roleBg = "bg-slate-100 dark:bg-slate-800 text-slate-650 dark:text-slate-400";
-                if (conv.roleTag === "RISK DESK") roleBg = "bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 border border-rose-100/30";
-                else if (conv.roleTag === "FINANCE") roleBg = "bg-green-50 dark:bg-green-950/20 text-green-600 dark:text-green-400 border border-green-100/30";
-                else if (conv.roleTag === "MENTOR") roleBg = "bg-purple-50 dark:bg-purple-950/20 text-purple-600 dark:text-purple-400 border border-purple-100/30";
-                else if (conv.roleTag === "BOT") roleBg = "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300";
-                else if (conv.roleTag === "TRADER") roleBg = "bg-slate-50 dark:bg-slate-900/40 text-slate-600 dark:text-slate-300 border border-slate-200/50 dark:border-slate-700/50";
 
                 return (
                   <div
@@ -790,64 +797,50 @@ function InboxSkeleton() {
                       setMobileView("chat");
                       triggerHaptic("selection");
                     }}
-                    className={`relative text-left w-full p-4 flex gap-3.5 border-b border-slate-100/60 dark:border-white/5 transition-all duration-200 outline-none items-start cursor-pointer select-none ${
-                      isActive 
-                        ? "bg-slate-100/70 dark:bg-slate-800/30 text-slate-900 dark:text-white" 
-                        : "hover:bg-slate-50/50 dark:hover:bg-slate-800/10"
+                    className={`relative text-left w-full px-4 py-3.5 flex gap-3 border-b border-slate-100/70 dark:border-white/[0.06] transition-colors duration-150 outline-none items-center cursor-pointer select-none ${
+                      isActive
+                        ? "bg-slate-100/80 dark:bg-white/[0.07] text-slate-900 dark:text-white"
+                        : "hover:bg-slate-50/80 dark:hover:bg-white/[0.03]"
                     }`}
                   >
-                    {/* Left Active indicator bar */}
                     {isActive && (
-                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-slate-500 dark:bg-slate-400 rounded-r-full shadow-xs" />
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-7 bg-slate-900 dark:bg-white rounded-r-full" />
                     )}
-                    
-                    {/* Avatar wrapper with status indicators */}
+
+                    {/* Avatar wrapper — only show indicator dot when online */}
                     <div className="relative shrink-0">
-                      <img src={conv.avatar} alt={conv.name} className="w-10 h-10 rounded-full object-cover border border-slate-100 dark:border-white/5 shadow-2xs" onError={(e) => { (e.target as HTMLImageElement).src = "/default-avatar.svg"; }} />
+                      <img
+                        src={conv.avatar}
+                        alt={conv.name}
+                        className="w-11 h-11 rounded-full object-cover border border-slate-200/70 dark:border-white/10 bg-slate-100 dark:bg-white/5"
+                        onError={(e) => { (e.target as HTMLImageElement).src = "/default-avatar.svg"; }}
+                      />
                       {conv.status === "Online" && (
-                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white dark:border-[#0E121E] rounded-full" />
-                      )}
-                      {conv.status === "Away" && (
-                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-amber-500 border-2 border-white dark:border-[#0E121E] rounded-full" />
-                      )}
-                      {conv.status === "Offline" && (
-                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-slate-350 border-2 border-white dark:border-[#0E121E] rounded-full" />
-                      )}
-                      {conv.status === "Bot" && (
-                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-[#4F46E5] border-2 border-white dark:border-[#0E121E] rounded-full flex items-center justify-center" />
+                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 ring-2 ring-white dark:ring-[#121212] rounded-full" />
                       )}
                     </div>
-                    
-                    {/* Content (SaaS Grid Interior) */}
-                    <div className="flex-1 min-w-0 flex flex-col gap-1">
-                      
-                      {/* Row 1: Name, Role Tag & Time */}
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <h4 className="text-[13.5px] font-semibold leading-none truncate text-slate-900 dark:text-white flex items-center gap-1">
-                            <span>{conv.name}</span>
-                            {conv.verified && <CheckCircle2 size={13} className="text-slate-400 fill-slate-450 dark:text-slate-400 text-white shrink-0" />}
-                          </h4>
-                          
-                          <span className={`text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded-md tracking-wider shrink-0 ${roleBg}`}>
-                            {conv.roleTag}
-                          </span>
-                        </div>
-                        
-                        <span className="text-[11px] shrink-0 font-medium tabular-nums text-slate-400 dark:text-slate-400">
+
+                    {/* Content */}
+                    <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-[14px] font-semibold leading-tight truncate text-slate-900 dark:text-white flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{conv.name}</span>
+                          {conv.verified && <CheckCircle2 size={13} className="text-blue-500 shrink-0" />}
+                        </h4>
+
+                        <span className="text-[11px] shrink-0 font-medium tabular-nums text-slate-400 dark:text-neutral-500">
                           {conv.time}
                         </span>
                       </div>
 
-                      {/* Optional Ticket ID Row */}
                       {conv.ticketId && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[9.5px] font-extrabold text-slate-450 bg-slate-100 dark:bg-slate-800/70 dark:text-slate-400 px-1.5 py-0.5 rounded-md leading-none">
+                        <div className="flex items-center gap-1.5 my-0.5">
+                          <span className="text-[9.5px] font-bold text-slate-500 bg-slate-100 dark:bg-white/10 dark:text-neutral-300 px-1.5 py-0.5 rounded leading-none">
                             Ticket #{conv.ticketId}
                           </span>
-                          <span className={`text-[9px] font-black uppercase tracking-wider ${
-                            conv.ticketStatus === "Resolved" 
-                              ? "text-green-600 dark:text-green-400" 
+                          <span className={`text-[9px] font-bold uppercase tracking-wider ${
+                            conv.ticketStatus === "Resolved"
+                              ? "text-emerald-600 dark:text-emerald-400"
                               : conv.ticketStatus === "In-Progress"
                               ? "text-amber-500 dark:text-amber-400"
                               : "text-rose-500 dark:text-rose-400"
@@ -856,24 +849,22 @@ function InboxSkeleton() {
                           </span>
                         </div>
                       )}
-                      
-                      {/* Row 2: Message preview & Unread badge aligned perfectly */}
-                      <div className="flex items-start justify-between gap-2.5">
-                        <p className="text-[12.5px] font-normal leading-snug line-clamp-2 flex-1 text-slate-500 dark:text-slate-400">
+
+                      <div className="flex items-center justify-between gap-2">
+                        <p className={`text-[12.5px] leading-snug truncate flex-1 ${
+                          conv.unread > 0
+                            ? "font-medium text-slate-800 dark:text-neutral-200"
+                            : "font-normal text-slate-500 dark:text-neutral-400"
+                        }`}>
                           {conv.content}
                         </p>
-                        
+
                         {conv.unread > 0 && (
-                          <span className={`shrink-0 self-end px-2 py-0.5 rounded-full text-[10px] font-extrabold shadow-xs tabular-nums mt-0.5 ${
-                            isActive 
-                              ? "bg-slate-700 dark:bg-slate-600 text-white" 
-                              : "bg-slate-100 dark:bg-slate-800/60 text-slate-650 dark:text-slate-400 border border-slate-200/50 dark:border-slate-700/50"
-                          }`}>
+                          <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full text-[10.5px] font-bold tabular-nums inline-flex items-center justify-center bg-slate-900 text-white dark:bg-white dark:text-slate-900">
                             {conv.unread}
                           </span>
                         )}
                       </div>
-                      
                     </div>
                   </div>
                 );
@@ -914,20 +905,11 @@ function InboxSkeleton() {
                     <img 
                       src={activeConv.avatar} 
                       alt={activeConv.name} 
-                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border border-slate-100 dark:border-white/5 shadow-2xs" 
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover border border-slate-200/70 dark:border-white/10" 
                       onError={(e) => { (e.target as HTMLImageElement).src = "/default-avatar.svg"; }} 
                     />
                     {activeConv.status === "Online" && (
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white dark:border-[#0E121E] rounded-full" />
-                    )}
-                    {activeConv.status === "Away" && (
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-amber-500 border-2 border-white dark:border-[#0E121E] rounded-full" />
-                    )}
-                    {activeConv.status === "Offline" && (
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-slate-350 border-2 border-white dark:border-[#0E121E] rounded-full" />
-                    )}
-                    {activeConv.status === "Bot" && (
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-[#4F46E5] border-2 border-white dark:border-[#0E121E] rounded-full" />
+                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 ring-2 ring-white dark:ring-[#121212] rounded-full" />
                     )}
                   </div>
 
@@ -1000,18 +982,26 @@ function InboxSkeleton() {
                 </div>
               )}
 
-              {/* Messages Stream Scroll Area with Classic Wallpaper */}
-              <div 
-                className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-6 amazing-scrollbar min-h-0"
-                style={{
-                  backgroundColor: themeMode === "dark" ? "#000000" : "#F1F5F9",
-                  backgroundImage: themeMode === "dark" 
-                    ? "none" 
-                    : `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='%2394a3b8' fill-opacity='0.05'%3E%3Cpath d='M9 15c0-1.66 1.34-3 3-3s3 1.34 3 3-1.34 3-3 3-3-1.34-3-3zm3 1c.55 0 1-.45 1-1s-.45-1-1-1-1 .45-1 1 .45 1 1 1zm35 15c0-2.2 1.8-4 4-4s4 1.8 4 4-1.8 4-4 4-4-1.8-4-4zm4 2c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm35-15c0-1.66 1.34-3 3-3s3 1.34 3 3-1.34 3-3 3-3-1.34-3-3zm3 1c.55 0 1-.45 1-1s-.45-1-1-1-1 .45-1 1 .45 1 1 1zM15 75c0-1.66 1.34-3 3-3s3 1.34 3 3-1.34 3-3 3-3-1.34-3-3zm3 1c.55 0 1-.45 1-1s-.45-1-1-1-1 .45-1 1 .45 1 1 1zm72 15c0-2.2 1.8-4 4-4s4 1.8 4 4-1.8 4-4 4-4-1.8-4-4zm4 2c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z'/%3E%3C/g%3E%3C/svg%3E")`
-                }}
+              {/* Messages Stream Scroll Area */}
+              <div
+                className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 space-y-3 amazing-scrollbar min-h-0 bg-[#F7F8FA] dark:bg-[#0B0C0F]"
               >
-                
-                {(() => {
+                {dbMessages.length === 0 ? (
+                  <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center px-6 py-10">
+                    <img
+                      src={activeConv.avatar}
+                      alt={activeConv.name}
+                      className="w-14 h-14 rounded-full object-cover border border-slate-200 dark:border-white/10 mb-3"
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).src = "/default-avatar.svg"; }}
+                    />
+                    <p className="text-[14.5px] font-semibold text-slate-900 dark:text-white">
+                      Say hello to {activeConv.name}
+                    </p>
+                    <p className="text-[12px] text-slate-500 dark:text-neutral-400 mt-1 max-w-xs leading-relaxed">
+                      Send a message below to start the conversation. Empty drafts are not saved to your Inbox.
+                    </p>
+                  </div>
+                ) : (() => {
                   const activeMessages = activeConv
                     ? dbMessages.map(msg => {
                         let textContent = msg.content;
@@ -1059,10 +1049,10 @@ function InboxSkeleton() {
                         )}
 
                         {/* Bubble Container */}
-                        <div className={`rounded-2xl max-w-[85%] sm:max-w-xl transition-all overflow-hidden shadow-2xs ${
-                          isMe 
-                            ? "rounded-tr-none bg-[#D9FDD3] dark:bg-[#005C4B] text-slate-900 dark:text-white border border-[#C4EBB4]/70 dark:border-emerald-800/40" 
-                            : "rounded-tl-none bg-white dark:bg-[#202C33] text-slate-900 dark:text-white border border-slate-200/80 dark:border-white/10"
+                        <div className={`rounded-2xl max-w-[82%] sm:max-w-xl transition-all overflow-hidden ${
+                          isMe
+                            ? "rounded-br-sm bg-slate-900 text-white dark:bg-[#2563EB] dark:text-white shadow-xs"
+                            : "rounded-bl-sm bg-white dark:bg-[#17181D] text-slate-900 dark:text-white border border-slate-200/80 dark:border-white/[0.08] shadow-2xs"
                         }`}>
                           
                           {msg.image && (
@@ -1086,25 +1076,25 @@ function InboxSkeleton() {
 
                           {/* Text Content */}
                           {msg.content && (
-                            <p className={`text-[13.5px] leading-relaxed font-normal whitespace-pre-line px-3.5 pb-1.5 ${
-                              isMe ? "text-slate-900 dark:text-white" : "text-slate-900 dark:text-white"
-                            } ${msg.image || msg.video ? 'pt-2.5' : 'pt-2.5'}`}>
+                            <p className={`text-[13.5px] leading-relaxed font-normal whitespace-pre-line px-3.5 pb-1 pt-2.5 ${
+                              isMe ? "text-white" : "text-slate-900 dark:text-white"
+                            }`}>
                               {msg.content}
                             </p>
                           )}
 
                           {/* Footer details aligned to bottom right of bubble */}
-                          <div className={`flex items-center justify-end gap-1.5 px-3 pb-1.5 text-[10.5px] ${
-                            isMe ? "text-slate-500 dark:text-emerald-200/80 font-medium" : "text-slate-400 dark:text-zinc-400 font-medium"
+                          <div className={`flex items-center justify-end gap-1 px-3 pb-1.5 text-[10px] ${
+                            isMe ? "text-white/70 font-medium" : "text-slate-400 dark:text-zinc-400 font-medium"
                           } ${(!msg.content && (msg.image || msg.video)) ? 'pt-2' : 'pt-0'}`}>
                             <span className="tabular-nums">{msg.time}</span>
                             
                             {isMe && (
                               <div className="flex items-center shrink-0 ml-0.5">
                                 {msg.read ? (
-                                  <CheckCheck size={14} className="text-[#0284c7] dark:text-[#38bdf8] drop-shadow-xs" />
+                                  <CheckCheck size={13} className="text-sky-300 dark:text-white" />
                                 ) : (
-                                  <CheckCheck size={14} className="text-slate-400 dark:text-emerald-200/60" />
+                                  <CheckCheck size={13} className="text-white/60" />
                                 )}
                               </div>
                             )}

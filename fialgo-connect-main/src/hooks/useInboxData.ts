@@ -45,7 +45,11 @@ export interface Conversation {
   location?: string | null;
 }
 
-export function useInboxData(userId: string | undefined, activeConvId: string | null) {
+export function useInboxData(
+  userId: string | undefined,
+  activeConvId: string | null,
+  partnerIdOverride?: string | null
+) {
   const { onlineUsers, lastSeenMap } = usePresence();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<DbMessage[]>([]);
@@ -92,7 +96,9 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
         const profilesMap = new Map(((profilesRes as any)?.data || []).map((p: any) => [p.id, p]));
         const messagesMap = new Map(((messagesRes as any)?.data || []).map((m: any) => [m.id, m]));
 
-        const formatted: Conversation[] = convRows.map((row: any) => {
+        const formatted: Conversation[] = convRows
+          .filter((row: any) => Boolean(row.last_message_id && messagesMap.get(row.last_message_id)))
+          .map((row: any) => {
           const isUser1 = String(row.user1_id).toLowerCase() === String(userId).toLowerCase();
           const partnerId = (isUser1 ? row.user2_id : row.user1_id) || '';
           const partnerObj: any = profilesMap.get(partnerId);
@@ -102,21 +108,15 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
           const realEmail = partnerObj?.email && !partnerObj.email.includes('fundedtraders.net')
             ? partnerObj.email
             : (partnerUsername ? `${partnerUsername}@tradifive.com` : 'trader@tradifive.com');
-          const tradingStyle = partnerObj?.trading_style || 'Gold & Forex Specialist';
+          const tradingStyle = partnerObj?.trading_style || '';
           const preferredMarket = partnerObj?.preferred_market || 'XAUUSD (Gold)';
-          const roleTag = partnerObj?.role === 'admin'
-            ? 'ADMIN'
-            : partnerObj?.is_verified
-              ? 'VERIFIED TRADER'
-              : partnerObj?.plan_type
-                ? `${partnerObj.plan_type.toUpperCase()} TRADER`
-                : 'TRADER';
+          const roleTag = '';
 
           const partnerLastSeenIso = lastSeenMap.get(partnerId) || partnerObj?.updated_at || null;
 
           return {
             id: row.id,
-            name: partnerObj?.display_name || partnerUsername || 'Trader Peer',
+            name: partnerObj?.display_name || partnerUsername || 'TradiFive User',
             username: partnerUsername,
             designation: tradingStyle,
             department: preferredMarket,
@@ -125,12 +125,12 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
             time: (lm?.created_at || row.last_message_at)
               ? new Date(lm?.created_at || row.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
               : '',
-            content: lm?.content || 'No messages yet.',
+            content: lm?.content || '',
             avatar: partnerObj?.avatar_url || "/default-avatar.svg",
             verified: partnerObj?.is_verified ?? false,
             status: onlineUsers.has(partnerId) ? 'Online' : 'Offline',
             email: realEmail,
-            timezone: partnerObj?.location || 'Mumbai (IST)',
+            timezone: partnerObj?.location || 'Global (UTC)',
             partnerId,
             lastSeenRaw: partnerLastSeenIso,
             lastSeen: partnerLastSeenIso 
@@ -141,7 +141,7 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
             preferredMarket,
             riskAppetite: partnerObj?.risk_appetite || null,
             planType: partnerObj?.plan_type || 'Standard',
-            location: partnerObj?.location || 'Mumbai (IST)'
+            location: partnerObj?.location || 'Global (UTC)'
           };
         });
 
@@ -186,24 +186,19 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
     }
   }, [userId, fetchConversations]);
 
-  // Get active partner ID
+  // Get active partner ID (supports both persisted conversations and draft profile threads)
   const activeConversation = conversations.find(c => c.id === activeConvId);
-  const activePartnerId = activeConversation?.partnerId;
+  const activePartnerId = activeConversation?.partnerId || partnerIdOverride || undefined;
 
-  // 2. Fetch Messages for active conversation
+  // 2. Fetch Messages for active conversation or draft partner
   useEffect(() => {
-    if (!userId || !activeConvId || !activePartnerId) {
+    if (!userId || !activePartnerId) {
       setMessages([]);
       return;
     }
 
     const fetchMessages = async () => {
       setMessagesLoading(true);
-
-
-
-
-
       try {
         const { data, error } = await supabase
           .from('direct_messages')
@@ -226,10 +221,7 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
           .eq('receiver_id', userId)
           .eq('is_read', false);
 
-        // Reset unread count for current user
-        const activeRow = conversations.find(c => c.id === activeConvId);
-        if (activeRow) {
-          const isUser1 = activeRow.partnerId === activeRow.email.split('@')[0]; // simple match or query
+        if (activeConvId && activeConvId !== 'direct') {
           const updateField = userId < activePartnerId ? { user1_unread_count: 0 } : { user2_unread_count: 0 };
           await supabase
             .from('dm_conversations')
@@ -246,7 +238,7 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
     fetchMessages();
 
     // 3. Subscription to direct_messages updates for this thread
-    const subscriptionChannel = supabase.channel(`inbox_thread_${activeConvId}`)
+    const subscriptionChannel = supabase.channel(`inbox_thread_${activeConvId || activePartnerId}`)
       .on('postgres_changes', {
         event: 'INSERT',
         schema: 'public',
@@ -295,15 +287,15 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
     };
   }, [userId, activeConvId, activePartnerId, fetchConversations]);
 
-  // 4. Send direct message
+  // 4. Send direct message (creates dm_conversations row only on first actual message)
   const sendMessage = async (content: string) => {
-    if (!userId || !activeConvId || !activePartnerId || !content.trim()) return null;
+    if (!userId || !activePartnerId || !content.trim()) return null;
 
-    if (activeConvId.startsWith('demo-')) {
+    if (activeConvId?.startsWith('demo-')) {
       const newMsg = {
         id: `mock-${Date.now()}`,
         conversation_id: activeConvId,
-        sender_id: userId, // Current logged-in user
+        sender_id: userId,
         receiver_id: activePartnerId,
         content: content.trim(),
         created_at: new Date().toISOString(),
@@ -312,26 +304,17 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
       };
 
       setMessages(prev => [...prev, newMsg as any]);
-
-      // Auto-reply mock
-      setTimeout(() => {
-        const reply = {
-          id: `mock-${Date.now() + 1}`,
-          conversation_id: activeConvId,
-          sender_id: activePartnerId, // The mock partner
-          receiver_id: userId,
-          content: 'This is an automated demo response.',
-          created_at: new Date().toISOString(),
-          is_read: false,
-          message_type: 'text'
-        };
-        setMessages(prev => [...prev, reply as any]);
-      }, 1500);
-
-      return newMsg;
+      return { message: newMsg, conversationId: activeConvId };
     }
 
     try {
+      // Ensure a dm_conversations row exists only when sending an actual message
+      let resolvedConvId = activeConvId && activeConvId !== 'direct' ? activeConvId : null;
+      if (!resolvedConvId) {
+        resolvedConvId = await startConversation(activePartnerId);
+      }
+      if (!resolvedConvId) return null;
+
       // 1. Insert message
       const { data: msgData, error: msgError } = await supabase
         .from('direct_messages')
@@ -349,6 +332,8 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
         return null;
       }
 
+      setMessages(prev => (prev.some(m => m.id === msgData.id) ? prev : [...prev, msgData]));
+
       // 2. Update conversation last message details
       const updateData: any = {
         last_message_id: msgData.id,
@@ -357,34 +342,30 @@ export function useInboxData(userId: string | undefined, activeConvId: string | 
 
       // Increment unread count for partner
       if (userId < activePartnerId) {
-        // Current user is user1, so partner is user2
-        const currentConv = conversations.find(c => c.id === activeConvId);
-        // We need to fetch current count if we want to increment
         const { data: cData } = await supabase
           .from('dm_conversations')
           .select('user2_unread_count')
-          .eq('id', activeConvId)
-          .single();
+          .eq('id', resolvedConvId)
+          .maybeSingle();
         updateData.user2_unread_count = (cData?.user2_unread_count ?? 0) + 1;
       } else {
-        // Current user is user2, so partner is user1
         const { data: cData } = await supabase
           .from('dm_conversations')
           .select('user1_unread_count')
-          .eq('id', activeConvId)
-          .single();
+          .eq('id', resolvedConvId)
+          .maybeSingle();
         updateData.user1_unread_count = (cData?.user1_unread_count ?? 0) + 1;
       }
 
       await supabase
         .from('dm_conversations')
         .update(updateData)
-        .eq('id', activeConvId);
+        .eq('id', resolvedConvId);
 
-      // Trigger local fetch
+      // Trigger local fetch so the thread now appears in Inbox
       fetchConversations();
 
-      return msgData;
+      return { message: msgData, conversationId: resolvedConvId };
     } catch (err) {
       console.error('Send DM failed:', err);
       return null;
