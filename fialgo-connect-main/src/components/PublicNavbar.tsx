@@ -3,7 +3,6 @@ import { useNavigate, Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
-  Tag,
   ArrowRight,
   Copy,
   Check,
@@ -18,7 +17,11 @@ import {
   ChevronRight as IconlyChevronRight,
   CloseSquare as IconlyCloseSquare,
 } from "react-iconly";
-import { supabase } from "@/lib/supabase";
+import {
+  readSystemSetting,
+  resolvePromoCode,
+  writeStoredCoupon,
+} from "@/lib/systemSettings";
 import {
   useChristmasTheme,
   useFestiveFavicon,
@@ -38,11 +41,11 @@ export interface PromoBannerConfig {
 
 const DEFAULT_PROMO_BANNER: PromoBannerConfig = {
   enabled: true,
-  badge: "Christmas offer",
-  headline: "Save 20% on Pro and Elite plans",
-  subtext: "Seasonal pricing available for a limited period",
-  discountCode: "XMAS20",
-  ctaLabel: "View plans",
+  badge: "Winter Offer",
+  headline: "15% off Pro & Elite plans",
+  subtext: "",
+  discountCode: "XMAS15",
+  ctaLabel: "Apply code",
   ctaScrollTo: "pricing",
 };
 
@@ -53,25 +56,18 @@ function usePromoBannerConfig() {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await (supabase.from("system_settings") as any)
-          .select("value")
-          .eq("id", "landing_promo_banner")
-          .maybeSingle();
-
-        if (cancelled || !data?.value) return;
-        const val = typeof data.value === "string" ? JSON.parse(data.value) : data.value;
-        if (val && typeof val === "object") {
-          setConfig((prev) => ({
-            ...prev,
-            enabled: val.enabled !== false,
-            badge: typeof val.badge === "string" && val.badge.trim() ? val.badge.trim() : prev.badge,
-            headline: typeof val.headline === "string" && val.headline.trim() ? val.headline.trim() : prev.headline,
-            subtext: typeof val.subtext === "string" ? val.subtext.trim() : prev.subtext,
-            discountCode: typeof val.discountCode === "string" ? val.discountCode.trim().toUpperCase() : prev.discountCode,
-            ctaLabel: typeof val.ctaLabel === "string" && val.ctaLabel.trim() ? val.ctaLabel.trim() : prev.ctaLabel,
-            ctaScrollTo: typeof val.ctaScrollTo === "string" && val.ctaScrollTo.trim() ? val.ctaScrollTo.trim() : prev.ctaScrollTo,
-          }));
-        }
+        const val = await readSystemSetting<PromoBannerConfig>("landing_promo_banner");
+        if (cancelled || !val || typeof val !== "object") return;
+        setConfig((prev) => ({
+          ...prev,
+          enabled: val.enabled !== false,
+          badge: typeof val.badge === "string" && val.badge.trim() ? val.badge.trim() : prev.badge,
+          headline: typeof val.headline === "string" && val.headline.trim() ? val.headline.trim() : prev.headline,
+          subtext: typeof val.subtext === "string" ? val.subtext.trim() : prev.subtext,
+          discountCode: typeof val.discountCode === "string" ? val.discountCode.trim().toUpperCase() : prev.discountCode,
+          ctaLabel: typeof val.ctaLabel === "string" && val.ctaLabel.trim() ? val.ctaLabel.trim() : prev.ctaLabel,
+          ctaScrollTo: typeof val.ctaScrollTo === "string" && val.ctaScrollTo.trim() ? val.ctaScrollTo.trim() : prev.ctaScrollTo,
+        }));
       } catch {
         // Default seasonal config applies
       }
@@ -88,6 +84,8 @@ function usePromoBannerConfig() {
 export function ChristmasPromoBanner() {
   const config = usePromoBannerConfig();
   const christmas = useChristmasTheme();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [dismissed, setDismissed] = useState(() => {
     try {
       return sessionStorage.getItem("tradifive_promo_dismissed") === "1";
@@ -105,16 +103,30 @@ export function ChristmasPromoBanner() {
 
   if (!visible) return null;
 
-  const handleCopy = () => {
-    if (!config.discountCode) return;
-    navigator.clipboard?.writeText(config.discountCode).catch(() => {});
+  const activateBannerCoupon = async () => {
+    const code = (config.discountCode || "").trim().toUpperCase();
+    if (!code) return;
+    navigator.clipboard?.writeText(code).catch(() => {});
+    const resolved = await resolvePromoCode(code);
+    writeStoredCoupon(
+      resolved ?? {
+        code,
+        percentOff: 15,
+        label: "Winter Offer · 15% Off",
+      }
+    );
     setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    setTimeout(() => setCopied(false), 2200);
   };
 
-  const handleCta = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleCta = async (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
+    await activateBannerCoupon();
     const targetId = config.ctaScrollTo || "pricing";
+    if (location.pathname !== "/") {
+      navigate(`/#${targetId}`);
+      return;
+    }
     const el = document.getElementById(targetId);
     if (el) {
       const y = el.getBoundingClientRect().top + window.scrollY - 88;
@@ -135,59 +147,90 @@ export function ChristmasPromoBanner() {
       id="top-promo-bar"
       style={{
         width: "100%",
-        background: "#060A13",
+        background: "linear-gradient(180deg, #090E1A 0%, #050811 100%)",
         borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
         position: "relative",
         zIndex: 990,
       }}
     >
+      {/* Subtle architectural top specular hairline */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          inset: "0 auto auto 50%",
+          transform: "translateX(-50%)",
+          width: "min(62%, 520px)",
+          height: 1,
+          background:
+            "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(147,197,253,0.34) 50%, rgba(255,255,255,0) 100%)",
+          pointerEvents: "none",
+        }}
+      />
+
       <div
         style={{
           maxWidth: 1240,
           margin: "0 auto",
-          minHeight: 40,
-          padding: "8px 40px 8px 16px",
+          minHeight: 38,
+          padding: "7px 42px 7px 16px",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           flexWrap: "wrap",
-          gap: "6px 12px",
+          gap: "6px 10px",
           position: "relative",
         }}
       >
+        {/* Restrained editorial eyebrow with subtle crimson/gold status dot */}
         <span
           style={{
             display: "inline-flex",
             alignItems: "center",
-            gap: 5,
-            fontSize: 11.5,
-            fontWeight: 600,
-            color: "#93C5FD",
-            background: "rgba(37, 99, 235, 0.14)",
-            border: "1px solid rgba(96, 165, 250, 0.24)",
-            borderRadius: 999,
-            padding: "2px 9px",
-            lineHeight: 1.4,
+            gap: 7,
+            fontSize: 12,
+            fontWeight: 500,
+            letterSpacing: "-0.005em",
+            color: "#94A3B8",
             flexShrink: 0,
           }}
         >
-          <Tag size={11} strokeWidth={1.75} />
-          {config.badge}
+          <span
+            aria-hidden="true"
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: "50%",
+              background: "linear-gradient(135deg, #FB7185 0%, #F59E0B 100%)",
+              boxShadow: "0 0 8px rgba(251, 113, 133, 0.55)",
+              flexShrink: 0,
+            }}
+          />
+          <span>{config.badge}</span>
+        </span>
+
+        <span
+          className="hidden sm:inline"
+          aria-hidden="true"
+          style={{ color: "rgba(148, 163, 184, 0.35)", fontSize: 12 }}
+        >
+          /
         </span>
 
         <span
           style={{
             fontSize: 12.5,
-            color: "rgba(241, 245, 249, 0.86)",
-            fontWeight: 400,
+            letterSpacing: "-0.01em",
+            color: "#E2E8F0",
+            fontWeight: 500,
             lineHeight: 1.4,
             textAlign: "center",
           }}
         >
-          <strong style={{ color: "#FFFFFF", fontWeight: 600 }}>{config.headline}</strong>
+          {config.headline}
           {config.subtext ? (
-            <span className="hidden md:inline" style={{ color: "rgba(203, 213, 225, 0.72)" }}>
-              {" — "}
+            <span className="hidden md:inline" style={{ color: "rgba(148, 163, 184, 0.85)", fontWeight: 400 }}>
+              {" · "}
               {config.subtext}
             </span>
           ) : null}
@@ -196,31 +239,37 @@ export function ChristmasPromoBanner() {
         {config.discountCode ? (
           <button
             type="button"
-            onClick={handleCopy}
-            title="Copy discount code"
+            onClick={activateBannerCoupon}
+            title="Click to copy & apply 15% promo code"
             style={{
               display: "inline-flex",
               alignItems: "center",
-              gap: 6,
-              background: "rgba(255, 255, 255, 0.06)",
-              border: "1px solid rgba(255, 255, 255, 0.14)",
-              borderRadius: 6,
-              padding: "2px 8px",
-              fontSize: 11.5,
-              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+              gap: 5,
+              background: copied ? "rgba(16, 185, 129, 0.14)" : "rgba(255, 255, 255, 0.06)",
+              border: copied
+                ? "1px solid rgba(52, 211, 153, 0.35)"
+                : "1px solid rgba(255, 255, 255, 0.14)",
+              boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.08)",
+              borderRadius: 999,
+              padding: "2px 9px",
+              fontSize: 11,
               fontWeight: 600,
-              color: "#FFFFFF",
+              letterSpacing: "0.06em",
+              color: copied ? "#6EE7B7" : "#F8FAFC",
               cursor: "pointer",
-              lineHeight: 1.5,
+              lineHeight: 1.45,
               flexShrink: 0,
-              transition: "background 0.15s ease, border-color 0.15s ease",
+              transition: "all 0.18s ease",
             }}
           >
             <span>{config.discountCode}</span>
             {copied ? (
-              <Check size={11} strokeWidth={2} color="#34D399" />
+              <>
+                <Check size={11} strokeWidth={2.2} color="#34D399" />
+                <span style={{ fontSize: 10.5, letterSpacing: "0.01em", fontWeight: 500 }}>Applied</span>
+              </>
             ) : (
-              <Copy size={11} strokeWidth={1.75} color="rgba(255,255,255,0.55)" />
+              <Copy size={10.5} strokeWidth={1.75} color="rgba(226, 232, 240, 0.55)" />
             )}
           </button>
         ) : null}
@@ -232,16 +281,24 @@ export function ChristmasPromoBanner() {
             display: "inline-flex",
             alignItems: "center",
             gap: 4,
-            fontSize: 12.5,
-            fontWeight: 600,
-            color: "#60A5FA",
+            fontSize: 12,
+            fontWeight: 500,
+            letterSpacing: "-0.005em",
+            color: "#93C5FD",
             textDecoration: "none",
             flexShrink: 0,
+            marginLeft: 2,
             transition: "color 0.15s ease",
           }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.color = "#FFFFFF";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.color = "#93C5FD";
+          }}
         >
-          <span>{config.ctaLabel}</span>
-          <ArrowRight size={12} strokeWidth={1.75} />
+          <span>{copied ? "See pricing" : config.ctaLabel}</span>
+          <ArrowRight size={11.5} strokeWidth={1.85} />
         </a>
 
         <button
@@ -250,13 +307,13 @@ export function ChristmasPromoBanner() {
           aria-label="Dismiss announcement"
           style={{
             position: "absolute",
-            right: 12,
+            right: 10,
             top: "50%",
             transform: "translateY(-50%)",
             background: "transparent",
             border: "none",
             cursor: "pointer",
-            color: "rgba(255, 255, 255, 0.45)",
+            color: "rgba(148, 163, 184, 0.55)",
             padding: 6,
             borderRadius: 6,
             display: "flex",
@@ -264,7 +321,7 @@ export function ChristmasPromoBanner() {
             justifyContent: "center",
           }}
         >
-          <X size={14} strokeWidth={1.75} />
+          <X size={13.5} strokeWidth={1.75} />
         </button>
       </div>
     </div>

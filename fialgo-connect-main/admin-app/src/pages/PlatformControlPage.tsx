@@ -118,6 +118,14 @@ function SaveBtn({ onClick, loading }: { onClick: () => void; loading: boolean }
   );
 }
 
+const SYSTEM_SETTING_UUIDS = {
+  promo_codes: "00000000-0000-4000-8000-000000000001",
+  landing_promo_banner: "00000000-0000-4000-8000-000000000002",
+  landing_announcements: "00000000-0000-4000-8000-000000000003",
+  pricing_config: "00000000-0000-4000-8000-000000000004",
+  seasonal_theme: "00000000-0000-4000-8000-000000000005",
+} as const;
+
 const ADMIN_SHORTCUTS = [
   { label: "Users, Suspend & Delete Data", to: "/users", icon: Users },
   { label: "Post Moderation & Deletion", to: "/content-admin", icon: Flag },
@@ -135,18 +143,18 @@ export default function PlatformControlPage() {
   const [couponsLoading, setCouponsLoading] = useState(false);
   const [newCoupon, setNewCoupon] = useState<CouponCode>({
     code: "",
-    percentOff: 20,
+    percentOff: 15,
     label: "",
     active: true,
   });
 
   const [banner, setBanner] = useState<PromoBanner>({
     enabled: true,
-    badge: "Christmas offer",
-    headline: "Save 20% on Pro and Elite plans",
-    subtext: "Seasonal pricing available for a limited period",
-    discountCode: "XMAS20",
-    ctaLabel: "View plans",
+    badge: "Winter Offer",
+    headline: "15% off Pro & Elite plans",
+    subtext: "",
+    discountCode: "XMAS15",
+    ctaLabel: "Apply code",
     ctaScrollTo: "pricing",
   });
   const [bannerLoading, setBannerLoading] = useState(false);
@@ -186,39 +194,33 @@ export default function PlatformControlPage() {
 
   useEffect(() => {
     const load = async () => {
-      const ids = [
-        "promo_codes",
-        "landing_promo_banner",
-        "landing_announcements",
-        "pricing_config",
-        "seasonal_theme",
-      ];
+      const ids = Object.values(SYSTEM_SETTING_UUIDS);
       const { data } = await supabase.from("system_settings").select("id, value").in("id", ids);
       if (!data) return;
 
       for (const row of data) {
         const val = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
-        if (row.id === "promo_codes") {
+        if (row.id === SYSTEM_SETTING_UUIDS.promo_codes) {
           const list: CouponCode[] = Object.entries(val || {}).map(([code, v]: [string, any]) => ({
             code,
-            percentOff: v.percentOff ?? 20,
+            percentOff: v.percentOff ?? 15,
             label: v.label ?? "",
             active: v.active !== false,
             expiresAt: v.expiresAt ?? "",
           }));
           setCoupons(list);
         }
-        if (row.id === "landing_promo_banner" && val) {
+        if (row.id === SYSTEM_SETTING_UUIDS.landing_promo_banner && val) {
           setBanner((b) => ({ ...b, ...val }));
         }
-        if (row.id === "landing_announcements") {
+        if (row.id === SYSTEM_SETTING_UUIDS.landing_announcements) {
           const list = Array.isArray(val) ? val : val?.items ?? [];
           setAnnouncements(list);
         }
-        if (row.id === "pricing_config" && val) {
+        if (row.id === SYSTEM_SETTING_UUIDS.pricing_config && val) {
           setPricing((p) => ({ ...p, ...val }));
         }
-        if (row.id === "seasonal_theme" && val) {
+        if (row.id === SYSTEM_SETTING_UUIDS.seasonal_theme && val) {
           setSeasonalTheme((s) => ({
             enabled: val.enabled !== false,
             showSnow: val.showSnow !== false,
@@ -256,7 +258,7 @@ export default function PlatformControlPage() {
     const { error } = await supabase
       .from("system_settings")
       .upsert(
-        { id: "promo_codes", value: obj, updated_at: new Date().toISOString() },
+        { id: SYSTEM_SETTING_UUIDS.promo_codes, value: obj, updated_at: new Date().toISOString() },
         { onConflict: "id" }
       );
     if (!error) {
@@ -274,7 +276,7 @@ export default function PlatformControlPage() {
     const filtered = coupons.filter((c) => c.code !== codeUpper);
     const updated = [...filtered, { ...newCoupon, code: codeUpper }];
     setCoupons(updated);
-    setNewCoupon({ code: "", percentOff: 20, label: "", active: true });
+    setNewCoupon({ code: "", percentOff: 15, label: "", active: true });
     saveCoupons(updated);
   };
 
@@ -297,7 +299,7 @@ export default function PlatformControlPage() {
     const { error } = await supabase
       .from("system_settings")
       .upsert(
-        { id: "seasonal_theme", value: nextConfig, updated_at: new Date().toISOString() },
+        { id: SYSTEM_SETTING_UUIDS.seasonal_theme, value: nextConfig, updated_at: new Date().toISOString() },
         { onConflict: "id" }
       );
 
@@ -307,7 +309,7 @@ export default function PlatformControlPage() {
       await supabase
         .from("system_settings")
         .upsert(
-          { id: "landing_promo_banner", value: nextBanner, updated_at: new Date().toISOString() },
+          { id: SYSTEM_SETTING_UUIDS.landing_promo_banner, value: nextBanner, updated_at: new Date().toISOString() },
           { onConflict: "id" }
         );
     }
@@ -338,7 +340,7 @@ export default function PlatformControlPage() {
     const { error } = await supabase
       .from("system_settings")
       .upsert(
-        { id: "landing_promo_banner", value: cleanBanner, updated_at: new Date().toISOString() },
+        { id: SYSTEM_SETTING_UUIDS.landing_promo_banner, value: cleanBanner, updated_at: new Date().toISOString() },
         { onConflict: "id" }
       );
     if (!error) {
@@ -355,7 +357,7 @@ export default function PlatformControlPage() {
     const { error } = await supabase
       .from("system_settings")
       .upsert(
-        { id: "landing_announcements", value: list, updated_at: new Date().toISOString() },
+        { id: SYSTEM_SETTING_UUIDS.landing_announcements, value: list, updated_at: new Date().toISOString() },
         { onConflict: "id" }
       );
     if (!error) {
@@ -387,7 +389,7 @@ export default function PlatformControlPage() {
     const { error } = await supabase
       .from("system_settings")
       .upsert(
-        { id: "pricing_config", value: pricing, updated_at: new Date().toISOString() },
+        { id: SYSTEM_SETTING_UUIDS.pricing_config, value: pricing, updated_at: new Date().toISOString() },
         { onConflict: "id" }
       );
     if (!error) {
@@ -539,10 +541,10 @@ export default function PlatformControlPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
           {[
-            { label: "Badge label", key: "badge", placeholder: "Christmas offer" },
-            { label: "Discount code (optional)", key: "discountCode", placeholder: "XMAS20" },
-            { label: "Headline", key: "headline", placeholder: "Save 20% on Pro and Elite plans" },
-            { label: "CTA button text", key: "ctaLabel", placeholder: "View plans" },
+            { label: "Badge label", key: "badge", placeholder: "Winter Offer" },
+            { label: "Discount code (optional)", key: "discountCode", placeholder: "XMAS15" },
+            { label: "Headline", key: "headline", placeholder: "15% off Pro & Elite plans" },
+            { label: "CTA button text", key: "ctaLabel", placeholder: "Apply code" },
             { label: "CTA target section ID", key: "ctaScrollTo", placeholder: "pricing" },
           ].map((f) => (
             <div key={f.key}>
@@ -661,7 +663,7 @@ export default function PlatformControlPage() {
               <input
                 value={newCoupon.code}
                 onChange={(e) => setNewCoupon((c) => ({ ...c, code: e.target.value }))}
-                placeholder="XMAS20"
+                placeholder="XMAS15"
                 className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none"
               />
             </div>

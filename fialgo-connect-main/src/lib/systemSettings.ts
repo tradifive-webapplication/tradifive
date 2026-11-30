@@ -10,6 +10,11 @@ export const SYSTEM_SETTING_IDS: Record<string, string> = {
   maintenance_mode: "77777777-7777-4777-8777-777777777777",
   kill_switch: "88888888-8888-4888-8888-888888888888",
   global_settings: "99999999-9999-4999-8999-999999999999",
+  promo_codes: "00000000-0000-4000-8000-000000000001",
+  landing_promo_banner: "00000000-0000-4000-8000-000000000002",
+  landing_announcements: "00000000-0000-4000-8000-000000000003",
+  pricing_config: "00000000-0000-4000-8000-000000000004",
+  seasonal_theme: "00000000-0000-4000-8000-000000000005",
 };
 
 /**
@@ -45,12 +50,22 @@ export async function getSystemSetting<T = any>(key: string): Promise<T | null> 
       console.warn(`[getSystemSetting] Failed to fetch "${key}":`, error.message);
       return null;
     }
-    return (data?.value as T) ?? null;
+    const raw = data?.value;
+    if (typeof raw === "string") {
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        return raw as unknown as T;
+      }
+    }
+    return (raw as T) ?? null;
   } catch (e) {
     console.warn(`[getSystemSetting] Exception for "${key}":`, e);
     return null;
   }
 }
+
+export const readSystemSetting = getSystemSetting;
 
 /**
  * Persist a setting into public.system_settings using its deterministic UUID.
@@ -73,4 +88,110 @@ export async function setSystemSetting(key: string, value: any): Promise<boolean
     console.error(`[setSystemSetting] Exception saving "${key}":`, e);
     return false;
   }
+}
+
+export interface AppliedCoupon {
+  code: string;
+  percentOff: number;
+  label: string;
+}
+
+export const DEFAULT_COUPONS: Record<string, AppliedCoupon & { active?: boolean; expiresAt?: string }> = {
+  XMAS15: {
+    code: "XMAS15",
+    percentOff: 15,
+    label: "Winter Offer · 15% Off",
+    active: true,
+  },
+};
+
+export const APPLIED_COUPON_STORAGE_KEY = "tradifive_applied_coupon";
+export const COUPON_CHANGE_EVENT = "tradifive_coupon_change";
+
+export async function resolvePromoCode(rawCode?: string): Promise<AppliedCoupon | null> {
+  const normalized = (rawCode || "").trim().toUpperCase();
+  if (!normalized) return null;
+
+  const dbMap = await getSystemSetting<Record<string, any>>("promo_codes");
+  const entry = dbMap?.[normalized];
+  if (entry) {
+    if (entry.active === false) return null;
+    if (entry.expiresAt) {
+      const exp = new Date(entry.expiresAt).getTime();
+      if (!Number.isNaN(exp) && Date.now() > exp + 24 * 60 * 60 * 1000) {
+        return null;
+      }
+    }
+    const pct = Math.min(99, Math.max(1, Number(entry.percentOff ?? entry.discount ?? 0)));
+    if (pct > 0) {
+      return {
+        code: normalized,
+        percentOff: pct,
+        label: entry.label || `${pct}% off Pro & Elite`,
+      };
+    }
+  }
+
+  const fallback = DEFAULT_COUPONS[normalized];
+  if (!fallback || fallback.active === false) return null;
+  return {
+    code: fallback.code,
+    percentOff: fallback.percentOff,
+    label: fallback.label,
+  };
+}
+
+export async function getFeaturedPromoCode(preferredCode?: string): Promise<AppliedCoupon> {
+  const target = (preferredCode || "XMAS15").trim().toUpperCase();
+  const dbMap = await getSystemSetting<Record<string, any>>("promo_codes");
+  if (dbMap && typeof dbMap === "object") {
+    const preferred = dbMap[target];
+    if (preferred && preferred.active !== false && Number(preferred.percentOff) > 0) {
+      return {
+        code: target,
+        percentOff: Number(preferred.percentOff),
+        label: preferred.label || `${preferred.percentOff}% off Pro & Elite`,
+      };
+    }
+    const firstActive = Object.entries(dbMap).find(
+      ([, v]) => v && v.active !== false && Number(v.percentOff ?? v.discount ?? 0) > 0
+    );
+    if (firstActive) {
+      const [code, v] = firstActive;
+      const pct = Number(v.percentOff ?? v.discount);
+      return { code, percentOff: pct, label: v.label || `${pct}% off Pro & Elite` };
+    }
+  }
+  return DEFAULT_COUPONS.XMAS15;
+}
+
+export function readStoredCoupon(): AppliedCoupon | null {
+  try {
+    const raw = localStorage.getItem(APPLIED_COUPON_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.code && Number(parsed.percentOff) > 0) {
+      return {
+        code: String(parsed.code).toUpperCase(),
+        percentOff: Math.min(99, Math.max(1, Number(parsed.percentOff))),
+        label: String(parsed.label || `${parsed.percentOff}% off`),
+      };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+export function writeStoredCoupon(coupon: AppliedCoupon | null) {
+  try {
+    if (coupon) {
+      localStorage.setItem(APPLIED_COUPON_STORAGE_KEY, JSON.stringify(coupon));
+    } else {
+      localStorage.removeItem(APPLIED_COUPON_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  window.dispatchEvent(new Event(COUPON_CHANGE_EVENT));
 }

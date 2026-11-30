@@ -10,6 +10,7 @@ import { useTrading } from "@/contexts/TradingContext";
 import { supabase } from "@/lib/supabase";
 import { PricingCards } from "@/components/PricingCards";
 import { initiateRazorpayCheckout } from "@/lib/razorpay";
+import { readStoredCoupon } from "@/lib/systemSettings";
 import { toast } from "sonner";
 
 export default function Upgrade() {
@@ -86,12 +87,14 @@ export default function Upgrade() {
         return;
       }
 
+      const activeCoupon = readStoredCoupon();
       await initiateRazorpayCheckout({
         kind: 'subscription',
         plan: targetPlan,
         billingInterval,
+        couponCode: activeCoupon?.code || '',
         name: 'TradiFive',
-        description: `${planLabel} Plan (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})`,
+        description: `${planLabel} Plan (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})${activeCoupon ? ` · ${activeCoupon.code}` : ''}`,
         prefill: {
           email: user.email || undefined,
           name: user.user_metadata?.full_name || user.user_metadata?.name || undefined,
@@ -122,28 +125,42 @@ export default function Upgrade() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0C0E] font-sans overflow-x-hidden overflow-y-auto no-scrollbar relative flex flex-col items-center pt-12 pb-32">
-      {/* BACK BUTTON */}
-      <div className="absolute top-6 right-6 sm:top-8 sm:right-8 z-[50]">
+    <div className="min-h-screen bg-[#FFFFFF] dark:bg-[#0B0C0E] font-sans overflow-x-hidden overflow-y-auto no-scrollbar relative flex flex-col items-center pb-28">
+      {/* Subtle Top Luxury Atmosphere */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[420px]"
+        style={{
+          background:
+            "radial-gradient(ellipse 68% 60% at 50% 0%, rgba(37,99,235,0.06) 0%, rgba(255,255,255,0) 75%)",
+        }}
+      />
+
+      {/* Minimal Sticky Header */}
+      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-2 flex items-center justify-between relative z-20">
+        <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span className="w-2 h-2 rounded-full bg-blue-600" />
+          <span>TradiFive Membership</span>
+        </div>
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-[#161618] hover:bg-slate-50 dark:hover:bg-[#1E1E22] border border-slate-200 dark:border-white/10 rounded-full text-slate-700 dark:text-slate-200 transition-all text-xs font-bold shadow-sm"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white dark:bg-[#16171D] hover:bg-slate-50 dark:hover:bg-[#1E2028] border border-slate-200/90 dark:border-white/10 rounded-full text-slate-700 dark:text-slate-200 transition-all text-xs font-semibold shadow-2xs cursor-pointer"
         >
-          <X size={15} />
+          <X size={14} />
           Back
         </button>
       </div>
 
-      {/* Header section */}
-      <div className="text-center mb-12 relative z-10 max-w-2xl px-4 mt-4">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200/60 dark:border-indigo-800/50 text-indigo-700 dark:text-indigo-300 text-xs font-bold uppercase tracking-wider mb-3">
-          Transparent & Simple Pricing
-        </div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight mb-3">
-          Predictable plans for serious traders
+      {/* Editorial Hero Header */}
+      <div className="text-center mb-10 sm:mb-12 relative z-10 max-w-2xl px-4 mt-4 sm:mt-6">
+        <p className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-blue-600 dark:text-blue-400 mb-2.5">
+          Pricing &amp; Plans
+        </p>
+        <h1 className="text-3xl sm:text-[42px] font-bold text-slate-950 dark:text-white tracking-[-0.03em] leading-[1.12] mb-3.5">
+          Choose the plan built for your desk
         </h1>
-        <p className="text-base text-slate-500 dark:text-slate-400">
-          Switch, upgrade or downgrade anytime. Zero setup fees. Instant activation with secure Razorpay checkout.
+        <p className="text-[14.5px] sm:text-[15.5px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl mx-auto">
+          Switch billing or cancel anytime with zero setup fees. Instant activation through Razorpay.
         </p>
       </div>
 
@@ -164,13 +181,17 @@ export default function Upgrade() {
         />
 
         {/* Compare Plans Section */}
-        <div className="max-w-5xl mx-auto mt-16 mb-12">
-          <div className="mb-6 text-center">
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Compare Plan Features</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Detailed feature breakdown across all membership tiers</p>
+        <div className="max-w-6xl mx-auto mt-20 mb-12">
+          <div className="mb-8 text-center">
+            <h2 className="text-2xl sm:text-[28px] font-bold tracking-[-0.025em] text-slate-950 dark:text-white">
+              Compare every capability
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5">
+              Side-by-side breakdown across Starter, Pro, and Elite memberships
+            </p>
           </div>
 
-          <div className="space-y-6">
+          <div className="space-y-5">
             {[
               {
                 category: "Broker & Journal Core",
@@ -217,20 +238,20 @@ export default function Upgrade() {
                 ]
               }
             ].map((section, idx) => (
-              <div key={idx} className="bg-white dark:bg-[#161618] rounded-2xl border border-slate-200 dark:border-white/10 shadow-sm overflow-hidden overflow-x-auto">
+              <div key={idx} className="bg-white dark:bg-[#14151A] rounded-[20px] border border-slate-200/90 dark:border-white/10 shadow-[0_4px_16px_rgba(15,23,42,0.03)] overflow-hidden overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[600px]">
                   <thead>
-                    <tr className="bg-slate-50 dark:bg-white/[0.02] border-b border-slate-200 dark:border-white/10">
-                      <th className="py-3.5 px-6 text-sm font-bold text-slate-900 dark:text-white w-[40%]">{section.category}</th>
-                      <th className="py-3.5 px-6 text-sm font-bold text-slate-900 dark:text-white text-center w-[20%]">Standard</th>
-                      <th className="py-3.5 px-6 text-sm font-bold text-indigo-600 dark:text-indigo-400 text-center w-[20%]">Pro</th>
-                      <th className="py-3.5 px-6 text-sm font-bold text-purple-600 dark:text-purple-400 text-center w-[20%]">Elite</th>
+                    <tr className="bg-slate-50/80 dark:bg-white/[0.025] border-b border-slate-200/80 dark:border-white/10">
+                      <th className="py-3.5 px-6 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 w-[40%]">{section.category}</th>
+                      <th className="py-3.5 px-6 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center w-[20%]">Starter</th>
+                      <th className="py-3.5 px-6 text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 text-center w-[20%]">Pro</th>
+                      <th className="py-3.5 px-6 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 text-center w-[20%]">Elite</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                     {section.features.map((row, i) => (
-                      <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.01] transition-colors">
-                        <td className="py-3.5 px-6 text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center">
+                      <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.015] transition-colors">
+                        <td className="py-3.5 px-6 text-[13.5px] font-medium text-slate-800 dark:text-slate-200 flex items-center">
                           {row.name}
                           {row.tooltip && (
                             <span className="group relative inline-block ml-2">
@@ -245,39 +266,39 @@ export default function Upgrade() {
                           {typeof row.starter === 'boolean' ? (
                             row.starter ? (
                               <div className="w-5 h-5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                                <Check size={13} strokeWidth={3} />
+                                <Check size={12.5} strokeWidth={2.8} />
                               </div>
                             ) : (
-                              <Minus size={16} className="text-slate-300 dark:text-slate-600 mx-auto" />
+                              <Minus size={15} className="text-slate-300 dark:text-slate-600 mx-auto" />
                             )
                           ) : (
-                            <span className="text-sm font-medium text-slate-600 dark:text-slate-400">{row.starter}</span>
+                            <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">{row.starter}</span>
                           )}
                         </td>
                         <td className="py-3.5 px-6 text-center">
                           {typeof row.pro === 'boolean' ? (
                             row.pro ? (
-                              <div className="w-5 h-5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                                <Check size={13} strokeWidth={3} />
+                              <div className="w-5 h-5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
+                                <Check size={12.5} strokeWidth={2.8} />
                               </div>
                             ) : (
-                              <Minus size={16} className="text-slate-300 dark:text-slate-600 mx-auto" />
+                              <Minus size={15} className="text-slate-300 dark:text-slate-600 mx-auto" />
                             )
                           ) : (
-                            <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">{row.pro}</span>
+                            <span className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">{row.pro}</span>
                           )}
                         </td>
                         <td className="py-3.5 px-6 text-center">
                           {typeof row.elite === 'boolean' ? (
                             row.elite ? (
-                              <div className="w-5 h-5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                                <Check size={13} strokeWidth={3} />
+                              <div className="w-5 h-5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto">
+                                <Check size={12.5} strokeWidth={2.8} />
                               </div>
                             ) : (
-                              <Minus size={16} className="text-slate-300 dark:text-slate-600 mx-auto" />
+                              <Minus size={15} className="text-slate-300 dark:text-slate-600 mx-auto" />
                             )
                           ) : (
-                            <span className="text-sm font-semibold text-purple-600 dark:text-purple-400">{row.elite}</span>
+                            <span className="text-[13px] font-semibold text-amber-700 dark:text-amber-300">{row.elite}</span>
                           )}
                         </td>
                       </tr>

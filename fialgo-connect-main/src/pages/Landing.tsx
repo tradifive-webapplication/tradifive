@@ -76,6 +76,14 @@ import {
 } from "../components/ChristmasDecor";
 import PublicFooter from "../components/PublicFooter";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  readSystemSetting,
+  readStoredCoupon,
+  writeStoredCoupon,
+  getFeaturedPromoCode,
+  COUPON_CHANGE_EVENT,
+  type AppliedCoupon,
+} from "@/lib/systemSettings";
 import { AgentBentoGrid } from "@/components/ui/agent-bento-grid";
 import BlurText from "@/components/ui/BlurText";
 import { MT5_BROKER_LOGOS } from "@/components/MT5BrokerLogos";
@@ -120,14 +128,10 @@ function useLandingPromos() {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await (supabase.from("system_settings") as any)
-          .select("id, value")
-          .eq("id", "landing_announcements")
-          .maybeSingle();
-
-        if (cancelled || !data?.value) return;
-
-        const val = typeof data.value === "string" ? JSON.parse(data.value) : data.value;
+        const val = await readSystemSetting<LandingAnnouncementItem[] | { items?: LandingAnnouncementItem[] }>(
+          "landing_announcements"
+        );
+        if (cancelled || !val) return;
         const list = Array.isArray(val) ? val : val?.items;
         if (Array.isArray(list) && list.length > 0) {
           setAnnouncements(list);
@@ -5570,17 +5574,23 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
     pro_credits: 50,
     elite_credits: 150,
   });
+  const [activeCoupon, setActiveCoupon] = useState<AppliedCoupon | null>(() => readStoredCoupon());
+  const [featuredCoupon, setFeaturedCoupon] = useState<AppliedCoupon>({
+    code: "XMAS15",
+    percentOff: 15,
+    label: "Winter Offer · 15% Off",
+  });
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await (supabase.from("system_settings") as any)
-          .select("value")
-          .eq("id", "pricing_config")
-          .maybeSingle();
-        if (cancelled || !data?.value) return;
-        const val = typeof data.value === "string" ? JSON.parse(data.value) : data.value;
+        const [val, feat] = await Promise.all([
+          readSystemSetting<any>("pricing_config"),
+          getFeaturedPromoCode("XMAS15"),
+        ]);
+        if (cancelled) return;
+        if (feat) setFeaturedCoupon(feat);
         if (val && typeof val === "object") {
           setPriceCfg((prev) => ({
             pro_monthly_inr: Number(val.pro_monthly_inr) || prev.pro_monthly_inr,
@@ -5595,8 +5605,12 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
         // Default pricing applies
       }
     })();
+
+    const onCouponSync = () => setActiveCoupon(readStoredCoupon());
+    window.addEventListener(COUPON_CHANGE_EVENT, onCouponSync);
     return () => {
       cancelled = true;
+      window.removeEventListener(COUPON_CHANGE_EVENT, onCouponSync);
     };
   }, []);
 
@@ -5607,11 +5621,20 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
     onStart();
   };
 
+  const applyPromoPct = (rawMonthly: number, isPaidTier: boolean) =>
+    isPaidTier && activeCoupon
+      ? Math.max(1, Math.round(rawMonthly * (1 - activeCoupon.percentOff / 100)))
+      : rawMonthly;
+
   const isAnnual = billing === "annually";
-  const proYearTotal = priceCfg.pro_annual_inr * 12;
-  const proYearSave = Math.max(0, (priceCfg.pro_monthly_inr - priceCfg.pro_annual_inr) * 12);
-  const eliteYearTotal = priceCfg.elite_annual_inr * 12;
-  const eliteYearSave = Math.max(0, (priceCfg.elite_monthly_inr - priceCfg.elite_annual_inr) * 12);
+  const proEffMonthly = applyPromoPct(priceCfg.pro_monthly_inr, true);
+  const proEffAnnual = applyPromoPct(priceCfg.pro_annual_inr, true);
+  const proYearTotal = proEffAnnual * 12;
+  const proYearSave = Math.max(0, (proEffMonthly - proEffAnnual) * 12);
+  const eliteEffMonthly = applyPromoPct(priceCfg.elite_monthly_inr, true);
+  const eliteEffAnnual = applyPromoPct(priceCfg.elite_annual_inr, true);
+  const eliteYearTotal = eliteEffAnnual * 12;
+  const eliteYearSave = Math.max(0, (eliteEffMonthly - eliteEffAnnual) * 12);
 
   const TIERS = [
     {
@@ -5619,6 +5642,8 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
       name: "Starter",
       eyebrow: "Foundation",
       tagline: "Essential journaling and manual risk tracking for building daily discipline.",
+      baseMonthlyNum: 0,
+      baseAnnualNum: 0,
       monthlyNum: 0,
       annualNum: 0,
       period: "forever",
@@ -5640,11 +5665,15 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
       name: "Pro",
       eyebrow: "Most Chosen",
       tagline: "Automated broker sync, active Revenge-Trade Shield, and daily AI debriefs.",
-      monthlyNum: priceCfg.pro_monthly_inr,
-      annualNum: priceCfg.pro_annual_inr,
+      baseMonthlyNum: priceCfg.pro_monthly_inr,
+      baseAnnualNum: priceCfg.pro_annual_inr,
+      monthlyNum: proEffMonthly,
+      annualNum: proEffAnnual,
       period: "/ month",
       billingNote: isAnnual
         ? `Billed ₹${proYearTotal.toLocaleString("en-IN")} yearly${proYearSave > 0 ? ` · Save ₹${proYearSave.toLocaleString("en-IN")}` : ""}`
+        : activeCoupon
+        ? `Includes ${activeCoupon.percentOff}% off with ${activeCoupon.code}`
         : "Billed monthly · Cancel anytime",
       cta: "Continue with Pro",
       variant: "obsidian" as const,
@@ -5663,11 +5692,15 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
       name: "Elite",
       eyebrow: "Private Desk",
       tagline: "Multi-account execution protection, WhatsApp alerts, and VIP channel reach.",
-      monthlyNum: priceCfg.elite_monthly_inr,
-      annualNum: priceCfg.elite_annual_inr,
+      baseMonthlyNum: priceCfg.elite_monthly_inr,
+      baseAnnualNum: priceCfg.elite_annual_inr,
+      monthlyNum: eliteEffMonthly,
+      annualNum: eliteEffAnnual,
       period: "/ month",
       billingNote: isAnnual
         ? `Billed ₹${eliteYearTotal.toLocaleString("en-IN")} yearly${eliteYearSave > 0 ? ` · Save ₹${eliteYearSave.toLocaleString("en-IN")}` : ""}`
+        : activeCoupon
+        ? `Includes ${activeCoupon.percentOff}% off with ${activeCoupon.code}`
         : "Billed monthly · Cancel anytime",
       cta: "Unlock Elite Desk",
       variant: "champagne" as const,
@@ -5706,8 +5739,8 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
           className="mb-9"
         />
 
-        {/* Sleek Frosted Billing Toggle */}
-        <div className="flex justify-center mb-10 sm:mb-12">
+        {/* Sleek Frosted Billing Toggle + Promo Code Pill */}
+        <div className="flex flex-col items-center gap-3 mb-10 sm:mb-12">
           <div className="inline-flex items-center p-1 rounded-full bg-slate-100/90 border border-slate-200/90 shadow-2xs">
             {(
               [
@@ -5747,6 +5780,38 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
               );
             })}
           </div>
+
+          {featuredCoupon && (
+            <div className="inline-flex items-center gap-2 text-[12px]">
+              {activeCoupon ? (
+                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200/90 px-3.5 py-1 text-emerald-800 font-medium">
+                  <Check size={12.5} strokeWidth={2.3} />
+                  <span>
+                    Code <strong className="font-semibold tracking-wider">{activeCoupon.code}</strong> applied ({activeCoupon.percentOff}% off)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => writeStoredCoupon(null)}
+                    className="ml-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-950 underline cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => writeStoredCoupon(featuredCoupon)}
+                  className="inline-flex items-center gap-2 rounded-full bg-slate-50 hover:bg-blue-50/70 border border-slate-200/90 hover:border-blue-200 px-3.5 py-1 text-slate-600 hover:text-blue-700 transition-colors cursor-pointer"
+                >
+                  <Tag size={12} strokeWidth={1.9} />
+                  <span>
+                    Have code <strong className="font-semibold tracking-wider text-slate-900">{featuredCoupon.code}</strong>?
+                  </span>
+                  <span className="font-semibold text-blue-600">Apply {featuredCoupon.percentOff}% off →</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 3 Luxury Architectural Tier Cards (Horizontal Swipe on Mobile, 3-Col Grid on Desktop) */}
@@ -5761,6 +5826,7 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
             const isChampagne = tier.variant === "champagne";
             const shownFeatures = expanded ? tier.features : tier.features.slice(0, 5);
             const targetPrice = isAnnual ? tier.annualNum : tier.monthlyNum;
+            const basePrice = isAnnual ? tier.baseAnnualNum : tier.baseMonthlyNum;
 
             return (
               <motion.div
@@ -5830,10 +5896,19 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
 
                   {/* Tabular Price Readout */}
                   <div className="mt-4 sm:mt-5 mb-5 sm:mb-6">
-                    <div className="flex items-baseline gap-1.5">
+                    <div className="flex items-baseline gap-2">
+                      {activeCoupon && basePrice > targetPrice && (
+                        <span
+                          className={`text-[18px] font-medium line-through tabular-nums ${
+                            isObsidian ? "text-slate-500" : "text-slate-400"
+                          }`}
+                        >
+                          ₹{basePrice.toLocaleString("en-IN")}
+                        </span>
+                      )}
                       <AnimatePresence mode="wait">
                         <motion.span
-                          key={`${tier.id}-${billing}`}
+                          key={`${tier.id}-${billing}-${targetPrice}`}
                           initial={{ opacity: 0, y: 6 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: -6 }}

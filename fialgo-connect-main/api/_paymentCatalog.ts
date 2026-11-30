@@ -37,8 +37,14 @@ export const CREDIT_PACK_CATALOG: Record<
   pack_500: { credits: 500, priceInr: 499, name: 'Elite Power Pack' },
 };
 
-// Coupons disabled for launch — user will specify when to activate discounts
-export const PUBLIC_COUPONS: Record<string, { percentOff: number; label: string }> = {};
+export const SYSTEM_SETTING_UUIDS = {
+  promo_codes: '00000000-0000-4000-8000-000000000001',
+  pricing_config: '00000000-0000-4000-8000-000000000004',
+} as const;
+
+export const PUBLIC_COUPONS: Record<string, { percentOff: number; label: string }> = {
+  XMAS15: { percentOff: 15, label: 'Winter Offer · 15% Off' },
+};
 
 const ALLOWED_ORIGINS = [
   'https://www.tradifive.in',
@@ -172,7 +178,7 @@ export async function resolveServerCoupon(
       const { data } = await admin
         .from('system_settings')
         .select('value')
-        .eq('id', 'promo_codes')
+        .eq('id', SYSTEM_SETTING_UUIDS.promo_codes)
         .maybeSingle();
       const rawVal = (data as any)?.value;
       const parsed = typeof rawVal === 'string' ? JSON.parse(rawVal) : rawVal;
@@ -216,7 +222,7 @@ export async function resolveSubscriptionCatalog(admin: SupabaseClient | null) {
     const { data } = await admin
       .from('system_settings')
       .select('value')
-      .eq('id', 'pricing_config')
+      .eq('id', SYSTEM_SETTING_UUIDS.pricing_config)
       .maybeSingle();
     const raw = (data as any)?.value;
     const cfg = typeof raw === 'string' ? JSON.parse(raw) : raw;

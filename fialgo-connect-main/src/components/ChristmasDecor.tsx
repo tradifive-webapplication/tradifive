@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Snowflake, X } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { readSystemSetting } from "@/lib/systemSettings";
 
 export interface SeasonalThemeConfig {
   enabled: boolean;
@@ -39,21 +39,14 @@ export function useChristmasTheme() {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await (supabase.from("system_settings") as any)
-          .select("value")
-          .eq("id", "seasonal_theme")
-          .maybeSingle();
-
-        if (cancelled || !data?.value) return;
-        const val = typeof data.value === "string" ? JSON.parse(data.value) : data.value;
-        if (val && typeof val === "object") {
-          setRemoteConfig({
-            enabled: val.enabled !== false,
-            showSnow: val.showSnow !== false,
-            showLights: val.showLights !== false,
-            showSantaHat: val.showSantaHat !== false,
-          });
-        }
+        const val = await readSystemSetting<SeasonalThemeConfig>("seasonal_theme");
+        if (cancelled || !val || typeof val !== "object") return;
+        setRemoteConfig({
+          enabled: val.enabled !== false,
+          showSnow: val.showSnow !== false,
+          showLights: val.showLights !== false,
+          showSantaHat: val.showSantaHat !== false,
+        });
       } catch {
         // Default seasonal theme applies
       }
@@ -639,36 +632,27 @@ export function ChristmasQuickToggle({
 }
 
 /**
- * Natural accumulated snow cap settled across the top curve of pill CTA buttons
- * (Sign In / Get Started / Start Free Today). Non-interactive, zero click blocking.
+ * Subtle, sculpted fresh-snow ridge resting naturally across the top arc of pill CTAs
+ * without visual clipping or jagged protrusions. Non-interactive.
  */
 export function ButtonSnowCap() {
   return (
     <svg
-      viewBox="0 0 120 16"
+      viewBox="0 0 120 12"
       preserveAspectRatio="none"
       aria-hidden="true"
-      className="pointer-events-none absolute -top-[5px] left-[8%] w-[84%] h-[11px] z-20 select-none overflow-visible"
-      style={{ filter: "drop-shadow(0 2px 3px rgba(15, 23, 42, 0.22))" }}
+      className="pointer-events-none absolute -top-[2.5px] left-[11%] w-[78%] h-[7.5px] z-20 select-none overflow-visible"
+      style={{ filter: "drop-shadow(0 1px 2px rgba(15, 23, 42, 0.16))" }}
     >
-      {/* Frosty pale-blue under-rim */}
+      {/* Cool translucent ice cushion along the button upper rim */}
       <path
-        d="M3 8.5 C 10 3, 22 4.5, 31 6.5 C 40 8.5, 49 2.5, 62 4 C 73 5.2, 81 8.5, 92 4.5 C 102 1.2, 112 4.5, 117 8.5 C 113 10.2, 107 8.6, 102 10 C 96 11.4, 88 9, 80 9.8 C 71 10.6, 60 8.8, 50 9.8 C 40 10.8, 29 8.8, 19 9.8 C 12 10.4, 6 9.8, 3 8.5 Z"
-        fill="#DBEAFE"
+        d="M2 7.2 C 14 2.8, 30 3.6, 46 4.4 C 62 5.2, 76 2.4, 94 3.4 C 106 4.1, 114 5.5, 118 7.2 C 108 8.3, 94 7.7, 78 8.1 C 60 8.5, 42 7.6, 24 8.1 C 14 8.4, 6 8.1, 2 7.2 Z"
+        fill="rgba(219, 234, 254, 0.92)"
       />
-      {/* Bright crisp top snow drift */}
+      {/* Crisp white sculpted snow crest */}
       <path
-        d="M4 7.8 C 11 2.2, 22 3.8, 31 5.6 C 40 7.4, 50 1.6, 63 3.2 C 74 4.5, 82 7.5, 93 3.8 C 102 0.8, 112 3.8, 116 7.8 C 110 8.6, 104 7.8, 97 8.4 C 86 9.2, 74 8, 61 8.5 C 48 9, 36 8, 23 8.5 C 15 8.8, 8 8.4, 4 7.8 Z"
+        d="M4 6.5 C 16 2.1, 31 2.9, 47 3.7 C 63 4.4, 77 1.7, 94 2.8 C 105 3.5, 112 4.8, 116 6.5 C 104 7.1, 88 6.8, 72 7 C 54 7.2, 36 6.7, 18 7 C 11 7.1, 7 6.9, 4 6.5 Z"
         fill="#FFFFFF"
-      />
-      {/* Tiny icicle drops on corners */}
-      <path
-        d="M20 8.5 C 20 11.5, 21.8 13, 22.5 13 C 23.2 13, 24.5 11.2, 24.5 8.5 Z"
-        fill="rgba(224, 242, 254, 0.92)"
-      />
-      <path
-        d="M95 8.2 C 95 11.2, 96.4 13.6, 97.2 13.6 C 98 13.6, 99.4 11, 99.4 8.2 Z"
-        fill="rgba(224, 242, 254, 0.9)"
       />
     </svg>
   );

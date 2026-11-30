@@ -24,6 +24,13 @@ import { getGamificationState, saveGamificationState } from '@/utils/gamificatio
 import { validateUsername } from '@/utils/usernameValidation';
 import { PricingCards } from '@/components/PricingCards';
 import { initiateRazorpayCheckout } from '@/lib/razorpay';
+import {
+   readStoredCoupon,
+   writeStoredCoupon,
+   resolvePromoCode,
+   COUPON_CHANGE_EVENT,
+   type AppliedCoupon,
+} from '@/lib/systemSettings';
 import ThemeSwitch from '@/components/ThemeSwitch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { 
@@ -243,10 +250,7 @@ export default function Settings() {
    });
    const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
    
-   // Billing & Coupon State (coupons disabled for launch)
-   type AppliedCoupon = { code: string; percentOff: number; label: string };
-   const COUPON_CATALOG: Record<string, AppliedCoupon> = {};
-
+   // Billing & Coupon State
    const BASE_PLAN_PRICES = {
       starter: { monthly: 0, annually: 0 },
       pro: { monthly: 1399, annually: 1119 },
@@ -267,7 +271,7 @@ export default function Settings() {
    });
    const [discountCodeInput, setDiscountCodeInput] = useState('');
    const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
-   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(() => readStoredCoupon());
    const [showRefundModal, setShowRefundModal] = useState(false);
    const [refundReason, setRefundReason] = useState<'accidental_charge' | 'not_using' | 'billing_issue' | 'switching_plan' | 'other'>('accidental_charge');
    const [refundNotes, setRefundNotes] = useState('');
@@ -291,10 +295,16 @@ export default function Settings() {
    const [deleteAccountConfirm, setDeleteAccountConfirm] = useState('');
    const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
+   useEffect(() => {
+      const onCouponSync = () => setAppliedCoupon(readStoredCoupon());
+      window.addEventListener(COUPON_CHANGE_EVENT, onCouponSync);
+      return () => window.removeEventListener(COUPON_CHANGE_EVENT, onCouponSync);
+   }, []);
+
    const getDiscountedMonthlyPrice = (tier: 'starter' | 'pro' | 'elite', interval: 'monthly' | 'annually', coupon: AppliedCoupon | null) => {
       const base = BASE_PLAN_PRICES[tier][interval];
       if (!base || !coupon) return base;
-      return Math.max(0, Math.round(base * (1 - coupon.percentOff / 100)));
+      return Math.max(1, Math.round(base * (1 - coupon.percentOff / 100)));
    };
 
    const handleApplyCouponCode = async (rawCode?: string) => {
@@ -305,42 +315,15 @@ export default function Settings() {
       }
       setIsValidatingCoupon(true);
       try {
-         let resolved: AppliedCoupon | null = COUPON_CATALOG[normalized] || null;
-         if (!resolved) {
-            try {
-               const { data } = await supabase
-                  .from('system_settings')
-                  .select('value')
-                  .eq('id', 'promo_codes')
-                  .maybeSingle();
-               const rawVal = (data as any)?.value;
-               const parsed = typeof rawVal === 'string' ? JSON.parse(rawVal) : rawVal;
-               if (parsed && parsed[normalized]) {
-                  const pct = Math.min(100, Math.max(1, Number(parsed[normalized].percentOff ?? parsed[normalized].discount ?? 0)));
-                  if (pct > 0) {
-                     resolved = {
-                        code: normalized,
-                        percentOff: pct,
-                        label: parsed[normalized].label || `${pct}% off your plan`,
-                     };
-                  }
-               }
-            } catch {
-               // Optional DB coupon lookup fallback
-            }
-         }
+         const resolved = await resolvePromoCode(normalized);
          if (!resolved) {
             toast.error(`Coupon "${normalized}" is not valid or has expired.`, {
-               description: 'Try TRADI10, WELCOME20, ELITE30, or FOUNDER50.',
+               description: 'Use XMAS15 for 15% off Pro & Elite plans.',
             });
             return;
          }
          setAppliedCoupon(resolved);
-         try {
-            localStorage.setItem('tradifive_applied_coupon', JSON.stringify(resolved));
-         } catch {
-            // Ignore storage restrictions
-         }
+         writeStoredCoupon(resolved);
          setDiscountCodeInput('');
          toast.success(`Coupon ${resolved.code} applied!`, {
             description: `${resolved.percentOff}% discount is now active on Pro & Elite pricing.`,
@@ -352,11 +335,7 @@ export default function Settings() {
 
    const handleRemoveCouponCode = () => {
       setAppliedCoupon(null);
-      try {
-         localStorage.removeItem('tradifive_applied_coupon');
-      } catch {
-         // Ignore storage restrictions
-      }
+      writeStoredCoupon(null);
       toast.info('Coupon code removed');
    };
 
@@ -4226,6 +4205,67 @@ export default function Settings() {
                      Annual
                   </button>
                </div>
+            </div>
+
+            {/* Card 4b: Promo Code */}
+            <div className="bg-white dark:bg-[#161618] rounded-2xl border border-slate-200/80 dark:border-white/10 p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+               <div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">Promo code</div>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                     {appliedCoupon
+                        ? `${appliedCoupon.code} applied (${appliedCoupon.percentOff}% off Pro & Elite)`
+                        : 'Apply XMAS15 for 15% off Pro & Elite subscriptions'}
+                  </p>
+               </div>
+               {appliedCoupon ? (
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        <Check size={12} />
+                        {appliedCoupon.code} · {appliedCoupon.percentOff}% off
+                     </span>
+                     <button
+                        type="button"
+                        onClick={handleRemoveCouponCode}
+                        className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                     >
+                        Remove
+                     </button>
+                  </div>
+               ) : (
+                  <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
+                     <button
+                        type="button"
+                        onClick={() => handleApplyCouponCode('XMAS15')}
+                        disabled={isValidatingCoupon}
+                        className="rounded-full bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 border border-blue-200 dark:border-blue-800 px-3 py-1.5 text-[11.5px] font-semibold text-blue-700 dark:text-blue-300 transition-colors cursor-pointer"
+                     >
+                        Use XMAS15
+                     </button>
+                     <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#1E1E24] px-2.5 py-1">
+                        <input
+                           type="text"
+                           value={discountCodeInput}
+                           onChange={(e) => setDiscountCodeInput(e.target.value.toUpperCase())}
+                           onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                 e.preventDefault();
+                                 handleApplyCouponCode();
+                              }
+                           }}
+                           placeholder="Enter code"
+                           className="w-24 bg-transparent text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none uppercase"
+                        />
+                        <button
+                           type="button"
+                           onClick={() => handleApplyCouponCode()}
+                           disabled={isValidatingCoupon}
+                           className="rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-2.5 py-1 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                           {isValidatingCoupon ? '...' : 'Apply'}
+                        </button>
+                     </div>
+                  </div>
+               )}
             </div>
 
             {/* Card 5: Free Plan */}
