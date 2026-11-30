@@ -142,3 +142,93 @@ export function normalizeGeminiContents(
     parts: [{ text: turn.text }],
   }));
 }
+
+export interface CoachApiResult {
+  status: number;
+  text?: string;
+  creditsRemaining?: number;
+  creditsMax?: number;
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+/**
+ * Calls `/api/ai-coach` (Vercel same-origin serverless) first and falls back to
+ * `${supabaseUrl}/functions/v1/ai-proxy` if `/api/ai-coach` is unavailable/unconfigured.
+ */
+export async function requestCoachCompletion(params: {
+  accessToken?: string;
+  supabaseUrl?: string;
+  messages: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }>;
+  systemInstruction: string;
+}): Promise<CoachApiResult> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (params.accessToken) {
+    headers["Authorization"] = `Bearer ${params.accessToken}`;
+  }
+
+  const payload = JSON.stringify({
+    messages: params.messages,
+    systemInstruction: params.systemInstruction,
+  });
+
+  const endpoints: string[] = ["/api/ai-coach"];
+  if (params.supabaseUrl) {
+    endpoints.push(`${params.supabaseUrl}/functions/v1/ai-proxy`);
+  }
+
+  let lastResult: CoachApiResult = {
+    status: 500,
+    errorMessage: "Unable to reach AI Coach endpoint.",
+  };
+
+  for (const endpoint of endpoints) {
+    try {
+      const response = await fetch(endpoint, { method: "POST", headers, body: payload });
+      const data = await response.json().catch(() => ({} as any));
+
+      if (response.status === 404 || (response.status === 503 && data?.error === "missing_gemini_key")) {
+        lastResult = {
+          status: response.status,
+          errorCode: data?.error || data?.code || "NOT_FOUND",
+          errorMessage: data?.message,
+        };
+        continue; // Try fallback endpoint
+      }
+
+      if (response.status === 402 || response.status === 401 || response.status === 429) {
+        return {
+          status: response.status,
+          creditsRemaining: typeof data?.credits_remaining === "number" ? data.credits_remaining : undefined,
+          creditsMax: typeof data?.credits_max === "number" ? data.credits_max : undefined,
+          errorCode: data?.error,
+          errorMessage: data?.message || data?.error,
+        };
+      }
+
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) {
+        return {
+          status: response.status,
+          text,
+          creditsRemaining: typeof data?.credits_remaining === "number" ? data.credits_remaining : undefined,
+          creditsMax: typeof data?.credits_max === "number" ? data.credits_max : undefined,
+        };
+      }
+
+      lastResult = {
+        status: response.status,
+        errorCode: data?.error || data?.code,
+        errorMessage: data?.message || data?.error?.message || data?.error || "Empty response from AI Coach.",
+      };
+    } catch (err: any) {
+      lastResult = {
+        status: 0,
+        errorMessage: err?.message || "Network connection error",
+      };
+    }
+  }
+
+  return lastResult;
+}
+

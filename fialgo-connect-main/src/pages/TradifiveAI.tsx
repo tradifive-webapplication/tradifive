@@ -63,7 +63,7 @@ import { DEMO_JOURNAL_ENTRIES } from "@/utils/demoData";
 import { APP_WALKTHROUGH_CONTENT } from "@/utils/WalkthroughData";
 import { useMarket } from "@/contexts/MarketContext";
 import { downloadWeeklyAiReviewPdf } from "@/utils/weeklyAiPdf";
-import { buildCoachSystemInstruction, normalizeGeminiContents } from "@/utils/aiCoachPrompt";
+import { buildCoachSystemInstruction, normalizeGeminiContents, requestCoachCompletion } from "@/utils/aiCoachPrompt";
 
 interface Message {
   role: "user" | "ai";
@@ -1024,50 +1024,33 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
         const apiMessages = normalizeGeminiContents(priorMessages, text);
 
         const { data: sessionData } = await supabase.auth.getSession();
-
-        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-        if (!supabaseUrl) throw new Error("VITE_SUPABASE_URL is not configured.");
-
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json'
-        };
-        if (sessionData?.session?.access_token) {
-          headers['Authorization'] = `Bearer ${sessionData.session.access_token}`;
-        }
-
-        const response = await fetch(`${supabaseUrl}/functions/v1/ai-proxy`, {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify({ messages: apiMessages, systemInstruction })
+        const result = await requestCoachCompletion({
+          accessToken: sessionData?.session?.access_token,
+          supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
+          messages: apiMessages,
+          systemInstruction,
         });
 
         // Handle server-side credit enforcement & response without double-charging
-        if (response.status === 402) {
-          const errData = await response.json();
-          syncCredits(0, errData.credits_max);
+        if (result.status === 402) {
+          syncCredits(0, result.creditsMax);
           if (refreshCredits) await refreshCredits();
-          aiContent = errData.message || "You've used all your AI coaching credits for today. Credits reset at midnight. Upgrade your plan for more credits.";
-        } else if (response.status === 401) {
+          aiContent =
+            result.errorMessage ||
+            "You've used all your AI coaching credits for today. Credits reset at 00:00 IST. Upgrade your plan for more credits.";
+        } else if (result.status === 401) {
           aiContent = "Your session expired. Please sign in again to continue using AI Coach.";
-        } else if (response.status === 429) {
-          const errData = await response.json();
-          aiContent = errData.message || "Too many requests. Please wait a moment before trying again.";
-        } else {
-          const data = await response.json();
-          if (data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
-            aiContent = data.candidates[0].content.parts[0].text;
-            // Sync exact shared server count cleanly after ai-proxy consumed 1 credit
-            if (typeof data.credits_remaining === "number") {
-              syncCredits(data.credits_remaining, data.credits_max);
-            } else if (refreshCredits) {
-              await refreshCredits();
-            }
-          } else if (data.error) {
-            console.error("AI Proxy Error:", data);
-            aiContent = `Could not generate a response right now (${data.error.message || data.error}). Your credit was not used — please try again.`;
-          } else {
-            aiContent = "I could not reach the AI Coach engine just now. Your credit was not used — please try again in a moment.";
+        } else if (result.text) {
+          aiContent = result.text;
+          if (typeof result.creditsRemaining === "number") {
+            syncCredits(result.creditsRemaining, result.creditsMax);
+          } else if (refreshCredits) {
+            await refreshCredits();
           }
+        } else {
+          aiContent =
+            result.errorMessage ||
+            "AI Coach could not connect right now. Your credit was not used — please try again shortly.";
         }
         const aiMessage: Message = {
           role: "ai",

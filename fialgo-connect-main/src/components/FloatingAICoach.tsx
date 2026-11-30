@@ -13,7 +13,7 @@ import ReactMarkdown from 'react-markdown';
 import { UserHoverCard } from "@/components/UserHoverCard";
 import { useMarket } from "@/contexts/MarketContext";
 import { APP_WALKTHROUGH_CONTENT } from "@/utils/WalkthroughData";
-import { buildCoachSystemInstruction, normalizeGeminiContents } from "@/utils/aiCoachPrompt";
+import { buildCoachSystemInstruction, normalizeGeminiContents, requestCoachCompletion } from "@/utils/aiCoachPrompt";
 
 interface FloatingAICoachProps {
   isOpen: boolean;
@@ -373,68 +373,46 @@ To get started, head over to the **[Referrals](/referrals)** page from your main
         const apiMessages = normalizeGeminiContents(priorMessages, userMsgText);
 
         const { data: sessionData } = await supabase.auth.getSession();
-
-        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-        if (!supabaseUrl) throw new Error("VITE_SUPABASE_URL is not configured.");
-
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json'
-        };
-        if (sessionData?.session?.access_token) {
-          headers['Authorization'] = `Bearer ${sessionData.session.access_token}`;
-        }
-
-        const response = await fetch(`${supabaseUrl}/functions/v1/ai-proxy`, {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify({
-            messages: apiMessages,
-            systemInstruction: systemInstruction
-          })
+        const result = await requestCoachCompletion({
+          accessToken: sessionData?.session?.access_token,
+          supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
+          messages: apiMessages,
+          systemInstruction,
         });
 
-        if (response.status === 402) {
-          const errData = await response.json();
-          syncCredits(0, errData.credits_max);
+        if (result.status === 402) {
+          syncCredits(0, result.creditsMax);
           await refreshCredits();
           setMessages(prev => [
             ...prev,
             {
               role: "ai",
-              content: errData.message || "You have used all your AI Coach credits for today. Upgrade or top up to continue.",
+              content: result.errorMessage || "You have used all your AI Coach credits for today. Upgrade or top up to continue.",
               timestamp: new Date(),
               isOutOfCredits: true,
             },
           ]);
           setIsThinking(false);
           return;
-        } else if (response.status === 429) {
-          const errData = await response.json();
-          const isQuota = errData?.message?.toLowerCase().includes("quota");
-          if (isQuota) {
-            aiContent = generateLocalResponse(userMsgText, userName);
+        }
+
+        if (result.status === 401) {
+          aiContent = "Your session expired. Please sign in again to continue using AI Coach.";
+        } else if (result.text) {
+          aiContent = result.text;
+          if (typeof result.creditsRemaining === "number") {
+            syncCredits(result.creditsRemaining, result.creditsMax);
           } else {
-            aiContent = errData.message || "Too many requests. Please wait a moment and try again.";
+            await refreshCredits();
           }
         } else {
-          const data = await response.json();
-          if (data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
-            aiContent = data.candidates[0].content.parts[0].text;
-            if (typeof data.credits_remaining === "number") {
-              syncCredits(data.credits_remaining, data.credits_max);
-            } else {
-              await refreshCredits();
-            }
-          } else if (data.error) {
-            console.error("AI Proxy Error:", data);
-            aiContent = `Could not generate a response right now (${data.error}). Your credit was not used — please try again.`;
-          } else {
-            aiContent = generateLocalResponse(userMsgText, userName);
-          }
+          aiContent =
+            result.errorMessage ||
+            "AI Coach is temporarily unavailable. No credit was charged — please try again shortly.";
         }
       } catch (error: any) {
         console.error("AI Coaching Error:", error);
-        aiContent = generateLocalResponse(userMsgText, userName);
+        aiContent = "Could not reach AI Coach right now. No credit was charged — please try again.";
       }
 
       const aiMessage: Message = {

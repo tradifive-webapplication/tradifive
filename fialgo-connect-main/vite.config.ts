@@ -19,7 +19,8 @@ function razorpayDevApiPlugin() {
           url === "/api/create-order" ||
           url === "/api/verify-payment" ||
           url === "/api/deploy-metaapi" ||
-          url === "/api/sync-metaapi"
+          url === "/api/sync-metaapi" ||
+          url === "/api/ai-coach"
         ) {
           // Ensure updated .env / .env.local keys apply immediately in dev without requiring server restart
           dotenv.config({ override: true });
@@ -46,6 +47,9 @@ function razorpayDevApiPlugin() {
                 await handler(req, res);
               } else if (url === "/api/sync-metaapi") {
                 const handler = (await import("./api/sync-metaapi.ts")).default;
+                await handler(req, res);
+              } else if (url === "/api/ai-coach") {
+                const handler = (await import("./api/ai-coach.ts")).default;
                 await handler(req, res);
               }
             } catch (err: any) {
