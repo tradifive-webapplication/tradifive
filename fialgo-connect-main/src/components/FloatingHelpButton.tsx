@@ -1,20 +1,15 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence, useMotionValue, animate } from "framer-motion";
-import {
-  AssistantModalPrimitive,
-  AssistantRuntimeProvider,
-  AuiConfig,
-  Suggestions,
-} from "@assistant-ui/react";
-import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
-import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
-import { Thread } from "@/components/assistant-ui/elements/thread.aui";
-import { APP_WALKTHROUGH_CONTENT } from "@/utils/WalkthroughData";
+import { AssistantModalPrimitive } from "@assistant-ui/react";
 import {
   MessageSquare,
   X,
-  Send,
-  Paperclip,
+  ArrowUp,
+  Plus,
+  Copy,
+  Check,
+  ChevronDown,
+  Loader2,
   Image as ImageIcon,
   Video,
   FileText,
@@ -22,14 +17,11 @@ import {
   CheckCircle2,
   Minimize2,
   Maximize2,
-  Minus,
-  RotateCcw,
   AlertCircle,
   Lightbulb,
-  Mail,
-  BotIcon,
-  Headset
 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { paper, ghostButton } from "@/components/assistant-ui/elements/surfaces";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import {
@@ -49,7 +41,6 @@ export default function FloatingHelpButton() {
   const [showReportModal, setShowReportModal] = useState(false);
   const [showSuggestModal, setShowSuggestModal] = useState(false);
   const [inboxUnread, setInboxUnread] = useState(0);
-  const [supportTab, setSupportTab] = useState<"ai" | "human">("ai");
   const [isMinimized, setIsMinimized] = useState(false);
   const [isBig, setIsBig] = useState<boolean>(() => {
     try {
@@ -66,6 +57,10 @@ export default function FloatingHelpButton() {
   const [stagedAttachments, setStagedAttachments] = useState<ChatAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const [lightboxMedia, setLightboxMedia] = useState<ChatAttachment | null>(null);
   const [resolvedNotice, setResolvedNotice] = useState(false);
 
@@ -413,6 +408,7 @@ export default function FloatingHelpButton() {
 
   // 4. File picker trigger
   const triggerFilePicker = (acceptType: "all" | "image" | "video" | "document") => {
+    setShowAttachMenu(false);
     let accept = "*/*";
     if (acceptType === "image") accept = "image/*";
     else if (acceptType === "video") accept = "video/*";
@@ -428,6 +424,7 @@ export default function FloatingHelpButton() {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    setSendError(null);
     setIsUploading(true);
     toast.loading("Uploading attachment...", { id: "attach-float" });
 
@@ -439,10 +436,12 @@ export default function FloatingHelpButton() {
           setStagedAttachments((prev) => [...prev, att]);
           toast.success(`Attached ${file.name}`, { id: "attach-float" });
         } else {
+          setSendError(`Could not upload ${file.name}. Please try again.`);
           toast.error(`Could not upload ${file.name}`, { id: "attach-float" });
         }
       } catch (err) {
         console.error(err);
+        setSendError(`Upload failed for ${file.name}. Please try again.`);
         toast.error(`Upload failed for ${file.name}`, { id: "attach-float" });
       }
     }
@@ -455,33 +454,46 @@ export default function FloatingHelpButton() {
     setStagedAttachments((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const handleCopyMessage = (msgId: string, text: string) => {
+    if (!text) return;
+    navigator.clipboard?.writeText(text);
+    setCopiedId(msgId);
+    setTimeout(() => {
+      setCopiedId((prev) => (prev === msgId ? null : prev));
+    }, 1800);
+  };
+
   // 5. Send message
-  const handleSendMessage = async () => {
-    if ((!inputText.trim() && stagedAttachments.length === 0) || !activeTicket) return;
+  const handleSendMessage = async (overrideText?: string) => {
+    const textToSend = typeof overrideText === "string" ? overrideText : inputText;
+    const attachmentsToSend = typeof overrideText === "string" ? [] : stagedAttachments;
+    if ((!textToSend.trim() && attachmentsToSend.length === 0) || !activeTicket) return;
+
+    setSendError(null);
     setIsSending(true);
 
-    const serialized = serializeChatMessage(inputText, stagedAttachments);
-    setInputText("");
-    setStagedAttachments([]);
+    const serialized = serializeChatMessage(textToSend, attachmentsToSend);
+    if (typeof overrideText !== "string") {
+      setInputText("");
+      setStagedAttachments([]);
+      if (composerRef.current) composerRef.current.style.height = "auto";
+    }
 
-    const { data, error } = await supabase.from("ticket_replies").insert([
-      {
-        ticket_id: activeTicket.id,
-        admin_id: null,
-        message: serialized
-      }
-    ]).select().single();
+    const { data, error } = await supabase
+      .from("ticket_replies")
+      .insert([
+        {
+          ticket_id: activeTicket.id,
+          admin_id: null,
+          message: serialized
+        }
+      ])
+      .select()
+      .single();
 
     if (error) {
-      console.warn("Realtime insert error, using local fallback:", error);
-      const fallbackMsg = {
-        id: crypto.randomUUID(),
-        ticket_id: activeTicket.id,
-        admin_id: null,
-        message: serialized,
-        created_at: new Date().toISOString()
-      };
-      setMessages((prev) => [...prev, fallbackMsg]);
+      console.warn("Realtime insert error:", error);
+      setSendError("Could not send your message. Please try again.");
     } else if (data) {
       setMessages((prev) => {
         if (prev.some((m) => m.id === data.id)) return prev;
@@ -501,61 +513,6 @@ export default function FloatingHelpButton() {
     setResolvedNotice(true);
     toast.success("Ticket marked as solved");
   };
-
-  const supportSystemRef = useRef("");
-  supportSystemRef.current = `You are the TradiFive Customer Support Assistant.
-Help users quickly with onboarding, email verification, password reset, MT5 / Indian broker connection, Risk Guard rules, plans (Standard / Pro / Elite), payments, and referrals.
-If human ticket help, refund review, or screenshot inspection is needed, tell them to switch to "Human" at the top of this desk.
-${user?.email ? `User email: ${user.email}` : ""}
-
-PLATFORM REFERENCE:
-${APP_WALKTHROUGH_CONTENT}`;
-
-  const supportTransport = useMemo(
-    () =>
-      new AssistantChatTransport({
-        api: "/api/chat",
-        headers: async () => {
-          const { data } = await supabase.auth.getSession();
-          const token = data?.session?.access_token;
-          return token ? { Authorization: `Bearer ${token}` } : {};
-        },
-        body: () => ({ systemInstruction: supportSystemRef.current }),
-      }),
-    []
-  );
-
-  const supportRuntime = useChatRuntime({
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
-    transport: supportTransport,
-    onError: (err) => {
-      toast.error(err?.message || "Support assistant is temporarily unavailable.");
-    },
-  });
-
-  const supportAuiConfig = useMemo(
-    () =>
-      AuiConfig({
-        suggestions: Suggestions([
-          {
-            title: "Connect MT5 broker",
-            label: "step-by-step bridge setup",
-            prompt: "How do I connect my MT5 account?",
-          },
-          {
-            title: "AI Coach daily credits",
-            label: "5 / 50 / 150 limits & resets",
-            prompt: "How do daily AI Coach credits work?",
-          },
-          {
-            title: "Billing or plan help",
-            label: "Standard, Pro & Elite tiers",
-            prompt: "I need help with billing or upgrading my plan.",
-          },
-        ]),
-      }),
-    []
-  );
 
   // Only show after user is logged in, and never show on landing/login/auth or admin pages
   const isHiddenRoute =
@@ -711,668 +668,474 @@ ${APP_WALKTHROUGH_CONTENT}`;
         username={user?.user_metadata?.username || user?.email?.split('@')[0]}
       />
 
-      {/* Support Desk via AssistantModalPrimitive (AI Support Thread + Live Human Ticket Switch) */}
-      <AssistantRuntimeProvider runtime={supportRuntime} config={supportAuiConfig}>
-        <AssistantModalPrimitive.Root open={isOpen} onOpenChange={setIsOpen}>
-          <AssistantModalPrimitive.Anchor
-            className={`aui-root fixed right-4 bottom-8 size-11 z-[9990] transition-opacity duration-150 ${
-              isOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
-            }`}
+      {/* Hidden file input (shared across centered & docked composer) */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleFileChange}
+        accept={fileAccept}
+        multiple
+        style={{ display: "none" }}
+      />
+
+      {/* Support Desk Modal styled identically to Mini AI Coach, backed by Human Support */}
+      <AssistantModalPrimitive.Root open={isOpen} onOpenChange={(next) => { setShowAttachMenu(false); setIsOpen(next); }}>
+        <AssistantModalPrimitive.Anchor
+          className={`aui-root fixed right-4 bottom-4 size-11 z-[9998] transition-opacity duration-150 ${
+            isOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+          }`}
+        >
+          <AssistantModalPrimitive.Trigger
+            aria-label="Toggle Support Desk"
+            className="flex size-full cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background text-foreground shadow-lg transition-[border-color,transform] duration-150 ease-out hover:border-border active:scale-95"
           >
-            <AssistantModalPrimitive.Trigger
-              aria-label="Toggle Support Desk"
-              className="flex size-full cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 active:scale-95"
-            >
-              <BotIcon className="size-6" />
-            </AssistantModalPrimitive.Trigger>
-          </AssistantModalPrimitive.Anchor>
+            <ChevronDown className="size-5" />
+          </AssistantModalPrimitive.Trigger>
+        </AssistantModalPrimitive.Anchor>
 
-          <AssistantModalPrimitive.Content
-            side="top"
-            align="end"
-            sideOffset={16}
-            className={`aui-root z-[9992] flex flex-col overflow-hidden rounded-xl border bg-background text-foreground shadow-lg ${
-              isBig
-                ? "h-[min(740px,calc(100vh-7rem))] w-[min(640px,calc(100vw-2rem))]"
-                : "h-[600px] max-h-[calc(100vh-7rem)] w-[400px] max-w-[calc(100vw-2rem)]"
-            }`}
-          >
-            {/* Header */}
-            <div
-              style={{
-                padding: "10px 14px",
-                background: isDark
-                  ? "linear-gradient(to bottom, #18181d, #121215)"
-                  : "linear-gradient(to bottom, #ffffff, #f8fafc)",
-                borderBottom: isDark ? "1px solid rgba(255, 255, 255, 0.08)" : "1px solid rgba(226, 232, 240, 0.85)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                flexShrink: 0,
-                gap: 8
-              }}
-            >
-              <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "nowrap" }}>
-                  <h4
-                    style={{
-                      fontSize: 13.5,
-                      fontWeight: 700,
-                      color: isDark ? "#ffffff" : "#0f172a",
-                      margin: 0,
-                      letterSpacing: "-0.01em",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Live Support Desk
-                  </h4>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                    <span className="size-1.5 rounded-full bg-emerald-500" />
-                    Online
-                  </span>
-                </div>
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    color: isDark ? "rgba(255, 255, 255, 0.5)" : "#64748b",
-                    display: "block",
-                    marginTop: 1,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis"
-                  }}
-                >
-                  {supportTab === "ai"
-                    ? "Instant Support Assistant"
-                    : activeTicket
-                    ? `Ticket #${activeTicket.id.slice(0, 8)} · Support Team`
-                    : "Human Support Ticket"}
-                </span>
-              </div>
-
-              {/* AI / Human Mode Switch + Size / Close */}
-              <div className="flex items-center gap-1 shrink-0">
-                <div className="inline-flex items-center rounded-lg border border-border/80 bg-muted/60 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setSupportTab("ai")}
-                    className={`px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 ${
-                      supportTab === "ai"
-                        ? "bg-background text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <BotIcon className="size-3" />
-                    <span>AI</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSupportTab("human")}
-                    className={`px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 ${
-                      supportTab === "human"
-                        ? "bg-background text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <Headset className="size-3" />
-                    <span>Human</span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={toggleWindowSize}
-                  className="flex size-7 items-center justify-center rounded-md border border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground cursor-pointer"
-                  title={isBig ? "Compact View" : "Expand View"}
-                >
-                  {isBig ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsOpen(false)}
-                  className="flex size-7 items-center justify-center rounded-md border border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground cursor-pointer"
-                  title="Close Desk"
-                >
-                  <X size={14} />
-                </button>
-              </div>
+        <AssistantModalPrimitive.Content
+          side="top"
+          align="end"
+          sideOffset={16}
+          className={cn(
+            "group/modal aui-root aui-mini-coach aui-support-modal-content bg-popover text-popover-foreground ring-foreground/10 z-[9999] flex flex-col overflow-clip overscroll-contain rounded-xl p-0 antialiased ring-1 shadow-[0_16px_48px_-24px_rgb(0_0_0/0.25)] dark:shadow-[0_16px_48px_-24px_rgb(0_0_0/0.6)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-bottom-2 data-[state=closed]:duration-200 data-[state=open]:duration-300",
+            isBig
+              ? "h-[min(740px,calc(100vh-7rem))] w-[min(640px,calc(100vw-2rem))]"
+              : "h-[500px] max-h-[calc(100vh-7rem)] w-[400px] max-w-[calc(100vw-2rem)]"
+          )}
+        >
+          {/* Header (matching AssistantModalHeader) */}
+          <div className="border-foreground/10 flex h-11 shrink-0 items-center gap-2 border-b ps-3.5 pe-2">
+            <div className="min-w-0 flex-1">
+              <h4 className="truncate text-[13px] font-medium leading-tight text-foreground">
+                Support Desk
+              </h4>
+              <p className="truncate text-[10.5px] leading-tight text-muted-foreground tabular-nums">
+                {activeTicket
+                  ? `Ticket #${activeTicket.id.slice(0, 8)} · TradiFive Support Team`
+                  : "TradiFive Help Centre"}
+              </p>
             </div>
 
-            {supportTab === "ai" ? (
-              <div className="aui-mini-coach flex-1 min-h-0 flex flex-col overflow-hidden">
-                <Thread />
-              </div>
-            ) : (
-              <>
-                {/* Chat Message Scrollable Area */}
-                <div
-                  style={{
-                    flex: 1,
-                    overflowY: "auto",
-                    padding: isBig ? "20px 24px" : "16px 18px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 12,
-                    background: isDark ? "#0c0c0e" : "#f8fafc"
-                  }}
+            <div className="flex shrink-0 items-center gap-1">
+              {activeTicket && activeTicket.status !== "resolved" && (
+                <button
+                  type="button"
+                  onClick={handleMarkResolved}
+                  className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-emerald-600 transition-colors hover:bg-emerald-500/10 dark:text-emerald-400"
+                  title="Mark ticket as solved"
                 >
-                  {/* Resolution Notice Banner */}
-                  {resolvedNotice && (
-                    <div
-                      style={{
-                        padding: "10px 14px",
-                        borderRadius: 12,
-                        background: isDark ? "rgba(16, 185, 129, 0.12)" : "#ecfdf5",
-                        border: isDark ? "1px solid rgba(16, 185, 129, 0.3)" : "1px solid #a7f3d0",
-                        color: isDark ? "#6ee7b7" : "#065f46",
-                        fontSize: 12,
-                        fontWeight: 600,
-                        textAlign: "center"
-                      }}
-                    >
-                      🎉 This inquiry was resolved! Feel free to send a message anytime if you need more help.
-                    </div>
-                  )}
+                  <CheckCircle2 className="size-3.5" />
+                  <span>Solved</span>
+                </button>
+              )}
 
-                  {/* Intro greeting card: Welcoming & Human Big-Tech finish */}
-                  <div
-                    style={{
-                      alignSelf: "flex-start",
-                      maxWidth: isBig ? "70%" : "88%",
-                      padding: "13px 16px",
-                      borderRadius: "16px 16px 16px 4px",
-                      background: isDark ? "#18181d" : "#ffffff",
-                      border: isDark ? "1px solid rgba(255, 255, 255, 0.08)" : "1px solid #e2e8f0",
-                      boxShadow: isDark ? "none" : "0 1px 3px rgba(0,0,0,0.04)",
-                      color: isDark ? "rgba(255, 255, 255, 0.9)" : "#334155",
-                      fontSize: 13,
-                      lineHeight: 1.5
-                    }}
-                  >
-                    <p style={{ margin: 0, fontWeight: 650, color: isDark ? "#ffffff" : "#0f172a", fontSize: 13.5 }}>
-                      👋 Hi! Welcome to TradiFive Support. How can we help you today?
-                    </p>
-                    <span
-                      style={{
-                        fontSize: 12,
-                        color: isDark ? "rgba(255, 255, 255, 0.6)" : "#64748b",
-                        marginTop: 4,
-                        display: "block"
-                      }}
-                    >
-                      Feel free to message us with questions about your algo, MT5 setup, or account. You can also attach screenshots and files below.
-                    </span>
-                  </div>
+              <button
+                type="button"
+                onClick={toggleWindowSize}
+                className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                title={isBig ? "Compact View" : "Expand View"}
+              >
+                {isBig ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+              </button>
 
-                  {/* Messages */}
-                  {messages.map((m, idx) => {
-                    const isUser = !m.admin_id;
-                    const parsed = parseChatMessage(m.message);
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                title="Close Support Desk"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          </div>
 
-                    return (
-                      <div
-                        key={m.id || idx}
-                        style={{
-                          alignSelf: isUser ? "flex-end" : "flex-start",
-                          maxWidth: isBig ? "72%" : "85%",
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 4
-                        }}
-                      >
-                        <div
-                          style={{
-                            padding: "10px 14px",
-                            borderRadius: isUser ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
-                            background: isUser
-                              ? "linear-gradient(135deg, #2563eb, #1d4ed8)"
-                              : isDark
-                              ? "#1c1c22"
-                              : "#ffffff",
-                            border: isUser
-                              ? "none"
-                              : isDark
-                              ? "1px solid rgba(255, 255, 255, 0.08)"
-                              : "1px solid #e2e8f0",
-                            boxShadow: isUser
-                              ? "0 1px 2px rgba(37,99,235,0.2)"
-                              : isDark
-                              ? "none"
-                              : "0 1px 3px rgba(0,0,0,0.04)",
-                            color: isUser ? "#ffffff" : isDark ? "#ffffff" : "#0f172a",
-                            fontSize: 13,
-                            lineHeight: 1.45,
-                            wordBreak: "break-word"
-                          }}
-                        >
-                          {parsed.text && <p style={{ margin: 0 }}>{parsed.text}</p>}
-
-                          {/* Render Attachments */}
-                          {parsed.attachments && parsed.attachments.length > 0 && (
-                            <div style={{ marginTop: parsed.text ? 8 : 0, display: "flex", flexDirection: "column", gap: 6 }}>
-                              {parsed.attachments.map((att, aIdx) => {
-                                if (att.type === "image") {
-                                  return (
-                                    <div
-                                      key={aIdx}
-                                      onClick={() => setLightboxMedia(att)}
-                                      style={{
-                                        borderRadius: 10,
-                                        overflow: "hidden",
-                                        border: isDark ? "1px solid rgba(255,255,255,0.2)" : "1px solid #cbd5e1",
-                                        cursor: "pointer"
-                                      }}
-                                    >
-                                      <img
-                                        src={att.url}
-                                        alt={att.name}
-                                        style={{
-                                          width: "100%",
-                                          maxHeight: isBig ? 340 : 180,
-                                          objectFit: "contain",
-                                          display: "block",
-                                          background: isDark ? "#050505" : "#f1f5f9"
-                                        }}
-                                      />
-                                      <span
-                                        style={{
-                                          fontSize: 10,
-                                          padding: "3px 8px",
-                                          background: isDark ? "rgba(0,0,0,0.5)" : "#f8fafc",
-                                          display: "block",
-                                          color: isDark ? "rgba(255,255,255,0.8)" : "#475569",
-                                          overflow: "hidden",
-                                          textOverflow: "ellipsis",
-                                          whiteSpace: "nowrap"
-                                        }}
-                                      >
-                                        📷 {att.name}
-                                      </span>
-                                    </div>
-                                  );
-                                }
-                                if (att.type === "video") {
-                                  return (
-                                    <div
-                                      key={aIdx}
-                                      style={{
-                                        borderRadius: 10,
-                                        overflow: "hidden",
-                                        border: isDark ? "1px solid rgba(255,255,255,0.2)" : "1px solid #cbd5e1"
-                                      }}
-                                    >
-                                      <video
-                                        src={att.url}
-                                        controls
-                                        style={{
-                                          width: "100%",
-                                          maxHeight: isBig ? 320 : 180,
-                                          display: "block"
-                                        }}
-                                      />
-                                      <span
-                                        style={{
-                                          fontSize: 10,
-                                          padding: "3px 8px",
-                                          background: isDark ? "rgba(0,0,0,0.5)" : "#f8fafc",
-                                          display: "block",
-                                          color: isDark ? "rgba(255,255,255,0.8)" : "#475569",
-                                          overflow: "hidden",
-                                          textOverflow: "ellipsis",
-                                          whiteSpace: "nowrap"
-                                        }}
-                                      >
-                                        🎥 {att.name}
-                                      </span>
-                                    </div>
-                                  );
-                                }
-                                return (
-                                  <a
-                                    key={aIdx}
-                                    href={att.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    download={att.name}
-                                    style={{
-                                      display: "flex",
-                                      alignItems: "center",
-                                      gap: 8,
-                                      padding: "8px 10px",
-                                      borderRadius: 10,
-                                      background: isDark ? "rgba(0,0,0,0.25)" : "#f1f5f9",
-                                      border: isDark ? "1px solid rgba(255,255,255,0.12)" : "1px solid #e2e8f0",
-                                      textDecoration: "none",
-                                      color: isDark ? "#ffffff" : "#0f172a"
-                                    }}
-                                  >
-                                    <FileText size={18} color="#3b82f6" />
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                      <span
-                                        style={{
-                                          fontSize: 12,
-                                          fontWeight: 650,
-                                          display: "block",
-                                          overflow: "hidden",
-                                          textOverflow: "ellipsis",
-                                          whiteSpace: "nowrap"
-                                        }}
-                                      >
-                                        {att.name}
-                                      </span>
-                                      {att.size && (
-                                        <span style={{ fontSize: 10, color: isDark ? "rgba(255,255,255,0.5)" : "#64748b" }}>
-                                          {(att.size / 1024).toFixed(1)} KB
-                                        </span>
-                                      )}
-                                    </div>
-                                    <Download size={14} color={isDark ? "rgba(255,255,255,0.6)" : "#64748b"} />
-                                  </a>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-
-                        <span
-                          style={{
-                            fontSize: 10,
-                            color: isDark ? "rgba(255, 255, 255, 0.4)" : "#94a3b8",
-                            alignSelf: isUser ? "flex-end" : "flex-start",
-                            paddingLeft: 4,
-                            paddingRight: 4
-                          }}
-                        >
-                          {isUser ? "You" : "TradiFive Support"} ·{" "}
-                          {new Date(m.created_at || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  <div ref={messagesEndRef} />
-                </div>
-
-                {/* Staged Attachments Preview Strip */}
+          {(() => {
+            const composerShell = (
+              <div
+                data-slot="aui_composer-shell"
+                className="relative flex w-full cursor-text flex-col gap-2 rounded-2xl border border-foreground/10 bg-card p-2 transition-[border-color] focus-within:border-foreground/25"
+              >
                 {stagedAttachments.length > 0 && (
-                  <div
-                    style={{
-                      padding: "8px 14px",
-                      background: isDark ? "#18181c" : "#f1f5f9",
-                      borderTop: isDark ? "1px solid rgba(255,255,255,0.06)" : "1px solid #e2e8f0",
-                      display: "flex",
-                      gap: 8,
-                      overflowX: "auto"
-                    }}
-                  >
+                  <div className="flex flex-wrap gap-1.5 px-1 pt-0.5">
                     {stagedAttachments.map((att, idx) => (
                       <div
                         key={idx}
-                        style={{
-                          position: "relative",
-                          padding: "4px 8px",
-                          borderRadius: 8,
-                          background: isDark ? "rgba(255,255,255,0.06)" : "#ffffff",
-                          border: isDark ? "1px solid rgba(255,255,255,0.12)" : "1px solid #cbd5e1",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 6,
-                          fontSize: 11,
-                          color: isDark ? "#ffffff" : "#0f172a"
-                        }}
+                        className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-muted/40 px-2 py-1 text-[11px] text-foreground"
                       >
-                        {att.type === "image" && <ImageIcon size={13} color="#3b82f6" />}
-                        {att.type === "video" && <Video size={13} color="#8b5cf6" />}
-                        {att.type === "document" && <FileText size={13} color="#10b981" />}
-                        <span style={{ maxWidth: 100, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {att.name}
-                        </span>
+                        {att.type === "image" && <ImageIcon className="size-3 text-blue-500" />}
+                        {att.type === "video" && <Video className="size-3 text-violet-500" />}
+                        {att.type === "document" && <FileText className="size-3 text-emerald-500" />}
+                        <span className="max-w-[120px] truncate">{att.name}</span>
                         <button
                           type="button"
                           onClick={() => removeStagedAttachment(idx)}
-                          style={{
-                            background: "transparent",
-                            border: "none",
-                            color: isDark ? "rgba(255,255,255,0.6)" : "#64748b",
-                            cursor: "pointer",
-                            padding: 0,
-                            display: "flex"
-                          }}
+                          className="text-muted-foreground hover:text-foreground"
+                          aria-label={`Remove ${att.name}`}
                         >
-                          <X size={13} />
+                          <X className="size-3" />
                         </button>
                       </div>
                     ))}
                   </div>
                 )}
 
-                {/* Resolve Action Button Bar */}
-                {activeTicket && activeTicket.status !== "resolved" && (
-                  <div
-                    style={{
-                      padding: "7px 16px",
-                      background: isDark ? "#131317" : "#f8fafc",
-                      borderTop: isDark ? "1px solid rgba(255, 255, 255, 0.06)" : "1px solid #e2e8f0",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center"
-                    }}
-                  >
-                    <span style={{ fontSize: 11.5, color: isDark ? "rgba(255, 255, 255, 0.45)" : "#64748b", fontWeight: 500 }}>
-                      Problem solved?
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleMarkResolved}
-                      style={{
-                        padding: "5px 13px",
-                        borderRadius: 100,
-                        background: isDark
-                          ? "linear-gradient(135deg, #064e3b 0%, #022c22 100%)"
-                          : "#10b981",
-                        border: isDark ? "1px solid rgba(52, 211, 153, 0.3)" : "1px solid #059669",
-                        boxShadow: isDark
-                          ? "inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 4px rgba(0, 0, 0, 0.25)"
-                          : "0 1px 3px rgba(16, 185, 129, 0.25)",
-                        color: isDark ? "#34d399" : "#ffffff",
-                        fontSize: 11,
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 5,
-                        transition: "all 0.15s ease"
-                      }}
-                    >
-                      <CheckCircle2 size={12} />
-                      <span>Mark Solved</span>
-                    </button>
-                  </div>
-                )}
-
-                {/* Input Toolbar & Field */}
-                <div
-                  style={{
-                    padding: "11px 16px 14px",
-                    background: isDark ? "#131317" : "#ffffff",
-                    borderTop: isDark ? "1px solid rgba(255, 255, 255, 0.08)" : "1px solid #e2e8f0"
+                <textarea
+                  ref={composerRef}
+                  value={inputText}
+                  rows={1}
+                  placeholder="Send a message..."
+                  aria-label="Message support team"
+                  onChange={(e) => {
+                    setInputText(e.target.value);
+                    e.target.style.height = "auto";
+                    e.target.style.height = `${Math.min(e.target.scrollHeight, 144)}px`;
                   }}
-                >
-                  {/* Hidden file input */}
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleFileChange}
-                    accept={fileAccept}
-                    multiple
-                    style={{ display: "none" }}
-                  />
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }
+                  }}
+                  className="max-h-36 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-sm leading-6 text-foreground placeholder:text-muted-foreground/60 outline-none"
+                />
 
-                  {/* Attachment Shortcuts */}
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                <div className="relative flex items-center justify-between">
+                  <div className="relative">
                     <button
                       type="button"
-                      onClick={() => triggerFilePicker("image")}
-                      title="Attach Photo"
-                      style={{
-                        background: isDark ? "rgba(255,255,255,0.05)" : "#f1f5f9",
-                        border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid #e2e8f0",
-                        color: isDark ? "rgba(255,255,255,0.75)" : "#475569",
-                        cursor: "pointer",
-                        padding: "3px 8px",
-                        borderRadius: 6,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 5,
-                        fontSize: 11,
-                        fontWeight: 500,
-                        transition: "all 0.15s ease"
-                      }}
+                      onClick={() => setShowAttachMenu((v) => !v)}
+                      title="Add attachment"
+                      aria-label="Add attachment"
+                      className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-foreground/[0.09]"
                     >
-                      <ImageIcon size={13} color="#3b82f6" />
-                      <span>Photo</span>
+                      <Plus className="size-4" />
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => triggerFilePicker("video")}
-                      title="Attach Video"
-                      style={{
-                        background: isDark ? "rgba(255,255,255,0.05)" : "#f1f5f9",
-                        border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid #e2e8f0",
-                        color: isDark ? "rgba(255,255,255,0.75)" : "#475569",
-                        cursor: "pointer",
-                        padding: "3px 8px",
-                        borderRadius: 6,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 5,
-                        fontSize: 11,
-                        fontWeight: 500,
-                        transition: "all 0.15s ease"
-                      }}
-                    >
-                      <Video size={13} color="#8b5cf6" />
-                      <span>Video</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => triggerFilePicker("document")}
-                      title="Attach Document"
-                      style={{
-                        background: isDark ? "rgba(255,255,255,0.05)" : "#f1f5f9",
-                        border: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid #e2e8f0",
-                        color: isDark ? "rgba(255,255,255,0.75)" : "#475569",
-                        cursor: "pointer",
-                        padding: "3px 8px",
-                        borderRadius: 6,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 5,
-                        fontSize: 11,
-                        fontWeight: 500,
-                        transition: "all 0.15s ease"
-                      }}
-                    >
-                      <FileText size={13} color="#10b981" />
-                      <span>Document</span>
-                    </button>
+                    {showAttachMenu && (
+                      <div className="absolute bottom-9 left-0 z-20 flex w-36 flex-col rounded-xl border border-border/70 bg-popover p-1 text-xs text-popover-foreground shadow-lg">
+                        <button
+                          type="button"
+                          onClick={() => triggerFilePicker("image")}
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
+                        >
+                          <ImageIcon className="size-3.5 text-blue-500" />
+                          <span>Photo</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => triggerFilePicker("video")}
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
+                        >
+                          <Video className="size-3.5 text-violet-500" />
+                          <span>Video</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => triggerFilePicker("document")}
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
+                        >
+                          <FileText className="size-3.5 text-emerald-500" />
+                          <span>Document</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Input Row: Systemic & Proper Fit */}
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      background: isDark ? "rgba(255,255,255,0.05)" : "#f8fafc",
-                      border: isDark ? "1px solid rgba(255,255,255,0.12)" : "1px solid #cbd5e1",
-                      borderRadius: 14,
-                      padding: "4px 6px 4px 12px",
-                      transition: "border-color 0.15s ease"
-                    }}
+                  <button
+                    type="button"
+                    onClick={() => handleSendMessage()}
+                    disabled={isSending || isUploading || (!inputText.trim() && stagedAttachments.length === 0)}
+                    aria-label="Send message"
+                    className={cn(
+                      "flex size-7 items-center justify-center rounded-full transition-all",
+                      isSending || isUploading || (!inputText.trim() && stagedAttachments.length === 0)
+                        ? "bg-muted text-muted-foreground opacity-50 cursor-not-allowed"
+                        : "bg-foreground text-background hover:opacity-90 active:scale-95 cursor-pointer"
+                    )}
                   >
-                    <input
-                      type="text"
-                      value={inputText}
-                      onChange={(e) => setInputText(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleSendMessage()}
-                      placeholder="Type a message... (Enter to send)"
-                      style={{
-                        flex: 1,
-                        background: "transparent",
-                        border: "none",
-                        outline: "none",
-                        color: isDark ? "#ffffff" : "#0f172a",
-                        fontSize: 13,
-                        padding: "7px 0",
-                        minWidth: 0
-                      }}
-                    />
+                    {isSending || isUploading ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <ArrowUp className="size-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            );
 
-                    <button
-                      type="button"
-                      onClick={() => triggerFilePicker("all")}
-                      title="Attach File"
-                      style={{
-                        background: "transparent",
-                        border: "none",
-                        color: isDark ? "rgba(255,255,255,0.5)" : "#64748b",
-                        cursor: "pointer",
-                        padding: 6,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0
-                      }}
-                    >
-                      <Paperclip size={16} />
-                    </button>
+            if (messages.length === 0 && !isSending && !isUploading && !sendError) {
+              return (
+                <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-4 py-6">
+                  <div className="mx-auto flex w-full max-w-[44rem] flex-col gap-5">
+                    <div className="px-1">
+                      <h3 className="text-2xl font-medium tracking-tight text-foreground">
+                        How can we help you today?
+                      </h3>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Send a message below and a member of TradiFive&apos;s support team will reply here.
+                      </p>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={handleSendMessage}
-                      disabled={isSending || (!inputText.trim() && stagedAttachments.length === 0)}
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: "50%",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        cursor: isSending || (!inputText.trim() && stagedAttachments.length === 0) ? "not-allowed" : "pointer",
-                        opacity: isSending || (!inputText.trim() && stagedAttachments.length === 0) ? 0.35 : 1,
-                        background: "#2563eb",
-                        color: "#ffffff",
-                        border: "none",
-                        boxShadow: "0 2px 5px rgba(37, 99, 235, 0.35)",
-                        flexShrink: 0,
-                        transition: "all 0.15s ease"
-                      }}
-                    >
-                      {isSending ? (
-                        <div
-                          style={{
-                            width: 13,
-                            height: 13,
-                            borderRadius: "50%",
-                            border: "2px solid rgba(255, 255, 255, 0.3)",
-                            borderTopColor: "#ffffff",
-                            animation: "spin 0.8s linear infinite"
-                          }}
-                        />
-                      ) : (
-                        <Send size={14} style={{ marginLeft: 1 }} />
-                      )}
-                    </button>
+                    {resolvedNotice && (
+                      <div className="rounded-md bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        This inquiry was marked resolved. Send a message anytime if you need help again.
+                      </div>
+                    )}
+
+                    {composerShell}
+
+                    <div className="flex flex-col gap-0.5">
+                      {[
+                        {
+                          title: "MT5 & broker setup",
+                          desc: "help connecting my trading account",
+                          prompt: "Hi Support Team, I need help connecting my MT5 / broker account."
+                        },
+                        {
+                          title: "Billing & settlements",
+                          desc: "plan, invoice or payout question",
+                          prompt: "Hi Support Team, I have a question about my billing or plan."
+                        },
+                        {
+                          title: "Account & Risk Guard",
+                          desc: "settings, rules or technical issue",
+                          prompt: "Hi Support Team, I need assistance with my account or Risk Guard settings."
+                        }
+                      ].map((item) => (
+                        <button
+                          key={item.title}
+                          type="button"
+                          onClick={() => handleSendMessage(item.prompt)}
+                          className="group flex w-full items-baseline gap-2.5 rounded-md px-2 py-2 text-start text-sm transition-colors hover:bg-foreground/[0.03]"
+                        >
+                          <span
+                            aria-hidden
+                            className="font-mono text-xs text-muted-foreground/60 transition-colors group-hover:text-foreground"
+                          >
+                            {">"}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate">
+                            <span className="text-foreground">{item.title}</span>{" "}
+                            <span className="text-muted-foreground">{item.desc}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
+              );
+            }
+
+            return (
+              <>
+                <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-4 space-y-5">
+                  {resolvedNotice && (
+                    <div className="rounded-md bg-emerald-500/10 px-3 py-2 text-center text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      This inquiry was marked resolved. Send another message anytime if you still need help.
+                    </div>
+                  )}
+
+                  {messages.map((m, idx) => {
+                    const isUser = !m.admin_id;
+                    const parsed = parseChatMessage(m.message);
+                    const msgKey = String(m.id || idx);
+                    const timeStr = new Date(m.created_at || Date.now()).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit"
+                    });
+
+                    const renderAttachments = (atts?: ChatAttachment[]) => {
+                      if (!atts || atts.length === 0) return null;
+                      return (
+                        <div className={cn("flex flex-col gap-2", parsed.text && "mt-2")}>
+                          {atts.map((att, aIdx) => {
+                            if (att.type === "image") {
+                              return (
+                                <div
+                                  key={aIdx}
+                                  onClick={() => setLightboxMedia(att)}
+                                  className="cursor-pointer overflow-hidden rounded-xl border border-border/60 bg-muted/30"
+                                >
+                                  <img
+                                    src={att.url}
+                                    alt={att.name}
+                                    className={cn(
+                                      "block w-full object-contain bg-muted/20",
+                                      isBig ? "max-h-72" : "max-h-44"
+                                    )}
+                                  />
+                                  <span className="block truncate px-2.5 py-1 text-[10.5px] text-muted-foreground">
+                                    {att.name}
+                                  </span>
+                                </div>
+                              );
+                            }
+                            if (att.type === "video") {
+                              return (
+                                <div
+                                  key={aIdx}
+                                  className="overflow-hidden rounded-xl border border-border/60 bg-muted/30"
+                                >
+                                  <video
+                                    src={att.url}
+                                    controls
+                                    className={cn("block w-full", isBig ? "max-h-72" : "max-h-44")}
+                                  />
+                                  <span className="block truncate px-2.5 py-1 text-[10.5px] text-muted-foreground">
+                                    {att.name}
+                                  </span>
+                                </div>
+                              );
+                            }
+                            return (
+                              <a
+                                key={aIdx}
+                                href={att.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                download={att.name}
+                                className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-2.5 py-2 text-foreground transition-colors hover:bg-muted/60"
+                              >
+                                <FileText className="size-4 shrink-0 text-muted-foreground" />
+                                <div className="min-w-0 flex-1">
+                                  <span className="block truncate text-xs font-medium">{att.name}</span>
+                                  {att.size && (
+                                    <span className="block text-[10px] text-muted-foreground">
+                                      {(att.size / 1024).toFixed(1)} KB
+                                    </span>
+                                  )}
+                                </div>
+                                <Download className="size-3.5 shrink-0 text-muted-foreground" />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      );
+                    };
+
+                    if (isUser) {
+                      return (
+                        <div
+                          key={msgKey}
+                          className="group/message fade-in slide-in-from-bottom-1 animate-in flex flex-col items-end duration-150"
+                        >
+                          <div className="relative flex max-w-[85%] items-center justify-end gap-1.5">
+                            {parsed.text && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyMessage(msgKey, parsed.text)}
+                                aria-label="Copy message"
+                                className={cn(
+                                  ghostButton,
+                                  "size-7 shrink-0 opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100"
+                                )}
+                              >
+                                {copiedId === msgKey ? (
+                                  <Check className="size-3.5" />
+                                ) : (
+                                  <Copy className="size-3.5" />
+                                )}
+                              </button>
+                            )}
+                            <div
+                              className={cn(
+                                paper,
+                                "aui-user-message-content rounded-2xl px-3.5 py-2 text-sm leading-relaxed text-foreground break-words"
+                              )}
+                            >
+                              {parsed.text && <p className="m-0 whitespace-pre-wrap">{parsed.text}</p>}
+                              {renderAttachments(parsed.attachments)}
+                            </div>
+                          </div>
+                          <span className="mt-1 px-1 text-[10px] text-muted-foreground tabular-nums opacity-70">
+                            {timeStr}
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={msgKey}
+                        className="group/message fade-in slide-in-from-bottom-1 animate-in flex flex-col items-start px-1 duration-150"
+                      >
+                        <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                          <span>Support Team</span>
+                          <span>·</span>
+                          <span className="tabular-nums">{timeStr}</span>
+                        </div>
+                        <div className="max-w-[92%] text-sm leading-relaxed text-foreground break-words">
+                          {parsed.text && <p className="m-0 whitespace-pre-wrap">{parsed.text}</p>}
+                          {renderAttachments(parsed.attachments)}
+                        </div>
+                        {parsed.text && (
+                          <div className="flex items-center gap-1 pt-1 opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyMessage(msgKey, parsed.text)}
+                              aria-label="Copy reply"
+                              className={cn(ghostButton, "size-7")}
+                            >
+                              {copiedId === msgKey ? (
+                                <Check className="size-3.5" />
+                              ) : (
+                                <Copy className="size-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {isUploading && (
+                    <p className="shimmer px-1 text-sm text-muted-foreground">
+                      Uploading attachment&hellip;
+                    </p>
+                  )}
+
+                  {isSending && !isUploading && (
+                    <p className="shimmer px-1 text-sm text-muted-foreground">
+                      Sending message&hellip;
+                    </p>
+                  )}
+
+                  {!isSending &&
+                    !isUploading &&
+                    activeTicket &&
+                    activeTicket.status !== "resolved" &&
+                    messages.length > 0 &&
+                    !messages[messages.length - 1]?.admin_id && (
+                      <p className="shimmer px-1 text-xs text-muted-foreground">
+                        Waiting for support team reply&hellip;
+                      </p>
+                    )}
+
+                  {sendError && (
+                    <div className="flex items-center justify-between gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive dark:text-red-300">
+                      <span className="min-w-0 flex-1">{sendError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSendError(null)}
+                        className="text-xs font-medium underline-offset-2 hover:underline"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  )}
+
+                  <div ref={messagesEndRef} />
+                </div>
+
+                <div className="shrink-0 bg-popover px-3 pb-3 pt-1">
+                  {composerShell}
+                </div>
               </>
-            )}
-          </AssistantModalPrimitive.Content>
-        </AssistantModalPrimitive.Root>
-      </AssistantRuntimeProvider>
+            );
+          })()}
+        </AssistantModalPrimitive.Content>
+      </AssistantModalPrimitive.Root>
 
       {/* Lightbox Preview Modal */}
       <AnimatePresence>

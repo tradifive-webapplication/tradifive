@@ -1831,8 +1831,9 @@ svg.recharts-surface:focus-visible {
   }
 }
 
-/* Lock floating AssistantModal / Mini AI Coach popover strictly to bottom-right above trigger */
-[data-radix-popper-content-wrapper]:has(> .aui-modal-content) {
+/* Lock floating AssistantModal / Mini AI Coach & Support Desk popovers strictly to bottom-right above trigger */
+[data-radix-popper-content-wrapper]:has(> .aui-modal-content),
+[data-radix-popper-content-wrapper]:has(> .aui-support-modal-content) {
   position: fixed !important;
   top: auto !important;
   left: auto !important;
@@ -1843,7 +1844,8 @@ svg.recharts-surface:focus-visible {
 }
 
 @media (max-width: 639px) {
-  [data-radix-popper-content-wrapper]:has(> .aui-modal-content) {
+  [data-radix-popper-content-wrapper]:has(> .aui-modal-content),
+  [data-radix-popper-content-wrapper]:has(> .aui-support-modal-content) {
     right: 0.75rem !important;
     bottom: 9rem !important;
   }

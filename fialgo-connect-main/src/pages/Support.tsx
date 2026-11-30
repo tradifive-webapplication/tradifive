@@ -21,8 +21,14 @@ import {
   UserCheck,
   LineChart,
   Gift,
-  Server
+  Server,
+  ArrowUp,
+  Copy,
+  Check,
+  Loader2,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { paper, ghostButton } from "@/components/assistant-ui/elements/surfaces";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -33,7 +39,6 @@ import {
   ChatAttachment
 } from "@/utils/supportChat";
 import { Video, Download, CheckCircle } from "lucide-react";
-import { SupportAssistantModal } from "@/components/SupportAssistantModal";
 
 type ChatMessage = { role: 'ai' | 'user', text: string, time: Date };
 
@@ -67,8 +72,7 @@ export default function Support() {
   const [showPanel, setShowPanel] = useState(false);
   const [showTicketPanel, setShowTicketPanel] = useState(false);
   const [showResolvedOverlay, setShowResolvedOverlay] = useState(false);
-  const [panelMode, setPanelMode] = useState<'bot' | 'human'>('bot');
-  const [supportAssistantOpen, setSupportAssistantOpen] = useState(false);
+  const [panelMode, setPanelMode] = useState<'bot' | 'human'>('human');
 
   // BOT STATE
   const [botMessages, setBotMessages] = useState<ChatMessage[]>([
@@ -91,11 +95,21 @@ export default function Support() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [stagedAttachments, setStagedAttachments] = useState<ChatAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lightboxMedia, setLightboxMedia] = useState<ChatAttachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileAccept, setFileAccept] = useState<string>("*/*");
 
+  const handleCopyMessage = (msgId: string, text: string) => {
+    if (!text) return;
+    navigator.clipboard?.writeText(text);
+    setCopiedId(msgId);
+    setTimeout(() => setCopiedId((prev) => (prev === msgId ? null : prev)), 1800);
+  };
+
   const triggerFilePicker = (acceptType: 'all' | 'image' | 'video' | 'document') => {
+    setShowAttachMenu(false);
     let accept = "*/*";
     if (acceptType === 'image') accept = "image/*";
     else if (acceptType === 'video') accept = "video/*";
@@ -573,7 +587,7 @@ export default function Support() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => setSupportAssistantOpen(true)}
+                  onClick={startLiveChat}
                   className="w-full h-10 rounded-full tactile-black-pill font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <MessageSquare size={15} /> Start Live Chat
@@ -874,50 +888,52 @@ export default function Support() {
         )}
       </div>
 
-      {/* PREMIUM TICKET SIDE PANEL */}
+      {/* SUPPORT TICKET SIDE PANEL (Styled identically to Mini AI Coach, backed by Human Support) */}
       <AnimatePresence>
         {showTicketPanel && selectedTicket && (
           <motion.div
             initial={{ opacity: 0, x: '100%' }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: '100%' }}
-            transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className="fixed top-0 right-0 h-full w-[520px] max-w-[100vw] bg-white dark:bg-[#0A0A0A] border-l border-slate-200 dark:border-white/5 shadow-2xl z-[100] flex flex-col font-sans"
+            transition={{ type: "spring", damping: 28, stiffness: 260 }}
+            className="aui-root fixed top-0 right-0 z-[100] flex h-full w-[480px] max-w-[100vw] flex-col border-l border-foreground/10 bg-popover text-popover-foreground shadow-2xl antialiased"
           >
-            {/* Glassmorphism Header */}
-            <div className="px-6 py-5 border-b border-slate-100 dark:border-white/5 flex items-center justify-between sticky top-0 bg-white/80 dark:bg-[#0A0A0A]/80 backdrop-blur-md z-10">
-              <div className="flex items-center gap-4">
-                <div className="relative">
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white font-bold text-lg shadow-lg shadow-blue-500/20">
-                    {selectedTicket.id.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 border-white dark:border-[#0A0A0A] rounded-full shadow-sm"></div>
+            {/* Header */}
+            <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-foreground/10 px-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <h2 className="truncate text-[13px] font-medium leading-tight text-foreground">
+                    Ticket #{selectedTicket.id.split('-')[0].toUpperCase()}
+                  </h2>
+                  <span
+                    className={cn(
+                      "rounded-md px-1.5 py-0.5 text-[10px] font-medium capitalize",
+                      selectedTicket.status === 'resolved'
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : selectedTicket.status === 'in-progress' || selectedTicket.status === 'in_progress'
+                        ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                        : "bg-foreground/[0.06] text-muted-foreground"
+                    )}
+                  >
+                    {selectedTicket.status.replace('_', ' ')}
+                  </span>
                 </div>
-                <div>
-                  <h2 className="text-[15px] font-black text-slate-900 dark:text-white leading-none tracking-tight uppercase">Ticket #{selectedTicket.id.split('-')[0]}</h2>
-                  <div className="flex items-center gap-2 mt-1.5">
-                    <span className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase tracking-widest border border-transparent shadow-sm ${selectedTicket.status === 'resolved'
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
-                      : selectedTicket.status === 'in-progress'
-                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400'
-                        : 'bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400'
-                      }`}>
-                      {selectedTicket.status}
-                    </span>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-500 font-bold uppercase tracking-widest">Active Thread</span>
-                  </div>
-                </div>
+                <p className="mt-0.5 truncate text-[11px] leading-tight text-muted-foreground">
+                  TradiFive Support Team · Help Centre
+                </p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowTicketPanel(false)}
-                className="w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 flex items-center justify-center text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all active:scale-90"
+                className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                aria-label="Close ticket panel"
               >
-                <X size={22} />
+                <X className="size-4" />
               </button>
             </div>
 
-            {/* Chat Body */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-50/50 dark:bg-[#0c0c0c] relative scroll-smooth">
+            {/* Thread Body */}
+            <div className="relative flex-1 space-y-5 overflow-y-auto px-4 py-4">
               {/* Proximity Resolved Overlay */}
               <AnimatePresence>
                 {showResolvedOverlay && (
@@ -925,134 +941,213 @@ export default function Support() {
                     initial={{ opacity: 0, backdropFilter: "blur(0px)" }}
                     animate={{ opacity: 1, backdropFilter: "blur(4px)" }}
                     exit={{ opacity: 0 }}
-                    className="absolute inset-0 z-50 bg-white/60 dark:bg-[#0A0A0A]/60 flex flex-col items-center justify-center p-10 text-center"
+                    className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-background/70 p-8 text-center"
                   >
                     <motion.div
-                      initial={{ scale: 0.8, opacity: 0 }}
+                      initial={{ scale: 0.92, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
-                      className="bg-white dark:bg-[#111] p-8 rounded-3xl shadow-2xl border border-slate-100 dark:border-white/5 max-w-[340px]"
+                      className="max-w-[320px] rounded-2xl border border-border/60 bg-popover p-7 shadow-xl"
                     >
-                      <div className="w-24 h-24 bg-emerald-500/10 rounded-full flex items-center justify-center text-emerald-500 mx-auto mb-6">
-                        <UserCheck size={48} strokeWidth={1.5} />
+                      <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500">
+                        <UserCheck size={32} strokeWidth={1.6} />
                       </div>
-                      <h3 className="text-2xl font-black text-slate-900 dark:text-white mb-3 uppercase tracking-tighter">Issue Solved</h3>
-                      <p className="text-[15px] text-slate-600 dark:text-neutral-400 mb-8 leading-relaxed font-bold">The issue has been solved! <br /> Have a great day!</p>
+                      <h3 className="mb-2 text-lg font-medium tracking-tight text-foreground">Issue Solved</h3>
+                      <p className="mb-6 text-sm leading-relaxed text-muted-foreground">
+                        This support inquiry has been marked resolved.
+                      </p>
                       <button
+                        type="button"
                         onClick={() => {
                           setShowResolvedOverlay(false);
                           setShowTicketPanel(false);
                         }}
-                        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-4 rounded-xl uppercase tracking-widest text-[11px] shadow-[0_10px_20px_rgba(37,99,235,0.2)] transition-all active:scale-[0.98]"
+                        className="w-full rounded-xl bg-foreground py-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90"
                       >
-                        Finish & Close
+                        Done
                       </button>
                     </motion.div>
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* Subject Banner */}
-              <div className="bg-white dark:bg-[#111] border border-slate-200/60 dark:border-white/5 rounded-2xl p-5 shadow-sm">
-                <p className="text-[10px] text-blue-600 dark:text-blue-400 font-black uppercase tracking-[0.2em] mb-3">Primary Inquiry</p>
-                <h3 className="text-[16px] font-bold text-slate-900 dark:text-white mb-2 leading-snug">{selectedTicket.subject}</h3>
-                <p className="text-[13px] text-slate-600 dark:text-neutral-400 leading-relaxed font-medium">{selectedTicket.description?.split('\n\n').pop() || "No detailed description provided."}</p>
+              {/* Inquiry Summary Card */}
+              <div className="rounded-xl border border-border/60 bg-card/60 px-4 py-3.5">
+                <p className="text-[11px] font-medium text-muted-foreground">Inquiry Subject</p>
+                <h3 className="mt-0.5 text-sm font-medium leading-snug text-foreground">{selectedTicket.subject}</h3>
+                {selectedTicket.description && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                    {selectedTicket.description?.split('\n\n').pop()}
+                  </p>
+                )}
               </div>
 
-              {/* Timeline Divider */}
-              <div className="flex items-center gap-4 py-4">
-                <div className="flex-1 h-[1px] bg-slate-200 dark:bg-[#222]"></div>
-                <span className="text-[10px] font-black text-slate-400 dark:text-neutral-400 uppercase tracking-[0.2em]">Live Conversation</span>
-                <div className="flex-1 h-[1px] bg-slate-200 dark:bg-[#222]"></div>
-              </div>
+              {/* Conversation Thread */}
+              <div className="space-y-5">
+                {messages.length === 0 ? (
+                  <div className="py-10 text-center">
+                    <p className="text-sm font-medium text-foreground">How can we help you today?</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Send a message below and a member of TradiFive&apos;s support team will respond here.
+                    </p>
+                  </div>
+                ) : (
+                  messages.map((r, i) => {
+                    const isUser = !r.admin_id;
+                    const showDate =
+                      i === 0 ||
+                      new Date(messages[i - 1].created_at).toDateString() !== new Date(r.created_at).toDateString();
+                    const parsed = parseChatMessage(r.message);
+                    const msgKey = String(r.id || i);
+                    const timeStr = new Date(r.created_at).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    });
 
-              {/* Chat Thread */}
-              <div className="space-y-6">
-                {messages.map((r, i) => {
-                  const isUser = !r.admin_id;
-                  const showDate = i === 0 || new Date(messages[i - 1].created_at).toDateString() !== new Date(r.created_at).toDateString();
-
-                  return (
-                    <div key={r.id}>
-                      {showDate && (
-                        <div className="flex justify-center my-8">
-                          <span className="bg-slate-100 dark:bg-[#161618] text-[9px] font-bold text-slate-500 dark:text-neutral-400 px-4 py-1.5 rounded-full border border-slate-200 dark:border-white/5 uppercase tracking-widest">
-                            {new Date(r.created_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
-                          </span>
-                        </div>
-                      )}
-                      <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} group transition-all`}>
-                        <div className={`relative px-4 py-3 rounded-2xl max-w-[82%] shadow-sm ${isUser
-                          ? 'bg-[#2563eb] text-white rounded-tr-none shadow-blue-500/10'
-                          : 'bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-neutral-200 rounded-tl-none border border-slate-100 dark:border-white/5'
-                          }`}>
-                          {/* Bubble Tails */}
-                          {isUser ? (
-                            <div className="absolute top-0 -right-2 w-3 h-3 overflow-hidden">
-                              <div className="bg-[#2563eb] w-4 h-4 rotate-45 -translate-x-3 -translate-y-2"></div>
-                            </div>
-                          ) : (
-                            <div className="absolute top-0 -left-2 w-3 h-3 overflow-hidden">
-                              <div className="bg-white dark:bg-[#1E1E1E] w-4 h-4 rotate-45 translate-x-2 -translate-y-2"></div>
-                            </div>
-                          )}
-                          {(() => {
-                            const parsed = parseChatMessage(r.message);
+                    const renderAttachments = () => {
+                      if (!parsed.attachments || parsed.attachments.length === 0) return null;
+                      return (
+                        <div className={cn("flex flex-col gap-2", parsed.text && "mt-2")}>
+                          {parsed.attachments.map((att, aIdx) => {
+                            if (att.type === 'image') {
+                              return (
+                                <div
+                                  key={aIdx}
+                                  className="cursor-pointer overflow-hidden rounded-xl border border-border/60 bg-muted/30"
+                                  onClick={() => setLightboxMedia(att)}
+                                >
+                                  <img src={att.url} alt={att.name} className="max-h-60 w-full object-contain" />
+                                  <span className="block truncate px-2.5 py-1 text-[10.5px] text-muted-foreground">
+                                    {att.name}
+                                  </span>
+                                </div>
+                              );
+                            }
+                            if (att.type === 'video') {
+                              return (
+                                <div key={aIdx} className="overflow-hidden rounded-xl border border-border/60 bg-muted/30">
+                                  <video src={att.url} controls className="max-h-60 w-full" />
+                                  <span className="block truncate px-2.5 py-1 text-[10.5px] text-muted-foreground">
+                                    {att.name}
+                                  </span>
+                                </div>
+                              );
+                            }
                             return (
-                              <>
-                                {parsed.text ? (
-                                  <p className="text-[14px] leading-relaxed pr-6 font-medium whitespace-pre-wrap">{parsed.text}</p>
-                                ) : null}
-                                {parsed.attachments && parsed.attachments.length > 0 && (
-                                  <div className="space-y-2 mt-2">
-                                    {parsed.attachments.map((att, aIdx) => {
-                                      if (att.type === 'image') {
-                                        return (
-                                          <div key={aIdx} className="overflow-hidden rounded-xl border border-white/20 cursor-pointer" onClick={() => setLightboxMedia(att)}>
-                                            <img src={att.url} alt={att.name} className="max-h-60 max-w-full object-cover hover:scale-105 transition-transform" />
-                                            <span className="text-[10px] block px-2 py-1 bg-black/40 text-white/90 truncate">{att.name}</span>
-                                          </div>
-                                        );
-                                      }
-                                      if (att.type === 'video') {
-                                        return (
-                                          <div key={aIdx} className="overflow-hidden rounded-xl border border-white/20">
-                                            <video src={att.url} controls className="max-h-60 max-w-full rounded-xl" />
-                                            <span className="text-[10px] block px-2 py-1 bg-black/40 text-white/90 truncate">🎥 {att.name}</span>
-                                          </div>
-                                        );
-                                      }
-                                      return (
-                                        <a
-                                          key={aIdx}
-                                          href={att.url}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          download={att.name}
-                                          className="flex items-center gap-2 p-2.5 rounded-xl bg-black/20 hover:bg-black/30 border border-white/10 transition-colors text-white"
-                                        >
-                                          <FileText size={20} className="text-blue-300 shrink-0" />
-                                          <div className="min-w-0 flex-1">
-                                            <p className="text-xs font-bold truncate">{att.name}</p>
-                                            {att.size && <span className="text-[10px] opacity-60">{(att.size / 1024).toFixed(1)} KB</span>}
-                                          </div>
-                                          <Download size={14} className="shrink-0 opacity-80" />
-                                        </a>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                              </>
+                              <a
+                                key={aIdx}
+                                href={att.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                download={att.name}
+                                className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-2.5 py-2 text-foreground transition-colors hover:bg-muted/60"
+                              >
+                                <FileText className="size-4 shrink-0 text-muted-foreground" />
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-medium">{att.name}</p>
+                                  {att.size && (
+                                    <span className="text-[10px] text-muted-foreground">
+                                      {(att.size / 1024).toFixed(1)} KB
+                                    </span>
+                                  )}
+                                </div>
+                                <Download className="size-3.5 shrink-0 text-muted-foreground" />
+                              </a>
                             );
-                          })()}
-                          <span className={`text-[9px] absolute bottom-1 right-3 font-bold uppercase ${isUser ? 'text-white/60' : 'text-slate-400 dark:text-neutral-400'}`}>
-                            {new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
+                          })}
                         </div>
+                      );
+                    };
+
+                    return (
+                      <div key={msgKey}>
+                        {showDate && (
+                          <div className="my-4 flex justify-center">
+                            <span className="rounded-full bg-muted/60 px-3 py-1 text-[10px] font-medium text-muted-foreground">
+                              {new Date(r.created_at).toLocaleDateString(undefined, {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric'
+                              })}
+                            </span>
+                          </div>
+                        )}
+
+                        {isUser ? (
+                          <div className="group/message fade-in slide-in-from-bottom-1 animate-in flex flex-col items-end duration-150">
+                            <div className="relative flex max-w-[85%] items-center justify-end gap-1.5">
+                              {parsed.text && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyMessage(msgKey, parsed.text)}
+                                  aria-label="Copy message"
+                                  className={cn(
+                                    ghostButton,
+                                    "size-7 shrink-0 opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100"
+                                  )}
+                                >
+                                  {copiedId === msgKey ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                                </button>
+                              )}
+                              <div
+                                className={cn(
+                                  paper,
+                                  "aui-user-message-content rounded-2xl px-3.5 py-2 text-sm leading-relaxed text-foreground break-words"
+                                )}
+                              >
+                                {parsed.text && <p className="m-0 whitespace-pre-wrap">{parsed.text}</p>}
+                                {renderAttachments()}
+                              </div>
+                            </div>
+                            <span className="mt-1 px-1 text-[10px] text-muted-foreground tabular-nums opacity-70">
+                              {timeStr}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="group/message fade-in slide-in-from-bottom-1 animate-in flex flex-col items-start px-1 duration-150">
+                            <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                              <span>Support Team</span>
+                              <span>·</span>
+                              <span className="tabular-nums">{timeStr}</span>
+                            </div>
+                            <div className="max-w-[92%] text-sm leading-relaxed text-foreground break-words">
+                              {parsed.text && <p className="m-0 whitespace-pre-wrap">{parsed.text}</p>}
+                              {renderAttachments()}
+                            </div>
+                            {parsed.text && (
+                              <div className="flex items-center gap-1 pt-1 opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyMessage(msgKey, parsed.text)}
+                                  aria-label="Copy reply"
+                                  className={cn(ghostButton, "size-7")}
+                                >
+                                  {copiedId === msgKey ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  )
-                })}
-                <div ref={messagesEndRef} className="h-4" />
+                    );
+                  })
+                )}
+
+                {isUploading && (
+                  <p className="shimmer px-1 text-sm text-muted-foreground">
+                    Uploading attachment&hellip;
+                  </p>
+                )}
+
+                {!isUploading &&
+                  selectedTicket.status !== 'resolved' &&
+                  messages.length > 0 &&
+                  !messages[messages.length - 1]?.admin_id && (
+                    <p className="shimmer px-1 text-xs text-muted-foreground">
+                      Waiting for support team reply&hellip;
+                    </p>
+                  )}
+
+                <div ref={messagesEndRef} className="h-2" />
               </div>
             </div>
 
@@ -1066,91 +1161,123 @@ export default function Support() {
               className="hidden"
             />
 
-            {/* Staged Attachments Strip */}
-            {stagedAttachments.length > 0 && (
-              <div className="px-5 py-2.5 bg-slate-100 dark:bg-[#141416] border-t border-slate-200 dark:border-white/5 flex gap-2 overflow-x-auto">
-                {stagedAttachments.map((att, idx) => (
-                  <div key={idx} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white dark:bg-[#1e1e24] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-800 dark:text-white shadow-sm">
-                    {att.type === 'image' && <ImageIcon size={14} className="text-blue-500" />}
-                    {att.type === 'video' && <Video size={14} className="text-purple-500" />}
-                    {att.type === 'document' && <FileText size={14} className="text-emerald-500" />}
-                    <span className="max-w-[120px] truncate">{att.name}</span>
-                    <button onClick={() => removeStagedAttachment(idx)} className="text-slate-400 hover:text-rose-500 ml-1">
-                      <X size={14} />
+            {/* Composer Box matching Mini AI Coach */}
+            {selectedTicket.status !== 'resolved' && (
+              <div className="shrink-0 bg-popover px-3.5 pb-3.5 pt-1.5">
+                <div
+                  data-slot="aui_composer-shell"
+                  className="relative flex w-full cursor-text flex-col gap-2 rounded-2xl border border-foreground/10 bg-card p-2 transition-[border-color] focus-within:border-foreground/25"
+                >
+                  {stagedAttachments.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 px-1 pt-0.5">
+                      {stagedAttachments.map((att, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-muted/40 px-2 py-1 text-[11px] text-foreground"
+                        >
+                          {att.type === 'image' && <ImageIcon className="size-3 text-blue-500" />}
+                          {att.type === 'video' && <Video className="size-3 text-violet-500" />}
+                          {att.type === 'document' && <FileText className="size-3 text-emerald-500" />}
+                          <span className="max-w-[120px] truncate">{att.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeStagedAttachment(idx)}
+                            className="text-muted-foreground hover:text-foreground"
+                            aria-label={`Remove ${att.name}`}
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <textarea
+                    rows={1}
+                    value={newMessage}
+                    onChange={(e) => {
+                      setNewMessage(e.target.value);
+                      e.target.style.height = 'auto';
+                      e.target.style.height = `${Math.min(e.target.scrollHeight, 144)}px`;
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        sendMessage();
+                      }
+                    }}
+                    placeholder="Send a message..."
+                    aria-label="Message support team"
+                    className="max-h-36 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-sm leading-6 text-foreground placeholder:text-muted-foreground/60 outline-none"
+                  />
+
+                  <div className="relative flex items-center justify-between">
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setShowAttachMenu((v) => !v)}
+                        title="Add attachment"
+                        aria-label="Add attachment"
+                        className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground dark:hover:bg-foreground/[0.09]"
+                      >
+                        <Plus className="size-4" />
+                      </button>
+
+                      {showAttachMenu && (
+                        <div className="absolute bottom-9 left-0 z-20 flex w-36 flex-col rounded-xl border border-border/70 bg-popover p-1 text-xs text-popover-foreground shadow-lg">
+                          <button
+                            type="button"
+                            onClick={() => triggerFilePicker('image')}
+                            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
+                          >
+                            <ImageIcon className="size-3.5 text-blue-500" />
+                            <span>Photo</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => triggerFilePicker('video')}
+                            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
+                          >
+                            <Video className="size-3.5 text-violet-500" />
+                            <span>Video</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => triggerFilePicker('document')}
+                            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
+                          >
+                            <FileText className="size-3.5 text-emerald-500" />
+                            <span>Document</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={sendMessage}
+                      disabled={isUploading || (!newMessage.trim() && stagedAttachments.length === 0)}
+                      aria-label="Send message"
+                      className={cn(
+                        "flex size-7 items-center justify-center rounded-full transition-all",
+                        isUploading || (!newMessage.trim() && stagedAttachments.length === 0)
+                          ? "bg-muted text-muted-foreground opacity-50 cursor-not-allowed"
+                          : "bg-foreground text-background hover:opacity-90 active:scale-95 cursor-pointer"
+                      )}
+                    >
+                      {isUploading ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <ArrowUp className="size-4" />
+                      )}
                     </button>
                   </div>
-                ))}
-              </div>
-            )}
-
-            {/* Premium Input Bar */}
-            {selectedTicket.status !== 'resolved' && (
-              <div className="p-5 bg-white dark:bg-[#0c0c0c] border-t border-slate-100 dark:border-white/5">
-                {/* Media Attachment Toolbar */}
-                <div className="flex items-center gap-3 mb-2 px-1">
-                  <button
-                    type="button"
-                    onClick={() => triggerFilePicker('image')}
-                    className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium"
-                  >
-                    <ImageIcon size={15} className="text-blue-500" />
-                    <span>Photo</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => triggerFilePicker('video')}
-                    className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 transition-colors font-medium"
-                  >
-                    <Video size={15} className="text-purple-500" />
-                    <span>Video</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => triggerFilePicker('document')}
-                    className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors font-medium"
-                  >
-                    <FileText size={15} className="text-emerald-500" />
-                    <span>Document</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-3 bg-slate-50 dark:bg-[#161618] border border-slate-200/50 dark:border-white/5 rounded-2xl px-4 py-2 shadow-inner transition-all focus-within:border-blue-500/50 focus-within:ring-4 focus-within:ring-blue-500/5">
-                  <button
-                    type="button"
-                    onClick={() => triggerFilePicker('all')}
-                    title="Attach Any File"
-                    className="p-2 text-slate-400 hover:text-blue-600 transition-colors"
-                  >
-                    <Paperclip size={20} strokeWidth={2.5} />
-                  </button>
-                  <input
-                    type="text"
-                    value={newMessage}
-                    onChange={e => setNewMessage(e.target.value)}
-                    onKeyDown={e => e.key === "Enter" && sendMessage()}
-                    placeholder="Type your message..."
-                    className="flex-1 bg-transparent py-3 text-[14px] text-slate-900 dark:text-white outline-none placeholder:text-slate-500 font-medium"
-                  />
-                  <button
-                    onClick={sendMessage}
-                    disabled={!newMessage.trim() && stagedAttachments.length === 0}
-                    className="w-10 h-10 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:grayscale text-white rounded-xl flex items-center justify-center transition-all shadow-lg shadow-blue-500/20 active:scale-90"
-                  >
-                    <Send size={18} strokeWidth={2.5} />
-                  </button>
                 </div>
               </div>
             )}
           </motion.div>
         )}
       </AnimatePresence>
-
-      <SupportAssistantModal
-        open={supportAssistantOpen}
-        onOpenChange={setSupportAssistantOpen}
-        userName={userName}
-        onEscalateToHuman={startLiveChat}
-      />
     </DashboardLayout>
   );
 }
