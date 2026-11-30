@@ -16,6 +16,8 @@ import { AppUpdateBanner } from "@/components/AppUpdateBanner";
 import { AdminRoute } from "./components/AdminRoute";
 import FloatingHelpButton from "./components/FloatingHelpButton";
 import GlobalPushNotificationListener from "@/components/notifications/GlobalPushNotificationListener";
+import { PageLoader } from "./components/PageLoader";
+import { prefetchProtectedRoutes, prefetchPublicRoutes } from "@/utils/prefetchRoutes";
 
 // ── All pages are lazy-loaded to split the bundle into per-route chunks.
 // Helper to automatically recover if a chunk fails to load due to a new deployment:
@@ -269,21 +271,26 @@ const App = () => {
   useEffect(() => {
     const cleanup = initGlobalHaptics();
 
-    // Idle prefetch of high-frequency social routes so clicking a profile never shows a loader
-    const prefetchKeyRoutes = () => {
-      import("./pages/UserProfilePublic");
-      import("./pages/Profile");
-      import("./pages/Home");
-      import("./pages/PostDetail");
-      import("./pages/Discover");
-      import("./pages/Inbox");
-      import("./pages/Channel");
+    // Warm up chunks based on whether user has an active session so switching tabs is instant
+    const prefetchRelevantRoutes = () => {
+      try {
+        const hasToken = Object.keys(localStorage).some(
+          (k) => k.startsWith("sb-") && k.endsWith("-auth-token") && Boolean(localStorage.getItem(k))
+        );
+        if (hasToken) {
+          prefetchProtectedRoutes();
+        } else {
+          prefetchPublicRoutes();
+        }
+      } catch {
+        prefetchPublicRoutes();
+      }
     };
 
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(prefetchKeyRoutes);
+      (window as any).requestIdleCallback(prefetchRelevantRoutes, { timeout: 600 });
     } else {
-      setTimeout(prefetchKeyRoutes, 1200);
+      setTimeout(prefetchRelevantRoutes, 400);
     }
 
     return cleanup;
@@ -303,7 +310,7 @@ const App = () => {
             <GlobalPushNotificationListener />
             <WorkspaceProvider>
             <CustomCursor />
-            <Suspense fallback={<div style={{ minHeight: '100vh', width: '100%', background: '#0a0a0a', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div style={{ width: 40, height: 40, border: '3px solid rgba(99,102,241,0.3)', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} /><style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style></div>}>
+            <Suspense fallback={<PageLoader fullScreen />}>
               <Routes>
                 {/* Public & Marketing Routes Wrapper with Animated Entrance */}
                 <Route element={<PublicRouteLayout />}>

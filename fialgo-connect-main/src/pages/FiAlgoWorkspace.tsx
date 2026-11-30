@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import FiAlgoAdminDashboard from "@/components/FiAlgoAdminDashboard";
 import AutoTradeModernDashboard from "@/components/AutoTradeModernDashboard";
-import { ArrowLeft, Monitor, Loader2 } from "lucide-react";
+import { ArrowLeft, Monitor } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { checkUserAutoTradeAccess } from "@/utils/autoTradeAccess";
 
@@ -49,9 +49,9 @@ export default function FiAlgoWorkspace({ defaultTab }: FiAlgoWorkspaceProps) {
   if (isVerifying) {
     return (
       <DashboardLayout>
-        <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-8 h-8 text-purple-500 animate-spin" />
-          <p className="text-xs font-mono text-neutral-400 uppercase tracking-wider">
+        <div className="min-h-[calc(100dvh-5rem)] w-full flex flex-col items-center justify-center gap-3">
+          <div className="w-6 h-6 rounded-full border-2 border-slate-200 border-t-slate-900 dark:border-white/15 dark:border-t-white animate-spin" />
+          <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 tracking-wide">
             Checking FiAlgo Account Setup...
           </p>
         </div>

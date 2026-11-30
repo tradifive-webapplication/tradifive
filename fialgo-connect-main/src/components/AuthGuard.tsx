@@ -1,33 +1,43 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 import { supabase } from "@/lib/supabase";
-import { useTrading } from "@/contexts/TradingContext";
-import logoOnly from "@/assets/logo-only.png";
 import { UsernameSetup } from "./UsernameSetup";
+import { PageLoader } from "./PageLoader";
+import { prefetchProtectedRoutes } from "@/utils/prefetchRoutes";
 
-const loadingSteps = [
-  "Connecting to servers",
-  "Loading your portfolio",
-  "Syncing market data",
-  "Preparing dashboard",
-  "Almost ready",
-];
+const AUTH_VERIFIED_UID_KEY = "tradifive_auth_ok_uid";
+
+/**
+ * Synchronously checks whether a verified Supabase session exists in localStorage
+ * so returning/signed-in users skip the blocking auth spinner & network waterfall.
+ */
+function hasVerifiedCachedSession(): boolean {
+  try {
+    const verifiedUid = localStorage.getItem(AUTH_VERIFIED_UID_KEY);
+    if (!verifiedUid) return false;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith("sb-") && key.endsWith("-auth-token")) {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed?.access_token && parsed?.user?.id === verifiedUid) {
+          return true;
+        }
+      }
+    }
+  } catch {
+    // Fall back to standard async session check
+  }
+  return false;
+}
 
 export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
-  const [isLoading, setIsLoading] = useState(true);
-  const [showBar, setShowBar] = useState(() => {
-    // If the session is already active in this tab session, start immediately without showing a spinner
-    return sessionStorage.getItem("fialgo_loaded") !== "true";
-  });
-  const [barDone, setBarDone] = useState(false);
-  const [stepIndex, setStepIndex] = useState(0);
-  const [progress, setProgress] = useState(0);
+  const [isLoading, setIsLoading] = useState(() => !hasVerifiedCachedSession());
   const [requiresSetup, setRequiresSetup] = useState(false);
-  const [setupInitialStep, setSetupInitialStep] = useState<'username' | 'market'>('username');
+  const [setupInitialStep] = useState<'username' | 'market'>('username');
   const [sessionUser, setSessionUser] = useState<any>(null);
   const navigate = useNavigate();
-  const { userSubscription } = useTrading();
   const isMounted = useRef(true);
 
   // Handle initial theme application
@@ -66,11 +76,21 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
         }
 
         if (!session) {
+          localStorage.removeItem(AUTH_VERIFIED_UID_KEY);
+          sessionStorage.removeItem("fialgo_loaded");
           if (isMounted.current) {
-            sessionStorage.removeItem("fialgo_loaded");
             navigate("/login");
           }
           return;
+        }
+
+        // Kick off background chunk prefetch as soon as a valid session exists
+        prefetchProtectedRoutes();
+
+        // If user was already verified earlier, unblock UI immediately without waiting on profiles DB
+        const isCachedValid = localStorage.getItem(AUTH_VERIFIED_UID_KEY) === session.user.id;
+        if (isCachedValid && isMounted.current) {
+          setIsLoading(false);
         }
 
         // ── Send "New sign-in detected" email for OAuth logins ──────────────
@@ -114,6 +134,7 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
 
             if (existingProfile && (existingProfile.is_banned || existingProfile.is_frozen)) {
               // User is banned or restricted
+              localStorage.removeItem(AUTH_VERIFIED_UID_KEY);
               sessionStorage.removeItem("fialgo_loaded");
               if (isMounted.current) {
                 navigate("/account-frozen");
@@ -126,6 +147,7 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
               const { data: authUserData, error: authUserErr } = await supabase.auth.getUser();
               if (authUserErr || !authUserData?.user) {
                 // Ghost session from deleted user: purge stale caches and redirect
+                localStorage.removeItem(AUTH_VERIFIED_UID_KEY);
                 sessionStorage.clear();
                 try {
                   localStorage.removeItem("fialgo_local_posts");
@@ -167,10 +189,13 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
               }
             } else {
               if (existingProfile.has_chosen_username === false || existingProfile.has_chosen_username === null) {
+                localStorage.removeItem(AUTH_VERIFIED_UID_KEY);
                 if (isMounted.current && window.location.pathname !== '/onboarding') {
                   navigate("/onboarding", { replace: true });
                   return;
                 }
+              } else {
+                localStorage.setItem(AUTH_VERIFIED_UID_KEY, user.id);
               }
             }
           }
@@ -178,10 +203,7 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
 
         if (!isMounted.current) return;
 
-        // If bypass loading screen is active, just let it render immediately
-        if (sessionStorage.getItem("fialgo_loaded") === "true") {
-          setBarDone(true);
-        }
+        sessionStorage.setItem("fialgo_loaded", "true");
 
         // ── Realtime Listener for Profile Status Changes ──
         const profileChannel = supabase.channel(`authguard_profile_${session.user.id}`)
@@ -193,6 +215,7 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
           }, async (payload) => {
             const updatedProfile = payload.new;
             if (updatedProfile && (updatedProfile.is_banned || updatedProfile.is_frozen)) {
+              localStorage.removeItem(AUTH_VERIFIED_UID_KEY);
               sessionStorage.removeItem("fialgo_loaded");
               if (isMounted.current) {
                 navigate("/account-frozen");
@@ -221,6 +244,7 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
       // that can briefly produce a null session during token refresh.
       if (event === "SIGNED_OUT" && !session) {
         if (isMounted.current) {
+          localStorage.removeItem(AUTH_VERIFIED_UID_KEY);
           sessionStorage.removeItem("fialgo_loaded");
           const isElectron = navigator.userAgent.toLowerCase().includes('electron');
           navigate(isElectron ? "/login" : "/");
@@ -268,68 +292,8 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
     };
   }, [navigate]);
 
-  useEffect(() => {
-    if (!showBar || barDone) return;
-
-    let currentProgress = 0;
-
-    const interval = setInterval(() => {
-      // Smooth, crisp progression (~700ms total, responsive and fast)
-      currentProgress += 3.5;
-      if (currentProgress > 100) currentProgress = 100;
-
-      setProgress(currentProgress);
-
-      const stepProgress = 100 / loadingSteps.length;
-      const currentStep = Math.min(Math.floor(currentProgress / stepProgress), loadingSteps.length - 1);
-      setStepIndex(currentStep);
-
-      if (currentProgress >= 100) {
-        clearInterval(interval);
-        setTimeout(() => {
-          setBarDone(true);
-          sessionStorage.setItem("fialgo_loaded", "true");
-        }, 150); // Seamless transition to dashboard & username card
-      }
-    }, 20);
-
-    return () => clearInterval(interval);
-  }, [showBar, barDone]);
-
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="w-8 h-8 border-[#D6E4FF] dark:border-[#333333] border-primary border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
-  }
-
-  if (showBar && !barDone) {
-    return (
-      <div className="fixed inset-0 z-[9999] bg-[#ffffff] flex flex-col items-center justify-center transition-colors duration-500">
-        <div className="w-full max-w-[300px] flex flex-col items-center">
-          <p
-            key={stepIndex}
-            className="text-[10px] text-slate-900 font-bold tracking-[0.3em] uppercase mb-8 animate-[fadeInUp_0.4s_ease-out] text-center animate-pulse"
-          >
-            {loadingSteps[stepIndex]}
-          </p>
-
-          <div className="relative w-full">
-            {/* The Bar Track - slightly fatter in height */}
-            <div className="w-full h-2 bg-slate-100 border border-slate-200/50 rounded-full overflow-hidden">
-              {/* Progress Fill */}
-              <motion.div
-                className="h-full bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-600 rounded-full"
-                initial={{ width: 0 }}
-                animate={{ width: `${progress}%` }}
-                transition={{ duration: 0.1 }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+    return <PageLoader fullScreen />;
   }
 
   return (

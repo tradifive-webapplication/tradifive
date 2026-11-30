@@ -280,11 +280,11 @@ export default function AutoTradeDashboardPage() {
 
       <DashboardLayout>
 
-        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
+        <div className="flex flex-col items-center justify-center min-h-[calc(100dvh-5rem)] w-full gap-3">
 
-          <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+          <div className="w-6 h-6 border-2 border-slate-200 border-t-slate-900 dark:border-white/15 dark:border-t-white rounded-full animate-spin" />
 
-          <p className="text-xs font-mono text-slate-400 uppercase tracking-widest">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tracking-wide">
 
             Verifying AI Trading Access...
 
