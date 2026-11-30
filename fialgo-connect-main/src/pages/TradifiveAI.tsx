@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   Plus as IconlyPlus,
   Send as IconlySend,
@@ -63,6 +63,8 @@ import { DEMO_JOURNAL_ENTRIES } from "@/utils/demoData";
 import { APP_WALKTHROUGH_CONTENT } from "@/utils/WalkthroughData";
 import { useMarket } from "@/contexts/MarketContext";
 import { downloadWeeklyAiReviewPdf } from "@/utils/weeklyAiPdf";
+import { useAui } from "@assistant-ui/react";
+import Assistant, { type AssistantSeedMessage } from "@/assistant";
 import { buildCoachSystemInstruction, normalizeGeminiContents, requestCoachCompletion } from "@/utils/aiCoachPrompt";
 
 interface Message {
@@ -138,6 +140,11 @@ export default function TradifiveAI() {
   const [showTopup, setShowTopup] = useState(false);
   const [userBio, setUserBio] = useState("");
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const currentSessionIdRef = useRef<string | null>(null);
+  currentSessionIdRef.current = currentSessionId;
+  const [assistantResetNonce, setAssistantResetNonce] = useState(0);
+  const [assistantSeedMessages, setAssistantSeedMessages] = useState<AssistantSeedMessage[] | undefined>(undefined);
+  const [pendingAutoPrompt, setPendingAutoPrompt] = useState<string | null>(null);
 
   // Custom states for interactive elements
   const [activePersona, setActivePersona] = useState<"Strict Guard" | "Analytical Quant" | "Mindset Partner">("Analytical Quant");
@@ -334,6 +341,14 @@ export default function TradifiveAI() {
       if (session) {
         setCurrentSessionId(sessionId);
         setMessages(session.messages);
+        setAssistantSeedMessages(
+          session.messages.map((m, idx) => ({
+            id: `${sessionId}-${idx}`,
+            role: m.role,
+            content: m.content,
+          }))
+        );
+        setAssistantResetNonce((n) => n + 1);
         setActivePersona(session.persona as any);
         toast.success("Loaded chat session", { description: session.title });
       }
@@ -344,6 +359,14 @@ export default function TradifiveAI() {
         setActivePersona(session.persona as any);
         const msgs = await fetchMessages(sessionId);
         setMessages(msgs);
+        setAssistantSeedMessages(
+          msgs.map((m, idx) => ({
+            id: `${sessionId}-${idx}`,
+            role: m.role,
+            content: m.content,
+          }))
+        );
+        setAssistantResetNonce((n) => n + 1);
         toast.success("Loaded chat session", { description: session.title });
       }
     }
@@ -354,6 +377,9 @@ export default function TradifiveAI() {
     setMessages([]);
     setInput("");
     setCurrentSessionId(null);
+    setAssistantSeedMessages(undefined);
+    setPendingAutoPrompt(null);
+    setAssistantResetNonce((n) => n + 1);
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setIsSidebarCollapsed(true);
     }
@@ -1138,6 +1164,7 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
     if (location.state?.initialInput || location.state?.initialMessages) {
       if (location.state.initialInput) {
         setInput(location.state.initialInput);
+        setPendingAutoPrompt(location.state.initialInput);
       }
 
       if (location.state.initialMessages && location.state.initialMessages.length > 0) {
@@ -1150,16 +1177,38 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
           const initialMsgs = parsedMsgs;
           const lastMsg = initialMsgs[initialMsgs.length - 1];
           if (lastMsg && lastMsg.role === 'user') {
-            // Remove the last user message and call handleSendMessage so it adds it back and generates the response
-            setMessages(initialMsgs.slice(0, -1));
-            setTimeout(() => {
-              handleSendMessage(lastMsg.content);
-            }, 100);
+            const baseMsgs = initialMsgs.slice(0, -1);
+            setMessages(baseMsgs);
+            setAssistantSeedMessages(
+              baseMsgs.map((m: any, idx: number) => ({
+                id: `init-${idx}`,
+                role: m.role,
+                content: m.content,
+              }))
+            );
+            setPendingAutoPrompt(lastMsg.content);
+            setAssistantResetNonce((n) => n + 1);
           } else {
             setMessages(initialMsgs);
+            setAssistantSeedMessages(
+              initialMsgs.map((m: any, idx: number) => ({
+                id: `init-${idx}`,
+                role: m.role,
+                content: m.content,
+              }))
+            );
+            setAssistantResetNonce((n) => n + 1);
           }
         } else {
           setMessages(parsedMsgs);
+          setAssistantSeedMessages(
+            parsedMsgs.map((m: any, idx: number) => ({
+              id: `init-${idx}`,
+              role: m.role,
+              content: m.content,
+            }))
+          );
+          setAssistantResetNonce((n) => n + 1);
         }
       }
 
@@ -1167,6 +1216,270 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
       window.history.replaceState({}, document.title);
     }
   }, [location.state]);
+
+  const liveSystemInstruction = useMemo(() => {
+    const activeTier = isElite ? "elite" : isPro ? "pro" : "starter";
+    const contextData = {
+      userEmail: user?.email,
+      userId: user?.id,
+      userDisplayName: userProfile?.display_name || user?.user_metadata?.full_name || "Trader",
+      userUsername: userProfile?.username || user?.email?.split("@")[0] || "trader",
+      userLocation: userProfile?.location || "Not set",
+      userCountry: userProfile?.country || "Not set",
+      userBio: userProfile?.bio || userBio || "Not set",
+      planTier: activeTier,
+      account: isLiveTradeReviewAllowed ? accountMetrics : null,
+      balance: isLiveTradeReviewAllowed ? balance : null,
+      equity: isLiveTradeReviewAllowed ? equity : null,
+      drawdown: isLiveTradeReviewAllowed ? drawdown : null,
+      trades: isLiveTradeReviewAllowed ? recentTrades : [],
+      journal: isLiveTradeReviewAllowed && isDemoMode ? DEMO_JOURNAL_ENTRIES : [],
+      isDemo: isDemoMode,
+      appWalkthrough: APP_WALKTHROUGH_CONTENT,
+    };
+
+    return buildCoachSystemInstruction({
+      planTier: activeTier,
+      activePersona,
+      customDrawdown,
+      customCooldown,
+      customProfitCap,
+      userBio,
+      appWalkthrough: APP_WALKTHROUGH_CONTENT,
+      contextData,
+    });
+  }, [
+    isElite,
+    isPro,
+    user,
+    userProfile,
+    userBio,
+    isLiveTradeReviewAllowed,
+    accountMetrics,
+    balance,
+    equity,
+    drawdown,
+    recentTrades,
+    isDemoMode,
+    activePersona,
+    customDrawdown,
+    customCooldown,
+    customProfitCap,
+  ]);
+
+  const handleAssistantTurnComplete = useCallback(
+    async ({ userText, assistantText }: { userText: string; assistantText: string }) => {
+      const userMsg: Message = {
+        role: "user",
+        content: userText,
+        timestamp: new Date(),
+      };
+      const aiMsg: Message = {
+        role: "ai",
+        content: assistantText,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, userMsg, aiMsg]);
+
+      let targetSessionId = currentSessionIdRef.current;
+      if (!isMockSession(targetSessionId)) {
+        if (!targetSessionId && userText) {
+          const cleanPrompt = stripContextPrefix(userText);
+          const title = cleanPrompt.length > 28 ? cleanPrompt.substring(0, 28) + "..." : cleanPrompt;
+          const newId = await createSession(title || "AI Coach Audit", activePersona);
+          if (newId) {
+            targetSessionId = newId;
+            currentSessionIdRef.current = newId;
+            setCurrentSessionId(newId);
+          }
+        }
+        if (targetSessionId) {
+          if (userText) {
+            await saveMessage(targetSessionId, "user", userText, { persona: activePersona });
+          }
+          await saveMessage(targetSessionId, "ai", assistantText, { persona: activePersona });
+        }
+      }
+
+      if (refreshCredits) {
+        await refreshCredits();
+      }
+    },
+    [activePersona, createSession, refreshCredits, saveMessage]
+  );
+
+  const handleAssistantError = useCallback(
+    (err: Error) => {
+      const msg = err?.message || "Unable to complete response.";
+      const lower = msg.toLowerCase();
+      if (lower.includes("credit") || lower.includes("402") || lower.includes("exhausted")) {
+        syncCredits(0);
+        if (refreshCredits) void refreshCredits();
+        toast.info("Daily AI Credits Used", {
+          description: `You've used your ${maxCredits} daily AI Coach credits. Upgrade for higher limits.`,
+          action: { label: "Upgrade", onClick: () => navigate("/upgrade") },
+        });
+      } else {
+        toast.error(msg);
+      }
+    },
+    [maxCredits, navigate, refreshCredits, syncCredits]
+  );
+
+  const handleQuickAuditCardClick = useCallback(
+    (prompt: string, appendFn: (text: string) => void) => {
+      if (prompt === "__WEEKLY_PDF__") {
+        if (!isWeeklyPdfAllowed) {
+          toast.info("Elite Feature · Weekly AI PDF Review", {
+            description: "Upgrade to Elite to export Weekly AI Performance & Behavioral PDF Reviews.",
+            action: { label: "Upgrade", onClick: () => navigate("/upgrade?plan=elite") },
+          });
+          return;
+        }
+        const latestAiMsg = [...messages].reverse().find((m) => m.role === "ai" && !m.isOutOfCredits)?.content;
+        downloadWeeklyAiReviewPdf({
+          traderName: userProfile?.display_name || userName || "Trader",
+          handle: userProfile?.username || undefined,
+          planLabel: "Elite Plan",
+          balance: balance || 0,
+          equity: equity || balance || 0,
+          drawdown: drawdown || 0,
+          trades: recentTrades || [],
+          aiSummaryMarkdown: latestAiMsg,
+        });
+        return;
+      }
+
+      const isAuditCard =
+        !isLiveTradeReviewAllowed &&
+        prompt.toLowerCase().includes("audit my recent trade history");
+      if (isAuditCard) {
+        toast.info("Pro & Elite Feature · Live Trade Review", {
+          description: "Standard includes 5 daily AI Coach chats. Live MT5 trade review unlocks in Pro & Elite.",
+          action: { label: "Upgrade", onClick: () => navigate("/upgrade") },
+        });
+        return;
+      }
+
+      appendFn(prompt);
+    },
+    [
+      balance,
+      drawdown,
+      equity,
+      isLiveTradeReviewAllowed,
+      isWeeklyPdfAllowed,
+      messages,
+      navigate,
+      recentTrades,
+      userName,
+      userProfile,
+    ]
+  );
+
+  const CoachWelcome = useMemo(() => {
+    return function TradifiveCoachWelcome() {
+      const aui = useAui();
+      const quickCards = [
+        {
+          title: "Audit Live Trades",
+          desc: isLiveTradeReviewAllowed
+            ? "Inspect win-rate, spreads & setup leaks"
+            : "Pro & Elite · Live MT5 execution audit",
+          prompt: "Audit my recent trade history and highlight any execution mistakes.",
+          lockedBadge: isLiveTradeReviewAllowed ? null : "Pro",
+          icon: TrendingUp,
+          tone: "bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400",
+        },
+        {
+          title: "Weekly AI PDF Review",
+          desc: isWeeklyPdfAllowed
+            ? "Export institutional weekly report PDF"
+            : "Elite · Weekly AI performance & psychology PDF",
+          prompt: "__WEEKLY_PDF__",
+          lockedBadge: isWeeklyPdfAllowed ? null : "Elite",
+          icon: FileText,
+          tone: "bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400",
+        },
+        {
+          title: "Optimal Lot Calculator",
+          desc: "Exact position size for 0.5% account risk",
+          prompt: "Calculate my optimal lot size for 0.5% risk across EUR/USD and XAU/USD.",
+          lockedBadge: null,
+          icon: Target,
+          tone: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+        },
+        {
+          title: "Psychology & Tilt Scan",
+          desc: "Detect overtrading or FOMO patterns",
+          prompt: "What trading psychology mistakes am I repeating and how do I stop revenge trading?",
+          lockedBadge: null,
+          icon: Brain,
+          tone: "bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400",
+        },
+      ];
+
+      return (
+        <div className="w-full max-w-2xl mx-auto text-center flex flex-col items-center justify-center space-y-6 pb-6">
+          <div className="space-y-2.5 flex flex-col items-center">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.35, ease: "easeOut" }}
+              className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/25 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-xs mb-1"
+            >
+              <Sparkles size={20} strokeWidth={2.2} />
+            </motion.div>
+
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Good to See You, <span className="text-blue-600 dark:text-blue-400">{userName}</span>
+            </h1>
+            <p className="text-[13.5px] sm:text-[14.5px] text-slate-500 dark:text-neutral-400 max-w-md mx-auto font-medium">
+              Your 24/7 trading copilot is synced. Pick an audit card or ask anything below.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full text-left">
+            {quickCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <button
+                  key={card.title}
+                  type="button"
+                  onClick={() =>
+                    handleQuickAuditCardClick(card.prompt, (promptText) =>
+                      aui.thread().append(promptText)
+                    )
+                  }
+                  className={`${SURFACE_CARD} p-3.5 flex items-center gap-3 text-left hover:border-blue-500/40 hover:shadow-md transition-all cursor-pointer group active:scale-[0.99]`}
+                >
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${card.tone}`}>
+                    <Icon size={16} strokeWidth={2.2} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-[12.5px] font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
+                        {card.title}
+                      </p>
+                      {card.lockedBadge && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-[9.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 shrink-0">
+                          {card.lockedBadge}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate mt-0.5">
+                      {card.desc}
+                    </p>
+                  </div>
+                  <ChevronRight size={14} className="text-slate-300 dark:text-neutral-600 group-hover:text-blue-500 transition-colors shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    };
+  }, [handleQuickAuditCardClick, isLiveTradeReviewAllowed, isWeeklyPdfAllowed, userName]);
 
   if (!authChecked) {
     return (
@@ -1700,238 +2013,20 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
             </div>
           </div>
 
-          <div
-            ref={scrollRef}
-            className={`flex-1 flex flex-col items-center px-4 md:px-8 overflow-y-auto scroll-smooth no-scrollbar ${
-              messages.length === 0 ? "justify-center py-8" : "justify-start pt-6 pb-48 md:pb-52"
-            }`}
-          >
-            {messages.length === 0 ? (
-              <div className="w-full max-w-2xl text-center flex flex-col items-center justify-center space-y-6">
-                {/* Crisp Sparkle Badge + Welcome Title */}
-                <div className="space-y-2.5 flex flex-col items-center">
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.85 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.35, ease: "easeOut" }}
-                    className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/25 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-xs mb-1"
-                  >
-                    <Sparkles size={20} strokeWidth={2.2} />
-                  </motion.div>
-
-                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                    Good to See You, <span className="text-blue-600 dark:text-blue-400">{userName}</span>
-                  </h1>
-                  <p className="text-[13.5px] sm:text-[14.5px] text-slate-500 dark:text-neutral-400 max-w-md mx-auto font-medium">
-                    Your 24/7 trading copilot is synced. Pick an audit card or ask anything below.
-                  </p>
-                </div>
-
-                {/* Consistent 2x2 Quick Audit Prompt Cards (Tier-Aligned) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full text-left">
-                  {[
-                    {
-                      title: "Audit Live Trades",
-                      desc: isLiveTradeReviewAllowed
-                        ? "Inspect win-rate, spreads & setup leaks"
-                        : "Pro & Elite · Live MT5 execution audit",
-                      prompt: "Audit my recent trade history and highlight any execution mistakes.",
-                      lockedBadge: isLiveTradeReviewAllowed ? null : "Pro",
-                      icon: TrendingUp,
-                      tone: "bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400",
-                    },
-                    {
-                      title: "Weekly AI PDF Review",
-                      desc: isWeeklyPdfAllowed
-                        ? "Export institutional weekly report PDF"
-                        : "Elite · Weekly AI performance & psychology PDF",
-                      prompt: "__WEEKLY_PDF__",
-                      lockedBadge: isWeeklyPdfAllowed ? null : "Elite",
-                      icon: FileText,
-                      tone: "bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400",
-                    },
-                    {
-                      title: "Optimal Lot Calculator",
-                      desc: "Exact position size for 0.5% account risk",
-                      prompt: "Calculate my optimal lot size for 0.5% risk across EUR/USD and XAU/USD.",
-                      lockedBadge: null,
-                      icon: Target,
-                      tone: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-                    },
-                    {
-                      title: "Psychology & Tilt Scan",
-                      desc: "Detect overtrading or FOMO patterns",
-                      prompt: "What trading psychology mistakes am I repeating and how do I stop revenge trading?",
-                      lockedBadge: null,
-                      icon: Brain,
-                      tone: "bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400",
-                    },
-                  ].map((card) => {
-                    const Icon = card.icon;
-                    return (
-                      <button
-                        key={card.title}
-                        type="button"
-                        onClick={() => {
-                          if (card.prompt === "__WEEKLY_PDF__") {
-                            handleExportWeeklyPdf();
-                            return;
-                          }
-                          handleSendMessage(card.prompt);
-                        }}
-                        className={`${SURFACE_CARD} p-3.5 flex items-center gap-3 text-left hover:border-blue-500/40 hover:shadow-md transition-all cursor-pointer group active:scale-[0.99]`}
-                      >
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${card.tone}`}>
-                          <Icon size={16} strokeWidth={2.2} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <p className="text-[12.5px] font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
-                              {card.title}
-                            </p>
-                            {card.lockedBadge && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-[9.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 shrink-0">
-                                {card.lockedBadge}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-neutral-400 truncate mt-0.5">
-                            {card.desc}
-                          </p>
-                        </div>
-                        <ChevronRight size={14} className="text-slate-300 dark:text-neutral-600 group-hover:text-blue-500 transition-colors shrink-0" />
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Centered Input Console */}
-                <div className="w-full pt-1">
-                  {renderInputConsole()}
-                </div>
-              </div>
-            ) : (
-              <div className="w-full max-w-2xl space-y-5 py-4">
-                {messages.map((msg, i) => (
-                  <motion.div
-                    key={i}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, ease: "easeOut" }}
-                    className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <div className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'} max-w-[85%] sm:max-w-[80%]`}>
-                      <div
-                        className={`px-4 py-3 text-[13.5px] sm:text-[14px] leading-relaxed tracking-[-0.01em] overflow-hidden transition-all ${
-                          msg.role === 'user'
-                            ? 'rounded-2xl rounded-tr-sm bg-blue-600 text-white shadow-sm'
-                            : `${SURFACE_CARD} rounded-2xl rounded-tl-sm text-slate-800 dark:text-slate-100`
-                        }`}
-                      >
-                        {msg.role === 'ai' ? (
-                          <div className="prose dark:prose-invert max-w-none text-[13.5px] md:text-[14px]">
-                            <ReactMarkdown
-                              components={{
-                                p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed font-normal text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{children}</p>,
-                                ul: ({ children }) => <ul className="list-disc ml-5 mb-2 space-y-1">{children}</ul>,
-                                ol: ({ children }) => <ol className="list-decimal ml-5 mb-2 space-y-1">{children}</ol>,
-                                li: ({ children }) => <li className="text-slate-600 dark:text-slate-300">{children}</li>,
-                                strong: ({ children }) => <strong className="font-bold text-slate-900 dark:text-white">{children}</strong>,
-                                table: ({ children }) => (
-                                  <div className="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-white/[0.08]">
-                                    <table className="min-w-full divide-y divide-slate-200 dark:divide-white/[0.08]">{children}</table>
-                                  </div>
-                                ),
-                                th: ({ children }) => <th className="px-3 py-2 bg-slate-50 dark:bg-white/[0.04] text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{children}</th>,
-                                td: ({ children }) => <td className="px-3 py-2 text-[12px] font-medium text-slate-700 dark:text-slate-300 border-t border-slate-200 dark:border-white/[0.08]">{children}</td>,
-                                blockquote: ({ children }) => (
-                                  <div className="my-3 p-3.5 bg-blue-50 dark:bg-blue-500/15 border-l-4 border-blue-600 dark:border-blue-400 rounded-r-xl">
-                                    {children}
-                                  </div>
-                                )
-                              }}
-                            >
-                              {!msg.isOutOfCredits ? msg.content : ""}
-                            </ReactMarkdown>
-
-                            {msg.isOutOfCredits && (
-                              <div className="mt-1 w-full flex flex-col gap-3">
-                                <div className="flex items-center gap-2">
-                                  <div className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400">
-                                    <Zap className="w-4 h-4" />
-                                  </div>
-                                  <h4 className="font-bold text-[14px] text-slate-900 dark:text-white">AI Credits Exhausted</h4>
-                                </div>
-                                <p className="text-[13px] font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
-                                  You've reached your daily limit for the AI Coach. Upgrade your plan to unlock more credits and continue chatting instantly.
-                                </p>
-                                <button
-                                  type="button"
-                                  onClick={() => navigate("/upgrade")}
-                                  className="mt-1 tactile-blue-pill h-9 px-5 rounded-full font-bold text-[12.5px] inline-flex items-center justify-center gap-2 w-full sm:w-auto cursor-pointer"
-                                >
-                                  <Crown className="w-4 h-4" />
-                                  <span>Upgrade Plan</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            {msg.isImage && msg.imageUrl && (
-                              <div className="rounded-xl overflow-hidden border border-white/20 max-w-sm mb-1.5">
-                                <img src={msg.imageUrl} alt="Uploaded chart analysis" className="w-full object-cover h-40" />
-                              </div>
-                            )}
-                            <p className="font-medium whitespace-pre-wrap text-white">{stripContextPrefix(msg.content)}</p>
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-[10px] text-slate-400 dark:text-neutral-500 font-medium mt-1.5 px-1 flex items-center gap-1 tracking-wide">
-                        {msg.role === 'ai' ? "AI Coach" : "You"} · {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    </div>
-                  </motion.div>
-                ))}
-
-                {isThinking && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="flex gap-2.5 justify-start items-start"
-                  >
-                    <div className="w-7 h-7 mt-0.5 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/25 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
-                      <Sparkles size={13} className="animate-pulse" />
-                    </div>
-                    <div className={`${SURFACE_CARD} rounded-2xl rounded-tl-sm px-4 py-3 space-y-2 min-w-[210px] max-w-[280px]`}>
-                      <div className="flex items-center gap-2">
-                        <span className="flex items-end gap-[3px] h-3" aria-hidden="true">
-                          <span className="w-[3px] h-2 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce [animation-delay:-0.24s]" />
-                          <span className="w-[3px] h-3 rounded-full bg-indigo-500 dark:bg-indigo-400 animate-bounce [animation-delay:-0.12s]" />
-                          <span className="w-[3px] h-2 rounded-full bg-blue-600 dark:bg-blue-400 animate-bounce" />
-                        </span>
-                        <span className="text-[12px] font-semibold text-slate-700 dark:text-slate-200">
-                          Thinking
-                        </span>
-                      </div>
-                      <div className="space-y-1.5 pt-0.5" aria-hidden="true">
-                        <div className="h-2 w-44 rounded-full bg-gradient-to-r from-slate-200 via-blue-100 to-slate-200 dark:from-white/10 dark:via-blue-500/25 dark:to-white/10 animate-pulse" />
-                        <div className="h-2 w-28 rounded-full bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 dark:from-white/10 dark:via-white/5 dark:to-white/10 animate-pulse [animation-delay:0.15s]" />
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </div>
-            )}
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            <Assistant
+              key={assistantResetNonce}
+              threadId={currentSessionId ?? undefined}
+              systemInstruction={liveSystemInstruction}
+              initialMessages={assistantSeedMessages}
+              welcomeComponent={CoachWelcome}
+              onTurnComplete={handleAssistantTurnComplete}
+              onError={handleAssistantError}
+              autoSendPrompt={pendingAutoPrompt}
+              onAutoSendConsumed={() => setPendingAutoPrompt(null)}
+              className="h-full w-full flex-1 min-h-0"
+            />
           </div>
-
-          {messages.length > 0 && (
-            <div className="absolute bottom-4 inset-x-0 px-4 z-10 flex justify-center pointer-events-none">
-              <div className="w-full max-w-2xl pointer-events-auto">
-                {renderInputConsole()}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 

@@ -21,6 +21,7 @@ function razorpayDevApiPlugin() {
           url === "/api/deploy-metaapi" ||
           url === "/api/sync-metaapi" ||
           url === "/api/ai-coach" ||
+          url === "/api/chat" ||
           url === "/api/auth-email-otp" ||
           url === "/api/launch-broadcast"
         ) {
@@ -52,6 +53,9 @@ function razorpayDevApiPlugin() {
                 await handler(req, res);
               } else if (url === "/api/ai-coach") {
                 const handler = (await import("./api/ai-coach.ts")).default;
+                await handler(req, res);
+              } else if (url === "/api/chat") {
+                const handler = (await import("./api/chat.ts")).default;
                 await handler(req, res);
               } else if (url === "/api/auth-email-otp") {
                 const handler = (await import("./api/auth-email-otp.ts")).default;
