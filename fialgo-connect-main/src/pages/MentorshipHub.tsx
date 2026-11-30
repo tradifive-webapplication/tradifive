@@ -511,7 +511,7 @@ function ResourceVaultTab({ navigate }: { navigate: ReturnType<typeof useNavigat
 
   const users = [
     { id: 'u1', name: 'Marcus Webb', avatar: 'MW' },
-    { id: 'u2', name: 'Aisha Patel', avatar: 'AP' },
+    { id: 'u2', name: 'Nadia Kowalski', avatar: 'NK' },
     { id: 'u3', name: 'Diego Santos', avatar: 'DS' },
   ];
 

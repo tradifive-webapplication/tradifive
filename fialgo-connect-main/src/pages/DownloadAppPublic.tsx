@@ -808,7 +808,7 @@ export default function DownloadAppPublic() {
                           <div className="space-y-3">
                             <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 space-y-2">
                               <div className="flex items-center justify-between text-[11px]">
-                                <span className="font-bold text-slate-900">Rohan M.</span>
+                                <span className="font-bold text-slate-900">Marcus R.</span>
                                 <span className="font-mono font-bold text-emerald-600">+2.4R</span>
                               </div>
                               <p className="text-[11.5px] text-slate-600 leading-snug">
@@ -817,7 +817,7 @@ export default function DownloadAppPublic() {
                             </div>
                             <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 space-y-1.5">
                               <div className="flex items-center justify-between text-[11px]">
-                                <span className="font-bold text-slate-900">Priya K.</span>
+                                <span className="font-bold text-slate-900">Elena R.</span>
                                 <span className="font-mono text-slate-400">NY Desk</span>
                               </div>
                               <p className="text-[11.5px] text-slate-600 leading-snug">

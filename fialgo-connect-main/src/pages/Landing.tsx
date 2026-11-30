@@ -742,12 +742,12 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
             <div className="flex items-center justify-between px-1.5 pt-1.5 border-t border-slate-200/60">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="relative w-7 h-7 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                  RM
+                  MR
                   <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 border border-white" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-[10.5px] font-semibold text-slate-900 truncate">
-                    Rohan Mehta
+                    Marcus Reid
                   </div>
                   <div className="text-[9px] text-emerald-600 font-medium">
                     Online
@@ -2807,11 +2807,11 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
                     <div className="flex items-center justify-between px-1 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <div className="relative w-6 h-6 rounded-full bg-slate-900 text-white text-[8.5px] font-bold flex items-center justify-center shrink-0">
-                          RM
+                          MR
                           <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-500 border border-white" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-[9.5px] font-semibold truncate">Rohan Mehta</div>
+                          <div className="text-[9.5px] font-semibold truncate">Marcus Reid</div>
                           <div className="text-[8px] text-emerald-600 font-medium">Online</div>
                         </div>
                       </div>
@@ -3410,8 +3410,8 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
 
                               {[
                                 {
-                                  author: "Arjun Mehta",
-                                  handle: "@arjun_fx · 14m",
+                                  author: "Daniel Brooks",
+                                  handle: "@daniel_fx · 14m",
                                   badge: "XAU/USD LONG +2.4R",
                                   text: "NY Open liquidity sweep above 2,640 held structure. Risk Guard locked my 1/1 target at +$1,640.",
                                   setupPill: "NY Open Sweep · Exness MT5 Verified",
@@ -3419,8 +3419,8 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
                                   comments: 24 + (liveTick % 2),
                                 },
                                 {
-                                  author: "Sara Kapoor",
-                                  handle: "@sara_trades · 1h",
+                                  author: "Claire Bennett",
+                                  handle: "@claire_trades · 1h",
                                   badge: "NAS100 · +$1,210",
                                   text: "Followed pre-market bullish bias and stepped away at 11:30 AM EST. 14 clean days with zero tilt.",
                                   setupPill: "London OB · Rule Score 96/100",
@@ -3472,9 +3472,9 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
                               <div className={`rounded-[13px] p-2.5 border space-y-1.5 ${isDarkFocus ? "bg-[#17171A] border-white/[0.08]" : "bg-white border-[#E4E4E4]"}`}>
                                 <div className="text-[9px] font-bold">Top Disciplined</div>
                                 {[
-                                  { n: "Rohan M.", sub: "42 trades", s: `${94 + (liveTick % 2)} Score` },
-                                  { n: "Arjun M.", sub: "31 trades", s: "91% Win" },
-                                  { n: "Sara K.", sub: "28 trades", s: "89 Score" },
+                                  { n: "Marcus R.", sub: "42 trades", s: `${94 + (liveTick % 2)} Score` },
+                                  { n: "Daniel B.", sub: "31 trades", s: "91% Win" },
+                                  { n: "Claire B.", sub: "28 trades", s: "89 Score" },
                                 ].map((t) => (
                                   <div key={t.n} className="flex items-center justify-between text-[8px]">
                                     <div className="min-w-0">
@@ -5288,14 +5288,14 @@ function HowItWorks({ showSnow = false }: { showSnow?: boolean }) {
         <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 p-3 space-y-2">
           <div className="flex items-center gap-2.5">
             <span className="w-7 h-7 rounded-full bg-slate-900 text-white text-[10px] font-bold inline-flex items-center justify-center shrink-0">
-              RM
+              MR
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[11.5px] font-semibold text-slate-900 leading-tight truncate">
-                Rohan Mehta
+                Marcus Reid
               </div>
               <div className="text-[10px] text-slate-400 font-mono truncate">
-                @rohan_mehta · USD
+                @marcus_reid · USD
               </div>
             </div>
             <span
@@ -5382,7 +5382,7 @@ function HowItWorks({ showSnow = false }: { showSnow?: boolean }) {
     return (
       <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 p-3 space-y-2">
         <div className="flex items-center justify-between text-[10.5px]">
-          <span className="font-semibold text-slate-900 truncate">Arjun M. · XAU/USD</span>
+          <span className="font-semibold text-slate-900 truncate">Daniel B. · XAU/USD</span>
           <span className="font-mono font-bold text-emerald-600">+2.4R</span>
         </div>
         <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/70 text-[10px] text-slate-500">
@@ -6018,38 +6018,38 @@ interface ProofReview {
 const PROOF_COLUMNS: ProofReview[][] = [
   [
     {
-      name: "Priya Mehra",
-      init: "PM",
+      name: "Elena Rostova",
+      init: "ER",
       text: "Having my trades auto-logged without touching a spreadsheet changed my routine completely. Reviewing honest numbers every evening kept me grounded.",
     },
     {
-      name: "Arjun Das",
-      init: "AD",
+      name: "Daniel Brooks",
+      init: "DB",
       text: "Auto-Sync Journal saved me hours every week. The AI coach quietly pointed out that my weakest decisions were happening right at the Monday open.",
     },
   ],
   [
     {
-      name: "Kavita Trivedi",
-      init: "KT",
+      name: "Hannah Mercer",
+      init: "HM",
       featured: true,
       text: "Risk Guard and the daily review checklist helped me slow down and actually stick to my own plan. My morning sessions feel calmer and far more structured now.",
     },
     {
-      name: "Vikram Singh",
-      init: "VS",
+      name: "Liam O'Connor",
+      init: "LO",
       text: "Zero hype, no edited screenshots — just a focused workspace to review real execution and stay accountable alongside disciplined people.",
     },
   ],
   [
     {
-      name: "Rahul Sharma",
-      init: "RS",
+      name: "Noah Vance",
+      init: "NV",
       text: "The cooldown lock stepped in after two quick losses and forced me to close the charts for the day. That single habit protected my week more than anything else.",
     },
     {
-      name: "Sneha Kapoor",
-      init: "SK",
+      name: "Sofia Laurent",
+      init: "SL",
       text: "Doing post-session breakdowns and reviewing daily checklists with serious traders taught me patience faster than any course I had ever taken.",
     },
   ],
@@ -6181,9 +6181,9 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
                   <div className="flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-2">
                       <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-[9px] font-bold inline-flex items-center justify-center">
-                        RM
+                        MR
                       </span>
-                      <span className="font-semibold text-slate-900">Rohan M.</span>
+                      <span className="font-semibold text-slate-900">Marcus R.</span>
                       <span className="text-slate-400 font-mono text-[10px]">$XAUUSD · #NYOpen</span>
                     </div>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-bold text-[10px]">
@@ -6233,7 +6233,7 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
                   <span className="font-medium text-slate-500">Every post backed by your log</span>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                    Rohan M.
+                    Marcus R.
                   </span>
                 </div>
               </div>
@@ -6266,7 +6266,7 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
                     ))}
                   </div>
                   <div className="text-right">
-                    <div className="text-[11px] font-bold text-slate-900">Priya K.</div>
+                    <div className="text-[11px] font-bold text-slate-900">Elena R.</div>
                     <div className="text-[10px] font-mono text-emerald-600">Discipline · 96%</div>
                   </div>
                 </div>
@@ -6303,7 +6303,7 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
                   <span className="font-medium text-slate-500">Your rules, your track record</span>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Priya K.
+                    Elena R.
                   </span>
                 </div>
               </div>
@@ -6349,7 +6349,7 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
                   <span className="font-medium text-slate-500">Find your accountability desk</span>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-800" />
-                    Arjun D.
+                    Daniel B.
                   </span>
                 </div>
               </div>
@@ -6414,7 +6414,7 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
                   <span className="font-medium text-slate-500">Live audio &amp; session breakdowns</span>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                    Kavita T.
+                    Hannah M.
                   </span>
                 </div>
               </div>
