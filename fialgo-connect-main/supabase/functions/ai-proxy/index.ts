@@ -261,22 +261,48 @@ serve(async (req) => {
     }
 
     // ── Gemini API Call (credits only deducted on valid AI answer) ─────────────
-    const geminiResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiApiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(geminiPayload),
+    const models = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'];
+    let responseData: any = null;
+    let lastStatus = 502;
+
+    for (const modelName of models) {
+      const geminiResponse = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiApiKey,
+          },
+          body: JSON.stringify(geminiPayload),
+        }
+      );
+
+      lastStatus = geminiResponse.status;
+      responseData = await geminiResponse.json().catch(() => ({}));
+
+      if (!responseData?.error && responseData?.candidates?.[0]?.content?.parts) {
+        break;
       }
-    );
+      if (lastStatus !== 404 && lastStatus !== 503) {
+        break;
+      }
+    }
 
-    const responseData = await geminiResponse.json();
-
-    if (responseData.error) {
+    if (responseData?.error) {
       throw new Error(`Gemini error: ${responseData.error.message || 'Unknown error'}`);
     }
 
-    const answerText = responseData?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const rawParts: any[] = responseData?.candidates?.[0]?.content?.parts || [];
+    const answerText =
+      rawParts.find((p) => !p?.thought && typeof p?.text === 'string' && p.text.trim())?.text ??
+      rawParts.find((p) => typeof p?.text === 'string' && p.text.trim())?.text ??
+      '';
+
+    if (answerText && responseData?.candidates?.[0]?.content) {
+      responseData.candidates[0].content.parts = [{ text: answerText }];
+    }
+
     let updatedRemaining = currentRemaining;
 
     if (answerText && adminClient) {

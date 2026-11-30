@@ -175,20 +175,39 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       };
     }
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiApiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(geminiPayload),
-      }
-    );
+    const models = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'];
+    let responseData: any = null;
+    let lastStatus = 502;
 
-    const responseData = await geminiRes.json();
+    for (const modelName of models) {
+      const geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiApiKey,
+          },
+          body: JSON.stringify(geminiPayload),
+        }
+      );
+
+      lastStatus = geminiRes.status;
+      responseData = await geminiRes.json().catch(() => ({}));
+
+      if (!responseData?.error && responseData?.candidates?.[0]?.content?.parts) {
+        break;
+      }
+
+      // Retry next model only for transient availability or deprecated model ID errors
+      if (lastStatus !== 404 && lastStatus !== 503) {
+        break;
+      }
+    }
 
     if (responseData?.error) {
       const msg = responseData.error.message || 'AI provider error';
-      const isQuota = msg.toLowerCase().includes('quota') || geminiRes.status === 429;
+      const isQuota = msg.toLowerCase().includes('quota') || lastStatus === 429;
       return sendJson(res, isQuota ? 429 : 502, {
         error: msg,
         message: isQuota
@@ -197,7 +216,16 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       });
     }
 
-    const answerText = responseData?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const rawParts: any[] = responseData?.candidates?.[0]?.content?.parts || [];
+    const answerText =
+      rawParts.find((p) => !p?.thought && typeof p?.text === 'string' && p.text.trim())?.text ??
+      rawParts.find((p) => typeof p?.text === 'string' && p.text.trim())?.text ??
+      '';
+
+    if (answerText && responseData?.candidates?.[0]?.content) {
+      responseData.candidates[0].content.parts = [{ text: answerText }];
+    }
+
     let updatedRemaining = currentRemaining;
 
     if (answerText && adminClient) {
