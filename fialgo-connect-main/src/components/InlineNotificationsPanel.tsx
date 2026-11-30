@@ -8,6 +8,11 @@ import {
 } from "react-iconly";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import {
+  getMockFollowRequests,
+  getMockNotifications,
+  MOCK_NOTIFICATION_ACTORS,
+} from "@/lib/mockNotifications";
 
 interface InlineNotificationsPanelProps {
   userId?: string;
@@ -77,34 +82,43 @@ export default function InlineNotificationsPanel({
 
       const reqs = reqRes.data || [];
       const notifs = notifRes.data || [];
-      setFollowRequests(reqs);
-      setNotifications(notifs);
 
-      // Hydrate sender avatars if present
-      const actorIds = Array.from(
-        new Set(
-          notifs
-            .map((n: any) => n.sender_id || n.actor_id || n.from_user_id)
-            .filter(Boolean)
-        )
-      );
-      if (actorIds.length > 0) {
-        const { data: profs } = await supabase
-          .from("profiles")
-          .select("id, full_name, display_name, username, avatar_url")
-          .in("id", actorIds);
-        if (profs) {
-          const map: Record<string, any> = {};
-          profs.forEach((p: any) => {
-            map[p.id] = p;
-          });
-          setActorProfiles(map);
+      const useMockPreview = reqs.length === 0 && notifs.length === 0;
+      const finalReqs = useMockPreview ? getMockFollowRequests() : reqs;
+      const finalNotifs = useMockPreview ? getMockNotifications() : notifs;
+
+      setFollowRequests(finalReqs);
+      setNotifications(finalNotifs);
+
+      if (useMockPreview) {
+        setActorProfiles(MOCK_NOTIFICATION_ACTORS);
+      } else {
+        // Hydrate sender avatars if present
+        const actorIds = Array.from(
+          new Set(
+            notifs
+              .map((n: any) => n.sender_id || n.actor_id || n.from_user_id)
+              .filter(Boolean)
+          )
+        );
+        if (actorIds.length > 0) {
+          const { data: profs } = await supabase
+            .from("profiles")
+            .select("id, full_name, display_name, username, avatar_url")
+            .in("id", actorIds);
+          if (profs) {
+            const map: Record<string, any> = {};
+            profs.forEach((p: any) => {
+              map[p.id] = p;
+            });
+            setActorProfiles(map);
+          }
         }
       }
 
       if (onUnreadCountChange) {
-        const unreadNotifs = notifs.filter((n: any) => !n.is_read).length;
-        onUnreadCountChange(unreadNotifs + reqs.length);
+        const unreadNotifs = finalNotifs.filter((n: any) => !n.is_read).length;
+        onUnreadCountChange(unreadNotifs + finalReqs.length);
       }
     } catch (err) {
       console.error("Error loading inline notifications:", err);
@@ -152,22 +166,30 @@ export default function InlineNotificationsPanel({
       setNotifications((prev) =>
         prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
       );
-      try {
-        await supabase.from("notifications").update({ is_read: true }).eq("id", notif.id);
-      } catch {}
+      if (!notif.isMock) {
+        try {
+          await supabase.from("notifications").update({ is_read: true }).eq("id", notif.id);
+        } catch {}
+      }
     }
 
-    if (notif.link && typeof notif.link === "string") {
-      if (notif.link.startsWith("http")) {
-        window.open(notif.link, "_blank", "noopener,noreferrer");
+    const targetUrl = notif.link || notif.route;
+    if (targetUrl && typeof targetUrl === "string") {
+      if (targetUrl.startsWith("http")) {
+        window.open(targetUrl, "_blank", "noopener,noreferrer");
       } else {
-        navigate(notif.link);
+        navigate(targetUrl);
       }
       return;
     }
 
     if (notif.post_id) {
       navigate(`/post/${notif.post_id}`);
+      return;
+    }
+
+    if (notif.isMock) {
+      toast.info(notif.title || "Notification preview");
       return;
     }
 
@@ -178,7 +200,7 @@ export default function InlineNotificationsPanel({
       return;
     }
 
-    navigate("/notifications");
+    navigate("/home");
   };
 
   const handleMuteNotification = async (notif: any) => {
@@ -191,15 +213,21 @@ export default function InlineNotificationsPanel({
       );
     } catch {}
 
-    try {
-      await supabase.from("notifications").update({ is_read: true }).eq("id", notif.id);
-    } catch {}
+    if (!notif.isMock) {
+      try {
+        await supabase.from("notifications").update({ is_read: true }).eq("id", notif.id);
+      } catch {}
+    }
 
     toast.info("Notification muted");
   };
 
   const handleFollowRequestAction = async (req: any, accept: boolean) => {
     setFollowRequests((prev) => prev.filter((r) => r.id !== req.id));
+    if (req.isMock) {
+      toast.success(accept ? "Follow request accepted (preview)" : "Follow request declined (preview)");
+      return;
+    }
     try {
       if (accept && req.requester_id) {
         await supabase

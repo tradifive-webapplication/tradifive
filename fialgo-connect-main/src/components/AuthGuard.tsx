@@ -7,6 +7,14 @@ import { prefetchProtectedRoutes } from "@/utils/prefetchRoutes";
 
 const AUTH_VERIFIED_UID_KEY = "tradifive_auth_ok_uid";
 
+function isUnverifiedEmailSession(user: any): boolean {
+  if (!user) return false;
+  const provider = user.app_metadata?.provider;
+  const isEmailProvider = !provider || provider === 'email';
+  if (!isEmailProvider) return false;
+  return !user.email_confirmed_at || user.app_metadata?.signup_otp_verified === false;
+}
+
 /**
  * Synchronously checks whether a verified Supabase session exists in localStorage
  * so returning/signed-in users skip the blocking auth spinner & network waterfall.
@@ -21,7 +29,11 @@ function hasVerifiedCachedSession(): boolean {
         const raw = localStorage.getItem(key);
         if (!raw) continue;
         const parsed = JSON.parse(raw);
-        if (parsed?.access_token && parsed?.user?.id === verifiedUid) {
+        if (
+          parsed?.access_token &&
+          parsed?.user?.id === verifiedUid &&
+          !isUnverifiedEmailSession(parsed?.user)
+        ) {
           return true;
         }
       }
@@ -75,9 +87,12 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
           }
         }
 
-        if (!session) {
+        if (!session || isUnverifiedEmailSession(session.user)) {
           localStorage.removeItem(AUTH_VERIFIED_UID_KEY);
           sessionStorage.removeItem("fialgo_loaded");
+          if (session) {
+            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          }
           if (isMounted.current) {
             navigate("/login");
           }

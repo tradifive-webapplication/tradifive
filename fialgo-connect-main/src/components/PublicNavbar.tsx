@@ -615,15 +615,17 @@ export default function PublicNavbar({
           >
             <div style={{ display: "flex", alignItems: "center", gap: 10 }} className="hide-on-mobile hide-sm">
               <button
+                type="button"
                 onClick={handleSignIn}
-                className="tactile-black-pill relative overflow-visible rounded-full px-4 py-2 text-[13px] font-semibold cursor-pointer"
+                className="tactile-black-pill relative !overflow-visible inline-flex items-center justify-center h-9 px-4 rounded-full border border-white/15 text-[13px] font-semibold leading-none tracking-[-0.01em] whitespace-nowrap cursor-pointer"
               >
                 {christmas.showSnow && <ButtonSnowCap />}
                 <span>Sign In</span>
               </button>
               <button
+                type="button"
                 onClick={handleSignUp}
-                className="tactile-blue-pill relative overflow-visible rounded-full px-5 py-2 text-[13px] font-bold cursor-pointer"
+                className="tactile-blue-pill relative !overflow-visible inline-flex items-center justify-center h-9 px-5 rounded-full border-0 text-[13px] font-bold leading-none tracking-[-0.01em] whitespace-nowrap cursor-pointer"
               >
                 {christmas.showSnow && <ButtonSnowCap />}
                 <span>Get Started</span>
@@ -633,8 +635,9 @@ export default function PublicNavbar({
             {/* Mobile Controls */}
             <div className="show-sm" style={{ display: "none", alignItems: "center", gap: 8 }}>
               <button
+                type="button"
                 onClick={handleSignUp}
-                className="tactile-blue-pill relative overflow-visible rounded-full px-3.5 py-1.5 text-[12px] font-semibold cursor-pointer whitespace-nowrap"
+                className="tactile-blue-pill relative !overflow-visible inline-flex items-center justify-center h-8 px-3.5 rounded-full border-0 text-[12px] font-semibold leading-none tracking-[-0.01em] whitespace-nowrap cursor-pointer"
               >
                 {christmas.showSnow && <ButtonSnowCap />}
                 <span>Get Started</span>

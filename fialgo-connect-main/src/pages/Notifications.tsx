@@ -35,9 +35,15 @@ import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useIsMobile } from "@/hooks/use-mobile";
+import CommunityHeaderBar from "@/components/CommunityHeaderBar";
+import InlineNotificationsPanel from "@/components/InlineNotificationsPanel";
+import { getMockFollowRequests, getMockNotifications } from "@/lib/mockNotifications";
 
 export default function Notifications() {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
+  const [mobileUnreadCount, setMobileUnreadCount] = useState(0);
   const [followRequests, setFollowRequests] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,22 +79,23 @@ export default function Notifications() {
             .limit(100)
         ]);
 
-        if (requestsRes.data) {
-          setFollowRequests(requestsRes.data);
-        }
-
+        const reqsData = requestsRes.data ?? [];
         const { data, error } = notifsRes;
+        const notifsData = error ? [] : (data ?? []);
 
-        if (error) {
-          setNotifications([]);
+        const useMockPreview = reqsData.length === 0 && notifsData.length === 0;
+        if (useMockPreview) {
+          setFollowRequests(getMockFollowRequests());
+          setNotifications(getMockNotifications());
         } else {
-          setNotifications(data ?? []);
+          setFollowRequests(reqsData);
+          setNotifications(notifsData);
 
           // Hydrate initial 'Following' state for Follow notifications
           const targetIdsToLoad = new Set<string>();
           const usernamesToLookup = new Set<string>();
 
-          for (const n of data ?? []) {
+          for (const n of notifsData) {
             const isFollowNotif = n.type === 'FOLLOW' || n.title?.toLowerCase().includes('follow');
             if (isFollowNotif) {
               const tId = n.sender_id || n.actor_id || n.from_user_id || n.metadata?.sender_id;
@@ -157,16 +164,23 @@ export default function Notifications() {
           }
         }
       } else {
-        setNotifications([]);
+        setFollowRequests(getMockFollowRequests());
+        setNotifications(getMockNotifications());
       }
     } catch (err) {
-      setNotifications([]);
+      setFollowRequests(getMockFollowRequests());
+      setNotifications(getMockNotifications());
     } finally {
       setLoading(false);
     }
   };
 
   const acceptFollowRequest = async (requestId: string, requesterId: string) => {
+    if (requestId.startsWith('mock-')) {
+      setFollowRequests(prev => prev.map(r => r.id === requestId ? { ...r, accepted: true } : r));
+      toast.success("Follow request accepted (preview)");
+      return;
+    }
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
@@ -182,6 +196,11 @@ export default function Notifications() {
   };
 
   const declineFollowRequest = async (requestId: string) => {
+    if (requestId.startsWith('mock-')) {
+      setFollowRequests(prev => prev.filter(r => r.id !== requestId));
+      toast.success("Follow request declined (preview)");
+      return;
+    }
     try {
       await supabase.from("social_follow_requests").delete().eq("id", requestId);
       setFollowRequests(prev => prev.filter(r => r.id !== requestId));
@@ -193,9 +212,11 @@ export default function Notifications() {
 
   const markRead = async (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    try {
-      await supabase.from("notifications").update({ is_read: true }).eq("id", id);
-    } catch (e) {}
+    if (!id.startsWith('mock-')) {
+      try {
+        await supabase.from("notifications").update({ is_read: true }).eq("id", id);
+      } catch (e) {}
+    }
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
   };
 
@@ -205,19 +226,23 @@ export default function Notifications() {
       toast.info("All notifications are already marked as read");
       return;
     }
-    const unreadIds = unread.map(n => n.id);
-    try {
-      await supabase.from("notifications").update({ is_read: true }).in("id", unreadIds);
-    } catch (e) {}
+    const realUnreadIds = unread.filter(n => !n.isMock).map(n => n.id);
+    if (realUnreadIds.length > 0) {
+      try {
+        await supabase.from("notifications").update({ is_read: true }).in("id", realUnreadIds);
+      } catch (e) {}
+    }
     setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
     toast.success("All notifications marked as read");
   };
 
   const deleteNotif = async (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    try {
-      await supabase.from("notifications").delete().eq("id", id);
-    } catch (e) {}
+    if (!id.startsWith('mock-')) {
+      try {
+        await supabase.from("notifications").delete().eq("id", id);
+      } catch (e) {}
+    }
     setNotifications(prev => prev.filter(n => n.id !== id));
     if (expandedId === id) setExpandedId(null);
   };
@@ -232,11 +257,14 @@ export default function Notifications() {
 
   const confirmClearAllNotifications = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      const { error } = await supabase.from("notifications").delete().eq("user_id", user.id);
-      if (error) throw error;
+      const hasReal = notifications.some(n => !n.isMock);
+      if (hasReal) {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const { error } = await supabase.from("notifications").delete().eq("user_id", user.id);
+          if (error) throw error;
+        }
+      }
 
       setNotifications([]);
       setShowClearHistoryModal(false);
@@ -248,6 +276,10 @@ export default function Notifications() {
 
   const handleUserClick = async (notif: any, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (notif?.isMock) {
+      toast.info(`${notif.sender_name || 'Trader'} profile preview`);
+      return;
+    }
     const actorId = notif.sender_id || notif.actor_id || notif.from_user_id;
     if (actorId) {
       navigate(`/user/${actorId}`);
@@ -291,6 +323,13 @@ export default function Notifications() {
 
     let targetId = notif.sender_id || notif.actor_id || notif.from_user_id || notif.metadata?.sender_id;
     let targetUsername = notif.sender_username || notif.actor_username || notif.from_username || notif.metadata?.sender_username;
+
+    if (notif?.isMock && (targetId || targetUsername)) {
+      const mockKey = targetId || targetUsername;
+      setFollowedBackIds(prev => new Set(prev).add(mockKey));
+      toast.success(`Following ${notif.sender_name || targetUsername || 'trader'} (preview)`);
+      return;
+    }
 
     if (!targetId && !targetUsername && (notif.type === 'FOLLOW' || notif.title?.toLowerCase().includes('follow'))) {
       const match = notif.message?.match(/^(.*?)\s+started following you!/i);
@@ -811,6 +850,27 @@ export default function Notifications() {
           )}
         </AnimatePresence>
       </div>
+    );
+  }
+
+  if (isMobile) {
+    return (
+      <DashboardLayout noScroll={true} noPadding={true}>
+        <div
+          style={{ WebkitOverflowScrolling: "touch", willChange: "scroll-position" }}
+          className="w-full h-full overflow-y-auto overflow-x-hidden overscroll-y-contain amazing-scrollbar bg-transparent dark:bg-[#121212] pb-24"
+        >
+          <CommunityHeaderBar
+            activeTab="home"
+            showNotifications={true}
+            onToggleNotifications={() => navigate("/home")}
+            unreadCount={mobileUnreadCount}
+          />
+          <div className="w-full max-w-[760px] mx-auto">
+            <InlineNotificationsPanel onUnreadCountChange={setMobileUnreadCount} />
+          </div>
+        </div>
+      </DashboardLayout>
     );
   }
 

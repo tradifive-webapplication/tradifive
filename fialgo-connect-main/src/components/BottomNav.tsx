@@ -4,11 +4,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import { triggerHaptic } from "@/utils/haptics";
 import { 
   Home, Category, Document, ShieldDone, Activity, Setting, 
-  Bookmark, TicketStar, 
+  Bookmark, TicketStar, Notification, User, Logout,
   ChevronRight 
 } from "react-iconly";
 import { Sparkles, ArrowUp, X, MoreHorizontal, HelpCircle, Trophy, Lock } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/lib/supabase";
 
 export default function BottomNav() {
   const location = useLocation();
@@ -241,7 +242,7 @@ export default function BottomNav() {
               </div>
 
               {/* Sheet Scrollable Body */}
-              <div className="flex-1 overflow-y-auto amazing-scrollbar overscroll-contain p-4 space-y-3.5 pb-24 touch-pan-y">
+              <div className="flex-1 overflow-y-auto amazing-scrollbar overscroll-contain p-4 space-y-3.5 pb-6 touch-pan-y">
                 {/* 1. AI Coach Card (LiquidCoach Style with Figma Card 2 Shadow) */}
                 <div className="bg-[#E8EDF2] dark:bg-[#1C1E24] rounded-[24px] p-4 space-y-3 figma-card-shadow">
                   <div className="flex items-center gap-2">
@@ -423,6 +424,46 @@ export default function BottomNav() {
                 </p>
 
                 <div className="bg-white dark:bg-[#1A1A1E] rounded-[24px] figma-card-shadow divide-y divide-slate-100 dark:divide-white/5 overflow-hidden">
+                  {/* Notifications */}
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate("/notifications")}
+                    className="w-full flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] active:bg-slate-100/70 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-300 flex items-center justify-center shrink-0">
+                        <Notification set="curved" stroke="bold" primaryColor="currentColor" size={18} />
+                      </div>
+                      <span className="text-[13.5px] font-semibold text-slate-900 dark:text-white">
+                        Notifications
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-slate-400 dark:text-neutral-500 text-[12.5px] font-normal">
+                      <span>Alerts & Activity</span>
+                      <ChevronRight set="curved" primaryColor="currentColor" size={14} className="text-slate-400 dark:text-neutral-500" />
+                    </div>
+                  </button>
+
+                  {/* Profile */}
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate("/profile")}
+                    className="w-full flex items-center justify-between p-3.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] active:bg-slate-100/70 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-300 flex items-center justify-center shrink-0">
+                        <User set="curved" stroke="bold" primaryColor="currentColor" size={18} />
+                      </div>
+                      <span className="text-[13.5px] font-semibold text-slate-900 dark:text-white">
+                        My Profile
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-slate-400 dark:text-neutral-500 text-[12.5px] font-normal">
+                      <span>Stats & Bio</span>
+                      <ChevronRight set="curved" primaryColor="currentColor" size={14} className="text-slate-400 dark:text-neutral-500" />
+                    </div>
+                  </button>
+
                   {/* Settings */}
                   <button
                     type="button"
@@ -461,6 +502,32 @@ export default function BottomNav() {
                       <span>24/7 Desk</span>
                       <ChevronRight set="curved" primaryColor="currentColor" size={14} className="text-slate-400 dark:text-neutral-500" />
                     </div>
+                  </button>
+
+                  {/* Sign Out */}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      triggerHaptic("selection");
+                      setIsMoreOpen(false);
+                      try {
+                        sessionStorage.setItem("fialgo_logged_out", "true");
+                        localStorage.removeItem("tradifive_auth_ok_uid");
+                      } catch {}
+                      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+                      navigate("/login?logout=true");
+                    }}
+                    className="w-full flex items-center justify-between p-3.5 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 active:bg-rose-100/50 transition-colors cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        <Logout set="curved" stroke="bold" primaryColor="currentColor" size={18} />
+                      </div>
+                      <span className="text-[13.5px] font-semibold text-rose-600 dark:text-rose-400">
+                        Sign Out
+                      </span>
+                    </div>
+                    <ChevronRight set="curved" primaryColor="currentColor" size={14} className="text-rose-400" />
                   </button>
                 </div>
               </div>

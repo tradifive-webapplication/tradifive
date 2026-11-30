@@ -1366,22 +1366,22 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
       noPadding={true}
       noScroll={true}
       headerActions={
-        <div className="flex items-center gap-2">
+        <div className="hidden md:flex items-center gap-2">
           <button
             type="button"
             onClick={handleExportWeeklyPdf}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#17171A] hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[12px] font-semibold text-slate-700 dark:text-slate-200 transition-all active:scale-[0.98] cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#17171A] hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[12px] font-semibold text-slate-700 dark:text-slate-200 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
             title={isWeeklyPdfAllowed ? "Export Weekly AI PDF Review" : "Weekly AI PDF Review (Elite)"}
           >
             {!isWeeklyPdfAllowed && <IconlyLock set="curved" primaryColor="currentColor" size={12} stroke="bold" />}
             <FileText size={13} />
-            <span className="hidden sm:inline">Weekly AI PDF</span>
+            <span>Weekly AI PDF</span>
           </button>
           {messages.length > 0 && (
             <button
               type="button"
               onClick={handleNewChat}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#17171A] hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[12px] font-semibold text-slate-700 dark:text-slate-200 transition-all active:scale-[0.98] cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#17171A] hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[12px] font-semibold text-slate-700 dark:text-slate-200 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
             >
               <RotateCcw size={13} />
               <span>Clear Chat</span>
@@ -1630,16 +1630,39 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
 
         {/* MAIN CONTENT AREA (RIGHT) */}
         <div className="flex-1 flex flex-col h-full bg-transparent relative z-10 overflow-hidden">
-          {/* Mobile sidebar button when collapsed */}
-          <div className="md:hidden px-4 pt-3 flex items-center justify-between shrink-0">
+          {/* Mobile compact AI Coach bar (History toggle + Weekly PDF + Clear Chat) */}
+          <div className="md:hidden px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2 shrink-0 border-b border-slate-200/60 dark:border-white/[0.06] bg-white/70 dark:bg-[#111114]/70 backdrop-blur-sm">
             <button
               type="button"
               onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              className="w-8 h-8 rounded-lg border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#17171A] flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
+              className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#17171A] inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0 whitespace-nowrap"
               title="Toggle History"
             >
-              <Menu size={15} />
+              <Menu size={14} />
+              <span>History</span>
             </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleExportWeeklyPdf}
+                className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#17171A] inline-flex items-center gap-1 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap"
+                title={isWeeklyPdfAllowed ? "Export Weekly AI PDF Review" : "Weekly AI PDF Review (Elite)"}
+              >
+                {!isWeeklyPdfAllowed && <IconlyLock set="curved" primaryColor="currentColor" size={11} stroke="bold" />}
+                <FileText size={12} />
+                <span>Weekly PDF</span>
+              </button>
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleNewChat}
+                  className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#17171A] inline-flex items-center gap-1 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw size={12} />
+                  <span>Clear Chat</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div

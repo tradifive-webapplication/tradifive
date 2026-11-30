@@ -657,18 +657,18 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
               </div>
             </div>
 
-              <div className="flex items-center gap-2 sm:gap-2.5">
+              <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
                 {headerActions}
 
                 {/* Mobile Compact Total XP Badge */}
                 <button
                   type="button"
                   onClick={() => navigate('/rewards')}
-                  className="sm:hidden flex items-center gap-1 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all text-slate-800 dark:text-slate-200"
+                  className="sm:hidden inline-flex items-center gap-1 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0"
                   title={`${(totalXP || 0).toLocaleString()} Total XP (Click to view Rewards)`}
                 >
                   <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
-                  <span className="text-[11px] font-bold tabular-nums tracking-tight leading-none">
+                  <span className="text-[11px] font-bold tabular-nums tracking-tight leading-none whitespace-nowrap">
                     {(totalXP || 0).toLocaleString()} XP
                   </span>
                 </button>
@@ -676,11 +676,11 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                 {/* Mobile Compact Credits Badge — [ (gauge) 40/250 + ] */}
                 <div
                   onClick={() => setIsPurchaseCreditsOpen(true)}
-                  className="sm:hidden flex items-center gap-1.5 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all"
+                  className="sm:hidden inline-flex items-center gap-1 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all whitespace-nowrap shrink-0"
                   title={`${aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/${aiCreditsMax} AI Credits (Click to top up)`}
                 >
                   <Gauge size={12} className="text-slate-800 dark:text-slate-200 stroke-[2] shrink-0" />
-                  <span className="text-[11px] font-bold text-slate-900 dark:text-white tabular-nums tracking-tight leading-none">
+                  <span className="text-[11px] font-bold text-slate-900 dark:text-white tabular-nums tracking-tight leading-none whitespace-nowrap">
                     {aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/{aiCreditsMax}
                   </span>
                   <button
@@ -700,11 +700,11 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                 <button
                   type="button"
                   onClick={() => navigate('/profile')}
-                  className="sm:hidden flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-full bg-white dark:bg-white/[0.08] hover:bg-white/80 dark:hover:bg-white/[0.12] shadow-[0_1px_4px_rgba(15,23,42,0.06)] active:scale-95 transition-all cursor-pointer"
+                  className="sm:hidden flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-full bg-white dark:bg-white/[0.08] hover:bg-white/80 dark:hover:bg-white/[0.12] shadow-[0_1px_4px_rgba(15,23,42,0.06)] active:scale-95 transition-all cursor-pointer shrink-0"
                   title="Profile"
                   aria-label="Profile"
                 >
-                  <span className="text-[11.5px] font-bold text-slate-800 dark:text-white max-w-[80px] truncate leading-none">
+                  <span className="text-[11px] font-bold text-slate-800 dark:text-white max-w-[68px] truncate leading-none">
                     {mobileUsername}
                   </span>
                   <div className="w-6 h-6 rounded-full overflow-hidden bg-slate-200 dark:bg-white/10 shrink-0 border border-white dark:border-white/20">

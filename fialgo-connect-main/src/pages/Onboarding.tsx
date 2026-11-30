@@ -3,6 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { OnboardingFlow } from "@/components/OnboardingFlow";
 
+const isUnverifiedEmailUser = (u: any): boolean => {
+  if (!u) return false;
+  const provider = u.app_metadata?.provider;
+  const isEmailProvider = !provider || provider === 'email';
+  if (!isEmailProvider) return false;
+  return !u.email_confirmed_at || u.app_metadata?.signup_otp_verified === false;
+};
+
 export default function OnboardingPage() {
   const navigate = useNavigate();
   const [user, setUser] = useState<any>(null);
@@ -16,15 +24,23 @@ export default function OnboardingPage() {
       if (!mounted) return;
 
       if (session?.user) {
+        if (isUnverifiedEmailUser(session.user)) {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          if (mounted) navigate("/login", { replace: true });
+          return;
+        }
         setUser(session.user);
         setLoading(false);
       } else {
         const timer = setTimeout(async () => {
           if (!mounted) return;
           const { data: { user: currentUser } } = await supabase.auth.getUser();
-          if (currentUser) {
+          if (currentUser && !isUnverifiedEmailUser(currentUser)) {
             setUser(currentUser);
           } else {
+            if (currentUser) {
+              await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+            }
             navigate("/login", { replace: true });
           }
           setLoading(false);
@@ -35,8 +51,13 @@ export default function OnboardingPage() {
 
     checkSession();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (session?.user && mounted) {
+        if (isUnverifiedEmailUser(session.user)) {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          if (mounted) navigate("/login", { replace: true });
+          return;
+        }
         setUser(session.user);
         setLoading(false);
       }

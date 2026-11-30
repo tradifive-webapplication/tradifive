@@ -425,148 +425,256 @@ export default function Support() {
     setShowTicketPanel(true);
   }
 
+  const filteredTickets = tickets.filter((ticket) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(ticket.subject || '').toLowerCase().includes(q) ||
+      String(ticket.id || '').toLowerCase().includes(q) ||
+      String(ticket.status || '').toLowerCase().includes(q)
+    );
+  });
+
   return (
     <DashboardLayout>
-      <div className="p-8 max-w-[1200px] mx-auto w-full font-sans pb-32">
+      <div className="p-4 sm:p-6 md:p-8 max-w-[1120px] mx-auto w-full font-sans pb-24 md:pb-16">
         {viewMode === 'hub' && (
           <>
-            <h1 className="text-[28px] font-bold text-slate-900 dark:text-white tracking-tight mb-6">Support hub</h1>
+            <div className="flex items-center justify-between gap-3 mb-4 sm:mb-6">
+              <div>
+                <h1 className="text-[22px] sm:text-[26px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
+                  Support Hub
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                  Fast answers, live operations chat, and priority ticket tracking.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openTicketForm}
+                className="shrink-0 h-9 px-4 rounded-full tactile-blue-pill text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>New Ticket</span>
+              </button>
+            </div>
 
             {/* HERO SEARCH BOX */}
-            <div className="p-8 mb-12 rounded-[22px] border-2 border-white dark:border-white/5 bg-gradient-to-b from-[#F8F9FC] to-[#FFFFFF] dark:bg-none dark:bg-[#1E1E1E] shadow-[0_4px_7px_-5px_rgba(0,0,0,0.12),0_0_0_2px_#E2E8F0] dark:shadow-none">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Hello, {userName}, how can we help you?</h2>
-              <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">Your one-stop solution for all your needs. Find answers, troubleshoot issues, and explore guides.</p>
+            <div className="p-4 sm:p-6 mb-6 sm:mb-8 rounded-[20px] border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#17171A] shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mb-1">
+                Hello {userName}, how can we help?
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mb-4">
+                Search your support tickets or jump directly to a help topic below.
+              </p>
 
-              <div className="flex w-full">
+              <div className="flex w-full rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#1E1E22] focus-within:border-blue-500 transition-colors">
                 <input
                   type="text"
-                  placeholder="Please enter your question or keyword..."
-                  className="flex-1 bg-white dark:bg-[#1E1E1E] border border-slate-200 dark:border-white/5 rounded-l-md px-4 py-3 text-sm focus:outline-none focus:border-blue-500"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search help topics or tickets..."
+                  className="flex-1 min-w-0 bg-transparent px-3.5 py-2.5 text-[13px] sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
                 />
-                <button className="bg-blue-600 hover:bg-blue-700 text-white px-6 rounded-r-md flex items-center justify-center transition-colors">
-                  <Search size={18} />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="px-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+                    aria-label="Clear search"
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (searchQuery.trim()) {
+                      startLiveChat();
+                      setBotInput(searchQuery.trim());
+                    }
+                  }}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 sm:px-5 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                  aria-label="Search support"
+                >
+                  <Search size={17} />
                 </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                {[
+                  { label: "AI Credits", cat: "Technical / EA" },
+                  { label: "MT5 Sync", cat: "Broker Sync" },
+                  { label: "Billing & Plans", cat: "Payments" },
+                  { label: "Account Access", cat: "Account Verification" },
+                ].map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(chip.cat);
+                      setViewMode('ticket_step2');
+                    }}
+                    className="px-3 py-1 rounded-full text-[11px] font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:hover:bg-white/10 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                  >
+                    {chip.label}
+                  </button>
+                ))}
               </div>
             </div>
 
             {/* CONTACT US SECTION */}
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-6">Contact us</h2>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mb-3.5">Contact Desk</h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-5 mb-7 sm:mb-10">
               {/* Card 1: Open Ticket */}
-              <div className="overflow-hidden flex flex-col rounded-[22px] border-2 border-white dark:border-white/5 bg-gradient-to-b from-[#F8F9FC] to-[#FFFFFF] dark:bg-none dark:bg-[#1E1E1E] shadow-[0_4px_7px_-5px_rgba(0,0,0,0.12),0_0_0_2px_#E2E8F0] dark:shadow-none">
-                <div className="h-40 relative overflow-hidden flex items-center justify-center border-b-2 border-white dark:border-white/5 bg-gradient-to-b from-[#F4F4F4] to-[#FFFFFF] dark:bg-none dark:bg-[#1E1E1E]">
-                  <div className="absolute w-32 h-32 rounded-full border-[12px] border-slate-200 dark:border-[#2A2A2A] -bottom-10 -right-10" />
-                  <div className="absolute w-48 h-12 bg-slate-200 dark:border-[#2A2A2A] rounded-full rotate-45" />
+              <div className="p-5 rounded-[20px] border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#17171A] shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-col">
+                <div className="flex items-center gap-3 mb-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                    <LifeBuoy size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-white leading-snug">Open a Ticket</h3>
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-400">Avg response &lt; 2h</span>
+                  </div>
                 </div>
-                <div className="p-6 flex flex-col flex-1">
-                  <h3 className="font-bold text-slate-900 dark:text-white mb-2">Need assistance?</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mb-6 flex-1">Complete the form and we will get back to you shortly.</p>
-                  <button onClick={openTicketForm} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded flex items-center justify-center gap-2 transition-colors">
-                    <Plus size={16} /> Open a ticket
-                  </button>
-                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 flex-1 leading-relaxed">
+                  Submit billing, broker bridge, or account details for full ticket tracking.
+                </p>
+                <button
+                  type="button"
+                  onClick={openTicketForm}
+                  className="w-full h-10 rounded-full tactile-blue-pill font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Plus size={15} /> Create Support Ticket
+                </button>
               </div>
 
               {/* Card 2: Live Chat */}
-              <div className="overflow-hidden flex flex-col rounded-[22px] border-2 border-white dark:border-white/5 bg-gradient-to-b from-[#F8F9FC] to-[#FFFFFF] dark:bg-none dark:bg-[#1E1E1E] shadow-[0_4px_7px_-5px_rgba(0,0,0,0.12),0_0_0_2px_#E2E8F0] dark:shadow-none hover:shadow-lg transition-all duration-300">
-                <div className="h-40 relative overflow-hidden flex items-center justify-center border-b-2 border-white dark:border-white/5 bg-gradient-to-b from-blue-50/50 to-white dark:bg-none dark:bg-[#1E1E1E]">
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-xl shadow-blue-500/25">
-                    <MessageSquare size={32} />
+              <div className="p-5 rounded-[20px] border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#17171A] shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-col">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                      <MessageSquare size={20} />
+                    </div>
+                    <div>
+                      <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-white leading-snug">Live Operations Chat</h3>
+                      <span className="text-[11px] font-medium text-slate-400 dark:text-slate-400">Instant AI + Human Desk</span>
+                    </div>
                   </div>
+                  <span className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400 px-2 py-0.5 rounded-full uppercase tracking-wider font-bold flex items-center gap-1 shrink-0 border border-emerald-200/70 dark:border-emerald-500/20">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Online
+                  </span>
                 </div>
-                <div className="p-6 flex flex-col flex-1">
-                  <h3 className="font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2">
-                    Live chat
-                    <span className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 px-2 py-0.5 rounded-full uppercase tracking-widest font-black flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Online
-                    </span>
-                  </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mb-6 flex-1">
-                    Connect directly with our human operations desk. Send messages, photos, videos, and documents.
-                  </p>
-                  <button
-                    onClick={startLiveChat}
-                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 transition-all active:scale-[0.98]"
-                  >
-                    <MessageSquare size={16} /> Start Live Chat
-                  </button>
-                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 flex-1 leading-relaxed">
+                  Chat directly with TradiFive support and share screenshots or logs live.
+                </p>
+                <button
+                  type="button"
+                  onClick={startLiveChat}
+                  className="w-full h-10 rounded-full tactile-black-pill font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <MessageSquare size={15} /> Start Live Chat
+                </button>
               </div>
 
-              {/* Card 3: Call Us */}
-              <div className="overflow-hidden flex flex-col rounded-[22px] border-2 border-white dark:border-white/5 bg-gradient-to-b from-[#F8F9FC] to-[#FFFFFF] dark:bg-none dark:bg-[#1E1E1E] shadow-[0_4px_7px_-5px_rgba(0,0,0,0.12),0_0_0_2px_#E2E8F0] dark:shadow-none">
-                <div className="h-40 relative overflow-hidden flex items-center justify-center border-b-2 border-white dark:border-white/5 bg-gradient-to-b from-[#F4F4F4] to-[#FFFFFF] dark:bg-none dark:bg-[#1E1E1E]">
-                  <div className="flex flex-col gap-2">
-                    <div className="w-20 h-6 bg-slate-200 dark:bg-[#2A2A2A]" />
-                    <div className="w-16 h-6 bg-slate-200 dark:bg-[#2A2A2A]" />
-                    <div className="w-12 h-6 bg-slate-200 dark:bg-[#2A2A2A]" />
+              {/* Card 3: Direct Desk Line */}
+              <div className="p-5 rounded-[20px] border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#17171A] shadow-[0_2px_10px_rgba(15,23,42,0.03)] flex flex-col">
+                <div className="flex items-center gap-3 mb-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <PhoneCall size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-white leading-snug">Priority Desk Line</h3>
+                    <span className="text-[11px] font-medium text-slate-400 dark:text-slate-400">Mon – Sat · 24/7 Urgent</span>
                   </div>
                 </div>
-                <div className="p-6 flex flex-col flex-1">
-                  <h3 className="font-bold text-slate-900 dark:text-white mb-2">Still need help?</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mb-4">To speak with our support team, call us at</p>
-                  <p className="text-sm font-medium text-slate-900 dark:text-white flex items-center gap-2 mt-auto">
-                    <PhoneCall size={16} /> 000-800-100-4378 <span className="text-xs text-slate-500 font-normal">(toll free)</span>
-                  </p>
-                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 flex-1 leading-relaxed">
+                  Reach our escalation team directly for urgent execution or billing queries.
+                </p>
+                <a
+                  href="tel:0008001004378"
+                  className="w-full h-10 rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-slate-900 dark:text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
+                >
+                  <PhoneCall size={14} /> 000-800-100-4378
+                </a>
               </div>
             </div>
 
             {/* MY TICKETS SECTION */}
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">My tickets</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">My Tickets</h2>
+              <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
+                {filteredTickets.length} {filteredTickets.length === 1 ? 'ticket' : 'tickets'}
+              </span>
+            </div>
 
-            <div className="overflow-hidden rounded-[22px] border-2 border-white dark:border-white/5 bg-gradient-to-b from-[#F8F9FC] to-[#FFFFFF] dark:bg-none dark:bg-[#1E1E1E] shadow-[0_4px_7px_-5px_rgba(0,0,0,0.12),0_0_0_2px_#E2E8F0] dark:shadow-none">
-              {/* Table Toolbar */}
-              <div className="p-4 flex flex-col sm:flex-row justify-between items-center border-b border-slate-200 dark:border-white/5 gap-4">
-                <div className="bg-slate-50 dark:bg-[#1E1E1E] border border-slate-200 dark:border-white/5 px-3 py-1.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-2 cursor-pointer hover:bg-slate-100 dark:hover:bg-[#222]">
-                  Active statuses: All <ChevronDown size={14} />
-                </div>
-                <div className="relative">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    placeholder="Search..."
-                    className="pl-9 pr-4 py-1.5 text-sm bg-white dark:bg-[#1E1E1E] border border-slate-200 dark:border-white/5 rounded-md focus:outline-none focus:border-blue-500 w-full sm:w-64"
-                  />
-                </div>
-              </div>
-
-              {/* Table Header */}
-              <div className="grid grid-cols-12 gap-4 px-6 py-4 border-b border-slate-200 dark:border-white/5 text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-50/50 dark:bg-[#18181A]">
+            <div className="overflow-hidden rounded-[20px] border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#17171A] shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+              {/* Table Header (Desktop only) */}
+              <div className="hidden sm:grid grid-cols-12 gap-4 px-5 py-3.5 border-b border-slate-200/80 dark:border-white/5 text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-50/70 dark:bg-[#1C1C20]">
                 <div className="col-span-5">Subject</div>
                 <div className="col-span-3">Ticket ID</div>
                 <div className="col-span-2">Status</div>
-                <div className="col-span-2 flex items-center gap-1 cursor-pointer">Date created <ChevronDown size={12} className="rotate-180" /></div>
+                <div className="col-span-2 flex items-center gap-1">Date created</div>
               </div>
 
-              {/* Table Body */}
-              <div className="min-h-[200px] flex flex-col relative">
-                {tickets.length === 0 ? (
+              {/* Ticket List Body */}
+              <div className="min-h-[140px] flex flex-col">
+                {filteredTickets.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-500">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1">No matching results found</h3>
-                    <p className="text-xs">Please try a different keyword.</p>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1">No support tickets yet</h3>
+                    <p className="text-xs text-slate-400 dark:text-slate-500">
+                      {searchQuery ? "Try a different search keyword or open a new ticket above." : "Open a ticket or start live chat whenever you need help."}
+                    </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-100 dark:divide-[#222]">
-                    {tickets.map((ticket) => (
+                  <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                    {filteredTickets.map((ticket) => (
                       <div
                         key={ticket.id}
                         onClick={() => openTicket(ticket)}
-                        className="grid grid-cols-12 gap-4 px-6 py-4 text-sm items-center hover:bg-slate-50 dark:hover:bg-[#1A1A1A] cursor-pointer transition-colors"
+                        className="p-4 sm:px-5 sm:py-3.5 hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer transition-colors"
                       >
-                        <div className="col-span-5 font-medium text-blue-600 dark:text-blue-400 truncate pr-4">{ticket.subject}</div>
-                        <div className="col-span-3 text-slate-600 dark:text-slate-400 font-mono text-xs">#{ticket.id.split('-')[0].toUpperCase()}</div>
-                        <div className="col-span-2">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${ticket.status === 'resolved' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400' :
-                            ticket.status === 'open' ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400' :
-                              'bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400'
+                        {/* Mobile stacked card */}
+                        <div className="sm:hidden flex flex-col gap-1.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[13.5px] font-semibold text-blue-600 dark:text-blue-400 leading-snug">
+                              {ticket.subject}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                              ticket.status === 'resolved'
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+                                : ticket.status === 'open'
+                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400'
+                                : 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400'
                             }`}>
-                            {ticket.status}
-                          </span>
+                              {ticket.status}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                            <span>#{ticket.id.split('-')[0].toUpperCase()}</span>
+                            <span>{new Date(ticket.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                          </div>
                         </div>
-                        <div className="col-span-2 text-slate-500 text-xs">
-                          {new Date(ticket.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+
+                        {/* Desktop row */}
+                        <div className="hidden sm:grid grid-cols-12 gap-4 text-sm items-center">
+                          <div className="col-span-5 font-medium text-blue-600 dark:text-blue-400 truncate pr-4">{ticket.subject}</div>
+                          <div className="col-span-3 text-slate-600 dark:text-slate-400 font-mono text-xs">#{ticket.id.split('-')[0].toUpperCase()}</div>
+                          <div className="col-span-2">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                              ticket.status === 'resolved'
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
+                                : ticket.status === 'open'
+                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400'
+                                : 'bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400'
+                            }`}>
+                              {ticket.status}
+                            </span>
+                          </div>
+                          <div className="col-span-2 text-slate-500 text-xs">
+                            {new Date(ticket.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                          </div>
                         </div>
                       </div>
                     ))}

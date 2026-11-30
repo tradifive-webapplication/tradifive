@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
+import { getMockNotifications } from "@/lib/mockNotifications";
 
 const getTypeConfig = (type: string) => {
   switch (type) {
@@ -65,9 +66,13 @@ export default function NotificationHub() {
         .order("created_at", { ascending: false })
         .limit(20);
 
-      if (data) {
+      if (data && data.length > 0) {
         setNotifications(data);
         setUnreadCount(data.filter(n => !n.is_read).length);
+      } else {
+        const mocks = getMockNotifications();
+        setNotifications(mocks);
+        setUnreadCount(mocks.filter(n => !n.is_read).length);
       }
     };
 
@@ -113,26 +118,32 @@ export default function NotificationHub() {
   }, []);
 
   const markAsRead = async (id: string) => {
-    const { error } = await supabase
-      .from("notifications")
-      .update({ is_read: true })
-      .eq("id", id);
-
-    if (!error) {
-      setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
-      setUnreadCount(prev => Math.max(0, prev - 1));
+    if (!id.startsWith('mock-')) {
+      await supabase
+        .from("notifications")
+        .update({ is_read: true })
+        .eq("id", id);
     }
+
+    setNotifications(prev => {
+      const target = prev.find(n => n.id === id);
+      if (target && !target.is_read) {
+        setUnreadCount(c => Math.max(0, c - 1));
+      }
+      return prev.map(n => n.id === id ? { ...n, is_read: true } : n);
+    });
   };
 
   const markAllRead = async () => {
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    await supabase
-      .from("notifications")
-      .update({ is_read: true })
-      .eq("user_id", user.id)
-      .eq("is_read", false);
+    const hasReal = notifications.some(n => !n.isMock && !n.is_read);
+    if (user && hasReal) {
+      await supabase
+        .from("notifications")
+        .update({ is_read: true })
+        .eq("user_id", user.id)
+        .eq("is_read", false);
+    }
 
     setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
     setUnreadCount(0);
@@ -140,6 +151,11 @@ export default function NotificationHub() {
 
   const handleNotifClick = (n: any) => {
     markAsRead(n.id);
+    if (n.route) {
+      navigate(n.route);
+      setIsOpen(false);
+      return;
+    }
     // Navigate based on type
     const actor = n.sender_username || n.actor_username || n.from_username;
     if ((n.type === 'SOCIAL' || n.type === 'FOLLOW') && actor) {

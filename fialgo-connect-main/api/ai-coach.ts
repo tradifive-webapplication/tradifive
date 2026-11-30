@@ -45,7 +45,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   }
 
   const userId = auth.user.id;
-  const { adminClient } = getSupabaseClients();
+  const { admin: adminClient, hasServiceRole } = getSupabaseClients();
 
   const geminiApiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!geminiApiKey) {
@@ -94,14 +94,14 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   let effectiveMax = 5;
   let planTier: CoachPlanTier = 'starter';
 
-  if (adminClient) {
+  if (adminClient && hasServiceRole) {
     const { data: profile } = await adminClient
       .from('profiles')
       .select('subscription_status, plan_type, ai_credits_remaining, ai_credits_max, ai_credits_last_reset')
       .eq('id', userId)
       .maybeSingle();
 
-    const resolved = resolvePlanCap(profile?.subscription_status || profile?.plan_type);
+    const resolved = resolvePlanCap(profile?.plan_type || profile?.subscription_status);
     planTier = resolved.plan;
     const planCap = resolved.cap;
     const todayIST = getTodayISTDate();

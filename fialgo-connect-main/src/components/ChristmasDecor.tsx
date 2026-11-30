@@ -606,21 +606,21 @@ export function ChristmasQuickToggle({
 export function ButtonSnowCap() {
   return (
     <svg
-      viewBox="0 0 120 12"
+      viewBox="0 0 120 14"
       preserveAspectRatio="none"
       aria-hidden="true"
-      className="pointer-events-none absolute -top-[2.5px] left-[11%] w-[78%] h-[7.5px] z-20 select-none overflow-visible"
-      style={{ filter: "drop-shadow(0 1px 2px rgba(15, 23, 42, 0.16))" }}
+      className="pointer-events-none absolute bottom-[calc(100%-0.5px)] left-[16%] w-[68%] h-[7px] z-20 select-none overflow-visible"
+      style={{ filter: "drop-shadow(0 -1px 2px rgba(15, 23, 42, 0.14))" }}
     >
-      {/* Cool translucent ice cushion along the button upper rim */}
+      {/* Crisp white snow bank resting cleanly above the button top edge */}
       <path
-        d="M2 7.2 C 14 2.8, 30 3.6, 46 4.4 C 62 5.2, 76 2.4, 94 3.4 C 106 4.1, 114 5.5, 118 7.2 C 108 8.3, 94 7.7, 78 8.1 C 60 8.5, 42 7.6, 24 8.1 C 14 8.4, 6 8.1, 2 7.2 Z"
-        fill="rgba(219, 234, 254, 0.92)"
-      />
-      {/* Crisp white sculpted snow crest */}
-      <path
-        d="M4 6.5 C 16 2.1, 31 2.9, 47 3.7 C 63 4.4, 77 1.7, 94 2.8 C 105 3.5, 112 4.8, 116 6.5 C 104 7.1, 88 6.8, 72 7 C 54 7.2, 36 6.7, 18 7 C 11 7.1, 7 6.9, 4 6.5 Z"
+        d="M3 13.5 C 12 7.5, 28 5.2, 46 6.8 C 60 8.0, 74 3.2, 92 4.8 C 105 5.9, 113 9.2, 117 13.5 Z"
         fill="#FFFFFF"
+      />
+      {/* Subtle icy blue highlight near the contact rim above the button */}
+      <path
+        d="M5 13.5 C 24 11.4, 48 11.8, 72 11.3 C 92 10.9, 106 11.6, 115 13.5 Z"
+        fill="rgba(219, 234, 254, 0.85)"
       />
     </svg>
   );

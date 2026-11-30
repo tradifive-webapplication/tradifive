@@ -24,32 +24,25 @@ export default function VerifyEmail() {
     setIsLoading(true);
     try {
       const cleanToken = code.trim();
-      let { data, error } = await supabase.auth.verifyOtp({
-        email,
-        token: cleanToken,
-        type: 'signup'
-      });
-
-      // Dual fallback: if 'signup' type fails, try 'email' type
-      if (error) {
-        const fallback = await supabase.auth.verifyOtp({
+      const resp = await fetch("/api/auth-email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify",
           email,
-          token: cleanToken,
-          type: 'email'
-        });
-        if (!fallback.error) {
-          data = fallback.data;
-          error = null;
-        }
-      }
+          otp: cleanToken,
+        }),
+      });
+      const result = await resp.json().catch(() => ({}));
 
-      if (error) {
-        toast.error(error.message);
+      if (!resp.ok || !result?.verified) {
+        toast.error(result?.error || "Invalid or expired verification code.");
       } else {
+        await supabase.auth.signOut({ scope: "local" }).catch(() => {});
         toast.success("Email verified successfully! Please sign in with your password.", { duration: 6000 });
         navigate("/login");
       }
-    } catch (err: any) {
+    } catch {
       toast.error("An unexpected error occurred.");
     } finally {
       setIsLoading(false);
@@ -59,20 +52,23 @@ export default function VerifyEmail() {
   const handleResend = async () => {
     if (!email || resendCooldown > 0) return;
     try {
-      const { error } = await supabase.auth.resend({
-        type: 'signup',
-        email,
-        options: {
-          emailRedirectTo: `${window.location.origin}/login?verified=true`,
-        }
+      const resp = await fetch("/api/auth-email-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "resend",
+          email,
+          redirectOrigin: window.location.origin,
+        }),
       });
-      if (error) {
-        toast.error(error.message);
+      const result = await resp.json().catch(() => ({}));
+      if (!resp.ok || !result?.emailSent) {
+        toast.error(result?.error || result?.deliveryError || "Failed to resend verification OTP.");
       } else {
         toast.success("Verification code resent to your email.");
         setResendCooldown(60);
       }
-    } catch (err: any) {
+    } catch {
       toast.error("An unexpected error occurred.");
     }
   };

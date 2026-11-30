@@ -24,7 +24,7 @@ function getCachedDiscoverData(): DiscoverCacheData | null {
     return memoryDiscoverCache;
   }
   try {
-    const raw = sessionStorage.getItem('tradifive_discover_cache_v1');
+    const raw = sessionStorage.getItem('tradifive_discover_cache_v2');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Date.now() - parsed.timestamp < CACHE_TTL_MS) {
@@ -42,7 +42,8 @@ function setCachedDiscoverData(data: Omit<DiscoverCacheData, 'timestamp'>) {
   const entry: DiscoverCacheData = { ...data, timestamp: Date.now() };
   memoryDiscoverCache = entry;
   try {
-    sessionStorage.setItem('tradifive_discover_cache_v1', JSON.stringify(entry));
+    sessionStorage.removeItem('tradifive_discover_cache_v1');
+    sessionStorage.setItem('tradifive_discover_cache_v2', JSON.stringify(entry));
   } catch {
     // Ignore storage errors
   }

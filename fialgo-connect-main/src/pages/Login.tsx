@@ -51,6 +51,7 @@ export default function Login() {
   const [tempUser, setTempUser] = useState<any>(null);
   const [mfaChallenge, setMfaChallenge] = useState<{ factorId: string; challengeId: string } | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [otpDeliveryError, setOtpDeliveryError] = useState<string | null>(null);
 
   useEffect(() => {
     if (resendCooldown > 0) {
@@ -255,6 +256,28 @@ export default function Login() {
     }
   };
 
+  const isUnverifiedEmailAccount = (user: any): boolean => {
+    if (!user) return false;
+    const provider = user.app_metadata?.provider;
+    const isEmailProvider = !provider || provider === 'email';
+    if (!isEmailProvider) return false;
+    return !user.email_confirmed_at || user.app_metadata?.signup_otp_verified === false;
+  };
+
+  const requestSignupOtpEmail = async (action: 'register' | 'resend', payload: Record<string, any>) => {
+    const resp = await fetch('/api/auth-email-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action,
+        redirectOrigin: window.location.origin,
+        ...payload,
+      }),
+    });
+    const result = await resp.json().catch(() => ({}));
+    return { ok: resp.ok, status: resp.status, result };
+  };
+
   const handleResendSignupEmail = async () => {
     if (resendCooldown > 0) return;
     const targetEmail = tempUser?.email || email;
@@ -263,17 +286,14 @@ export default function Login() {
       return;
     }
     try {
-      const { error } = await supabase.auth.resend({
-        type: 'signup',
-        email: targetEmail,
-        options: {
-          emailRedirectTo: `${window.location.origin}/login?verified=true`,
-        }
-      });
-      if (error) {
-        toast.error(error.message);
+      const { ok, result } = await requestSignupOtpEmail('resend', { email: targetEmail });
+      if (!ok || !result?.emailSent) {
+        const msg = result?.error || result?.deliveryError || "Failed to send verification OTP.";
+        setOtpDeliveryError(msg);
+        toast.error(msg, { duration: 8000 });
       } else {
-        toast.success("Verification email resent! Please check your inbox and spam folder.");
+        setOtpDeliveryError(null);
+        toast.success("6-digit verification OTP sent! Please check your inbox and spam folder.");
         setResendCooldown(60);
       }
     } catch {
@@ -325,25 +345,50 @@ export default function Login() {
 
       const isSignup = step === 'verify_signup';
 
-      // Verify using Supabase server-side email OTP
-      let { data, error } = await supabase.auth.verifyOtp({
+      if (isSignup) {
+        const verifyResp = await fetch('/api/auth-email-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'verify',
+            email: tempUser.email,
+            otp: cleanToken,
+            profileData: tempUser.profileData,
+          }),
+        });
+        const verifyJson = await verifyResp.json().catch(() => ({}));
+
+        if (!verifyResp.ok || !verifyJson?.verified) {
+          otpLimiter.recordFailedAttempt();
+          const remaining = otpLimiter.attemptsRemaining();
+          toast.error(
+            verifyJson?.error ||
+              `Invalid code. ${remaining > 0 ? `${remaining} attempt${remaining === 1 ? '' : 's'} remaining.` : 'Account temporarily locked.'}`
+          );
+          setIsLoading(false);
+          return;
+        }
+
+        otpLimiter.reset();
+        setOtpDeliveryError(null);
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        setStep('auth');
+        setIsLogin(true);
+        setEmail(tempUser.email);
+        setPassword("");
+        setConfirmPassword("");
+        setOtpCode("");
+        setIsLoading(false);
+        toast.success("Email verified! Please sign in with your email and password.", { duration: 7000 });
+        return;
+      }
+
+      // Verify using Supabase server-side email OTP (non-signup 2FA)
+      const { data, error } = await supabase.auth.verifyOtp({
         email: tempUser.email,
         token: cleanToken,
-        type: isSignup ? 'signup' : 'email',
+        type: 'email',
       });
-
-      // Dual-token fallback for signup: if 'signup' type fails, try 'email' type
-      if (error && isSignup) {
-        const fallback = await supabase.auth.verifyOtp({
-          email: tempUser.email,
-          token: cleanToken,
-          type: 'email',
-        });
-        if (!fallback.error) {
-          data = fallback.data;
-          error = null;
-        }
-      }
 
       if (error) {
         otpLimiter.recordFailedAttempt();
@@ -352,25 +397,6 @@ export default function Login() {
         setIsLoading(false);
       } else {
         otpLimiter.reset();
-
-        // Create profile now that the user is actually authenticated
-        if (isSignup && tempUser.profileData) {
-          await supabase.from('profiles').upsert(tempUser.profileData, { onConflict: 'id' });
-        }
-
-        if (isSignup) {
-          await supabase.auth.signOut().catch(() => {});
-          setStep('auth');
-          setIsLogin(true);
-          setEmail(tempUser.email);
-          setPassword("");
-          setConfirmPassword("");
-          setOtpCode("");
-          setIsLoading(false);
-          toast.success("Email verified successfully! Please enter your password to sign in.", { duration: 6000 });
-          return;
-        }
-
         await finalizeLogin(data?.user || tempUser);
       }
     } catch {
@@ -446,27 +472,24 @@ export default function Login() {
           return;
         }
 
-        const { data, error } = await supabase.auth.signUp({
+        // Ensure any prior session is cleared before registration
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+
+        const { ok, result } = await requestSignupOtpEmail('register', {
           email: cleanEmail,
           password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/login?verified=true`,
-            data: {
-              first_name: cleanFirstName,
-              last_name: cleanLastName,
-              full_name: `${cleanFirstName} ${cleanLastName}`.trim(),
-              referred_by: referralCode,
-            },
-          },
+          firstName: cleanFirstName,
+          lastName: cleanLastName,
+          referralCode,
         });
 
-        if (error) {
-          toast.error(error.message);
-        } else if (data.user) {
+        if (!ok || !result?.accountCreated) {
+          toast.error(result?.error || "Unable to create account. Please try again.");
+        } else {
           const generatedUsername = cleanEmail.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') + Math.floor(100 + Math.random() * 900);
 
           const profileData = {
-            id: data.user.id,
+            id: result.userId,
             email: cleanEmail,
             first_name: cleanFirstName,
             last_name: cleanLastName,
@@ -481,25 +504,23 @@ export default function Login() {
             created_at: new Date().toISOString(),
           };
 
-          // Only upsert profile immediately if signup returned an authenticated session
-          if (data.session) {
-            try {
-              await supabase.from('profiles').upsert(profileData, { onConflict: 'id' });
-            } catch (profileErr) {
-              console.warn("Profile pre-creation warning:", profileErr);
-            }
-          }
-
-          // Sign out so user verifies email and signs in cleanly
-          await supabase.auth.signOut().catch(() => {});
-
-          setTempUser({ 
+          setTempUser({
             email: cleanEmail,
             profileData,
-            referralCode
+            referralCode,
           });
+          setOtpCode("");
           setStep('verify_signup');
-          toast.success("Verification email sent! Please check your email to activate your account.", { duration: 7000 });
+
+          if (result.emailSent) {
+            setOtpDeliveryError(null);
+            setResendCooldown(60);
+            toast.success("6-digit verification OTP sent to your email!", { duration: 7000 });
+          } else {
+            const msg = result.deliveryError || "Could not send verification OTP email.";
+            setOtpDeliveryError(msg);
+            toast.error(msg, { duration: 9000 });
+          }
         }
       } else {
         // Sign In
@@ -511,21 +532,22 @@ export default function Login() {
         if (error) {
           const errMsg = (error.message || "").toLowerCase();
           if (errMsg.includes('email not confirmed') || errMsg.includes('not confirmed') || errMsg.includes('verify your email')) {
-            // Automatically resend verification OTP and transition straight to OTP screen
-            await supabase.auth.resend({
-              type: 'signup',
-              email: cleanEmail,
-              options: {
-                emailRedirectTo: `${window.location.origin}/login?verified=true`,
-              }
-            }).catch(() => {});
+            const { ok: resendOk, result: resendRes } = await requestSignupOtpEmail('resend', { email: cleanEmail });
             setTempUser({ email: cleanEmail });
             setStep('verify_signup');
             setOtpCode("");
-            toast.info("Email verification required", {
-              description: `A 6-digit verification OTP has been sent to ${cleanEmail}. Please enter it below to activate your account.`,
-              duration: 8000,
-            });
+            if (resendOk && resendRes?.emailSent) {
+              setOtpDeliveryError(null);
+              setResendCooldown(60);
+              toast.info("Email verification required", {
+                description: `A 6-digit verification OTP has been sent to ${cleanEmail}. Verify your email before signing in.`,
+                duration: 8000,
+              });
+            } else {
+              const msg = resendRes?.error || resendRes?.deliveryError || "Email verification required before signing in.";
+              setOtpDeliveryError(msg);
+              toast.error(msg, { duration: 9000 });
+            }
           } else {
             // Record failed attempt for rate limiting
             const isNowLocked = loginLimiter.recordFailedAttempt();
@@ -536,6 +558,25 @@ export default function Login() {
               const remaining = loginLimiter.attemptsRemaining();
               toast.error(`${error.message}${remaining <= 2 ? ` (${remaining} attempt${remaining === 1 ? '' : 's'} remaining)` : ''}`);
             }
+          }
+        } else if (isUnverifiedEmailAccount(data.user)) {
+          // Strict gate: never allow unverified email sessions into the app
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          const { ok: resendOk, result: resendRes } = await requestSignupOtpEmail('resend', { email: cleanEmail });
+          setTempUser({ email: cleanEmail });
+          setStep('verify_signup');
+          setOtpCode("");
+          if (resendOk && resendRes?.emailSent) {
+            setOtpDeliveryError(null);
+            setResendCooldown(60);
+            toast.info("Email verification required", {
+              description: `Please verify the 6-digit OTP sent to ${cleanEmail} before logging in.`,
+              duration: 8000,
+            });
+          } else {
+            const msg = resendRes?.error || resendRes?.deliveryError || "Please verify your email before logging in.";
+            setOtpDeliveryError(msg);
+            toast.error(msg, { duration: 9000 });
           }
         } else {
           // Enforce real Supabase TOTP MFA if the user has a verified authenticator factor
@@ -990,9 +1031,15 @@ export default function Login() {
                   {tempUser?.email || email}
                 </div>
 
-                <p className="text-slate-500 dark:text-slate-400 text-xs lg:text-[13px] font-medium leading-relaxed mb-6 max-w-[360px]">
-                  Please enter the 6-digit verification OTP code sent to your email address to activate your account.
+                <p className="text-slate-500 dark:text-slate-400 text-xs lg:text-[13px] font-medium leading-relaxed mb-4 max-w-[360px]">
+                  Please enter the 6-digit verification OTP code sent to your email address to verify your account before signing in.
                 </p>
+
+                {otpDeliveryError && (
+                  <div className="w-full mb-4 rounded-xl border border-amber-300/80 bg-amber-50 px-3.5 py-2.5 text-left text-[11.5px] font-medium leading-snug text-amber-900">
+                    {otpDeliveryError}
+                  </div>
+                )}
 
                 {/* 6-Digit OTP Form as PRIMARY Interface */}
                 <form onSubmit={handleVerifyOTP} className="w-full space-y-5 flex flex-col items-center">
@@ -1034,23 +1081,23 @@ export default function Login() {
                   </div>
                 </form>
 
-                {/* Alternative: Direct verification link note */}
+                {/* Alternative note: Login is unlocked only after verification */}
                 <div className="w-full border-t border-slate-200/80 dark:border-white/10 mt-6 pt-4 text-center">
                   <p className="text-[11px] text-slate-400">
-                    You can also click the verification link in the email, then return here to log in.
+                    Already verified your email? Sign in with your email and password.
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       setStep('auth');
                       setIsLogin(true);
+                      setOtpDeliveryError(null);
                       setEmail(tempUser?.email || email);
                       setPassword("");
-                      toast.info("Please sign in after verifying your email.");
                     }}
                     className="mt-2 text-[11.5px] font-bold text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline cursor-pointer"
                   >
-                    Already clicked the link? Proceed to Sign In
+                    Return to Sign In
                   </button>
                 </div>
 
