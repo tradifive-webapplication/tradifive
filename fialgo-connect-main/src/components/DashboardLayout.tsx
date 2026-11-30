@@ -372,8 +372,9 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
       if (!error && data) {
         const rawRemaining = data.credits_remaining ?? planCap;
         const rawMax = data.credits_max ?? planCap;
-        const max = planCap === 5 ? Math.min(rawMax, 5) : Math.max(rawMax, planCap);
-        const remaining = planCap === 5 ? Math.min(rawRemaining, max) : rawRemaining;
+        // Clamp un-migrated Standard RPC default (10 -> 5), while preserving booster packs (> 10)
+        const max = planCap === 5 ? (rawMax <= 10 ? 5 : rawMax) : Math.max(rawMax, planCap);
+        const remaining = planCap === 5 && rawRemaining <= 10 ? Math.min(rawRemaining, max) : rawRemaining;
         setAiCreditsRemaining(remaining);
         setAiCreditsMax(max);
         try {
@@ -906,7 +907,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
             <PurchaseCreditsModal
               isOpen={isPurchaseCreditsOpen}
               onClose={() => setIsPurchaseCreditsOpen(false)}
-              creditsRemaining={aiCreditsRemaining !== null ? aiCreditsRemaining : 10}
+              creditsRemaining={aiCreditsRemaining !== null ? aiCreditsRemaining : 5}
               creditsMax={aiCreditsMax}
             />
           </main>
