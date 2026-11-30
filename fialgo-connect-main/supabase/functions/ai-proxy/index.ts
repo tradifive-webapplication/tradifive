@@ -261,7 +261,15 @@ serve(async (req) => {
     }
 
     // ── Gemini API Call (credits only deducted on valid AI answer) ─────────────
-    const models = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'];
+    const models = [
+      'gemini-3.5-flash-lite',
+      'gemini-3.1-flash-lite',
+      'gemini-flash-lite-latest',
+      'gemini-3.1-flash-lite-preview',
+      'gemini-3.8-flash',
+      'gemini-3-flash-preview',
+      'gemini-flash-latest',
+    ];
     let responseData: any = null;
     let lastStatus = 502;
 
@@ -284,7 +292,7 @@ serve(async (req) => {
       if (!responseData?.error && responseData?.candidates?.[0]?.content?.parts) {
         break;
       }
-      if (lastStatus !== 404 && lastStatus !== 503) {
+      if (![404, 429, 500, 502, 503, 504].includes(lastStatus)) {
         break;
       }
     }

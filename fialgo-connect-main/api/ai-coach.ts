@@ -175,9 +175,20 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       };
     }
 
-    const models = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'];
+    // Order verified live Gemini models first (free-tier preview models hit 20 RPD quickly)
+    const models = [
+      'gemini-3.5-flash-lite',
+      'gemini-3.1-flash-lite',
+      'gemini-flash-lite-latest',
+      'gemini-3.1-flash-lite-preview',
+      'gemini-3.8-flash',
+      'gemini-3-flash-preview',
+      'gemini-flash-latest',
+    ];
     let responseData: any = null;
     let lastStatus = 502;
+    let sawQuotaError = false;
+    let lastQuotaMsg = '';
 
     for (const modelName of models) {
       const geminiRes = await fetch(
@@ -199,19 +210,25 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         break;
       }
 
-      // Retry next model only for transient availability or deprecated model ID errors
-      if (lastStatus !== 404 && lastStatus !== 503) {
+      const errMsg = String(responseData?.error?.message || '');
+      if (lastStatus === 429 || errMsg.toLowerCase().includes('quota')) {
+        sawQuotaError = true;
+        lastQuotaMsg = errMsg;
+      }
+
+      // Retry next model on rate limits (429), transient demand spikes (500/502/503/504), or deprecated IDs (404)
+      if (![404, 429, 500, 502, 503, 504].includes(lastStatus)) {
         break;
       }
     }
 
     if (responseData?.error) {
-      const msg = responseData.error.message || 'AI provider error';
-      const isQuota = msg.toLowerCase().includes('quota') || lastStatus === 429;
+      const msg = responseData.error.message || lastQuotaMsg || 'AI provider error';
+      const isQuota = sawQuotaError || msg.toLowerCase().includes('quota') || lastStatus === 429;
       return sendJson(res, isQuota ? 429 : 502, {
         error: msg,
         message: isQuota
-          ? 'Google Gemini API rate limit reached temporarily. No credit was deducted — please retry shortly.'
+          ? 'Google Gemini API rate limit reached temporarily across fallback models. No credit was deducted — please retry shortly.'
           : msg,
       });
     }
