@@ -1,5 +1,15 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence, useMotionValue, animate } from "framer-motion";
+import {
+  AssistantModalPrimitive,
+  AssistantRuntimeProvider,
+  AuiConfig,
+  Suggestions,
+} from "@assistant-ui/react";
+import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
+import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
+import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+import { APP_WALKTHROUGH_CONTENT } from "@/utils/WalkthroughData";
 import {
   MessageSquare,
   X,
@@ -16,7 +26,9 @@ import {
   RotateCcw,
   AlertCircle,
   Lightbulb,
-  Mail
+  Mail,
+  BotIcon,
+  Headset
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -37,6 +49,7 @@ export default function FloatingHelpButton() {
   const [showReportModal, setShowReportModal] = useState(false);
   const [showSuggestModal, setShowSuggestModal] = useState(false);
   const [inboxUnread, setInboxUnread] = useState(0);
+  const [supportTab, setSupportTab] = useState<"ai" | "human">("ai");
   const [isMinimized, setIsMinimized] = useState(false);
   const [isBig, setIsBig] = useState<boolean>(() => {
     try {
@@ -489,6 +502,61 @@ export default function FloatingHelpButton() {
     toast.success("Ticket marked as solved");
   };
 
+  const supportSystemRef = useRef("");
+  supportSystemRef.current = `You are the TradiFive Customer Support Assistant.
+Help users quickly with onboarding, email verification, password reset, MT5 / Indian broker connection, Risk Guard rules, plans (Standard / Pro / Elite), payments, and referrals.
+If human ticket help, refund review, or screenshot inspection is needed, tell them to switch to "Human" at the top of this desk.
+${user?.email ? `User email: ${user.email}` : ""}
+
+PLATFORM REFERENCE:
+${APP_WALKTHROUGH_CONTENT}`;
+
+  const supportTransport = useMemo(
+    () =>
+      new AssistantChatTransport({
+        api: "/api/chat",
+        headers: async () => {
+          const { data } = await supabase.auth.getSession();
+          const token = data?.session?.access_token;
+          return token ? { Authorization: `Bearer ${token}` } : {};
+        },
+        body: () => ({ systemInstruction: supportSystemRef.current }),
+      }),
+    []
+  );
+
+  const supportRuntime = useChatRuntime({
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    transport: supportTransport,
+    onError: (err) => {
+      toast.error(err?.message || "Support assistant is temporarily unavailable.");
+    },
+  });
+
+  const supportAuiConfig = useMemo(
+    () =>
+      AuiConfig({
+        suggestions: Suggestions([
+          {
+            title: "Connect MT5 broker",
+            label: "step-by-step bridge setup",
+            prompt: "How do I connect my MT5 account?",
+          },
+          {
+            title: "AI Coach daily credits",
+            label: "5 / 50 / 150 limits & resets",
+            prompt: "How do daily AI Coach credits work?",
+          },
+          {
+            title: "Billing or plan help",
+            label: "Standard, Pro & Elite tiers",
+            prompt: "I need help with billing or upgrading my plan.",
+          },
+        ]),
+      }),
+    []
+  );
+
   // Only show after user is logged in, and never show on landing/login/auth or admin pages
   const isHiddenRoute =
     !user ||
@@ -643,74 +711,36 @@ export default function FloatingHelpButton() {
         username={user?.user_metadata?.username || user?.email?.split('@')[0]}
       />
 
-      {/* Floating Chat Window with Adaptive Light/Dark Theme & Human Big-Tech Finish */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{
-              opacity: 0,
-              y: activeCorner.startsWith("bottom") ? 90 : -90,
-              scale: 0.88,
-            }}
-            animate={{
-              opacity: 1,
-              y: 0,
-              scale: 1,
-              width: isMinimized
-                ? "min(340px, calc(100vw - 32px))"
-                : isBig
-                ? "min(760px, calc(100vw - 32px))"
-                : "min(400px, calc(100vw - 32px))",
-              height: isMinimized
-                ? 64
-                : isBig
-                ? "min(780px, calc(100vh - 120px))"
-                : 570
-            }}
-            exit={{
-              opacity: 0,
-              y: activeCorner.startsWith("bottom") ? 70 : -70,
-              scale: 0.9,
-              transition: { duration: 0.18, ease: [0.32, 0, 0.67, 0] }
-            }}
-            transition={{
-              y: { type: "spring", damping: 26, stiffness: 320, mass: 0.85 },
-              scale: { type: "spring", damping: 26, stiffness: 320, mass: 0.85 },
-              opacity: { duration: 0.2, ease: "easeOut" },
-              width: { type: "spring", damping: 30, stiffness: 340 },
-              height: { type: "spring", damping: 30, stiffness: 340 }
-            }}
-            style={{
-              position: "fixed",
-              bottom: activeCorner.startsWith("bottom") ? 28 : undefined,
-              top: activeCorner.startsWith("top") ? 28 : undefined,
-              right: activeCorner.endsWith("right") ? 24 : undefined,
-              left: activeCorner.endsWith("left") ? 24 : undefined,
-              zIndex: 9991,
-              transformOrigin:
-                activeCorner === "bottom-right"
-                  ? "bottom right"
-                  : activeCorner === "bottom-left"
-                  ? "bottom left"
-                  : activeCorner === "top-right"
-                  ? "top right"
-                  : "top left",
-              willChange: "transform, opacity",
-              background: isDark ? "#121214" : "#ffffff",
-              borderRadius: 20,
-              border: isDark ? "1px solid rgba(255, 255, 255, 0.1)" : "1px solid rgba(226, 232, 240, 0.9)",
-              boxShadow: isDark
-                ? "0 25px 50px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255,255,255,0.06)"
-                : "0 20px 50px -10px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0,0,0,0.05), 0 0 0 1px rgba(0,0,0,0.04)",
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden"
-            }}
+      {/* Support Desk via AssistantModalPrimitive (AI Support Thread + Live Human Ticket Switch) */}
+      <AssistantRuntimeProvider runtime={supportRuntime} config={supportAuiConfig}>
+        <AssistantModalPrimitive.Root open={isOpen} onOpenChange={setIsOpen}>
+          <AssistantModalPrimitive.Anchor
+            className={`aui-root fixed right-4 bottom-8 size-11 z-[9990] transition-opacity duration-150 ${
+              isOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+            }`}
           >
-            {/* Header: Clean Big-Tech Layout (Single-line title, compact status & uniform icon controls) */}
+            <AssistantModalPrimitive.Trigger
+              aria-label="Toggle Support Desk"
+              className="flex size-full cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 active:scale-95"
+            >
+              <BotIcon className="size-6" />
+            </AssistantModalPrimitive.Trigger>
+          </AssistantModalPrimitive.Anchor>
+
+          <AssistantModalPrimitive.Content
+            side="top"
+            align="end"
+            sideOffset={16}
+            className={`aui-root z-[9992] flex flex-col overflow-hidden rounded-xl border bg-background text-foreground shadow-lg ${
+              isBig
+                ? "h-[min(740px,calc(100vh-7rem))] w-[min(640px,calc(100vw-2rem))]"
+                : "h-[600px] max-h-[calc(100vh-7rem)] w-[400px] max-w-[calc(100vw-2rem)]"
+            }`}
+          >
+            {/* Header */}
             <div
               style={{
-                padding: "12px 16px",
+                padding: "10px 14px",
                 background: isDark
                   ? "linear-gradient(to bottom, #18181d, #121215)"
                   : "linear-gradient(to bottom, #ffffff, #f8fafc)",
@@ -719,166 +749,89 @@ export default function FloatingHelpButton() {
                 alignItems: "center",
                 justifyContent: "space-between",
                 flexShrink: 0,
-                gap: 10
+                gap: 8
               }}
             >
               <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "nowrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "nowrap" }}>
                   <h4
                     style={{
-                      fontSize: 14,
+                      fontSize: 13.5,
                       fontWeight: 700,
                       color: isDark ? "#ffffff" : "#0f172a",
                       margin: 0,
                       letterSpacing: "-0.01em",
                       whiteSpace: "nowrap",
-                      flexShrink: 0
                     }}
                   >
                     Live Support Desk
                   </h4>
-                  <div
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      padding: "2px 6.5px",
-                      borderRadius: 100,
-                      background: isDark ? "rgba(16, 185, 129, 0.12)" : "#ecfdf5",
-                      border: isDark ? "1px solid rgba(16, 185, 129, 0.25)" : "1px solid #a7f3d0",
-                      flexShrink: 0
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 5,
-                        height: 5,
-                        borderRadius: "50%",
-                        background: "#10b981",
-                        boxShadow: "0 0 6px #10b981"
-                      }}
-                    />
-                    <span
-                      style={{
-                        fontSize: 9,
-                        fontWeight: 700,
-                        color: isDark ? "#34d399" : "#059669",
-                        textTransform: "uppercase",
-                        letterSpacing: "0.04em"
-                      }}
-                    >
-                      Online
-                    </span>
-                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    <span className="size-1.5 rounded-full bg-emerald-500" />
+                    Online
+                  </span>
                 </div>
                 <span
                   style={{
-                    fontSize: 11,
-                    color: isDark ? "rgba(255, 255, 255, 0.45)" : "#64748b",
+                    fontSize: 10.5,
+                    color: isDark ? "rgba(255, 255, 255, 0.5)" : "#64748b",
                     display: "block",
-                    marginTop: 2,
+                    marginTop: 1,
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis"
                   }}
                 >
-                  {activeTicket ? `Ticket #${activeTicket.id.slice(0, 8)} · Support Team` : "TradiFive Customer Support"}
+                  {supportTab === "ai"
+                    ? "Instant Support Assistant"
+                    : activeTicket
+                    ? `Ticket #${activeTicket.id.slice(0, 8)} · Support Team`
+                    : "Human Support Ticket"}
                 </span>
               </div>
 
-              {/* Window Controls: Reset, Expand/Compact, Minimize, Close (Uniform 28x28 icon buttons) */}
-              <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
-                {hasMoved && (
+              {/* AI / Human Mode Switch + Size / Close */}
+              <div className="flex items-center gap-1 shrink-0">
+                <div className="inline-flex items-center rounded-lg border border-border/80 bg-muted/60 p-0.5">
                   <button
                     type="button"
-                    onClick={handleResetPos}
-                    style={{
-                      width: 28,
-                      height: 28,
-                      background: isDark ? "rgba(255, 255, 255, 0.06)" : "#f1f5f9",
-                      border: isDark ? "1px solid rgba(255, 255, 255, 0.12)" : "1px solid #e2e8f0",
-                      color: isDark ? "rgba(255, 255, 255, 0.75)" : "#475569",
-                      cursor: "pointer",
-                      padding: 0,
-                      borderRadius: 7,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      transition: "all 0.15s ease",
-                    }}
-                    title="Reset button position to default corner"
+                    onClick={() => setSupportTab("ai")}
+                    className={`px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                      supportTab === "ai"
+                        ? "bg-background text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
                   >
-                    <RotateCcw size={13} />
+                    <BotIcon className="size-3" />
+                    <span>AI</span>
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => setSupportTab("human")}
+                    className={`px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                      supportTab === "human"
+                        ? "bg-background text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Headset className="size-3" />
+                    <span>Human</span>
+                  </button>
+                </div>
 
                 <button
                   type="button"
                   onClick={toggleWindowSize}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    background: isBig
-                      ? (isDark ? "rgba(59, 130, 246, 0.2)" : "rgba(37, 99, 235, 0.1)")
-                      : (isDark ? "rgba(255, 255, 255, 0.06)" : "#f1f5f9"),
-                    border: isBig
-                      ? (isDark ? "1px solid rgba(59, 130, 246, 0.4)" : "1px solid rgba(37, 99, 235, 0.25)")
-                      : (isDark ? "1px solid rgba(255, 255, 255, 0.12)" : "1px solid #e2e8f0"),
-                    color: isBig
-                      ? (isDark ? "#60a5fa" : "#2563eb")
-                      : (isDark ? "rgba(255, 255, 255, 0.75)" : "#475569"),
-                    cursor: "pointer",
-                    padding: 0,
-                    borderRadius: 7,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    transition: "all 0.15s ease"
-                  }}
-                  title={isBig ? "Switch to Compact View" : "Expand to Spacious View"}
+                  className="flex size-7 items-center justify-center rounded-md border border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground cursor-pointer"
+                  title={isBig ? "Compact View" : "Expand View"}
                 >
                   {isBig ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setIsMinimized(!isMinimized)}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    background: isDark ? "rgba(255, 255, 255, 0.06)" : "#f1f5f9",
-                    border: isDark ? "1px solid rgba(255, 255, 255, 0.12)" : "1px solid #e2e8f0",
-                    color: isDark ? "rgba(255, 255, 255, 0.75)" : "#475569",
-                    cursor: "pointer",
-                    padding: 0,
-                    borderRadius: 7,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    transition: "all 0.15s ease"
-                  }}
-                  title={isMinimized ? "Restore Window" : "Minimize Window"}
-                >
-                  <Minus size={13} />
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => setIsOpen(false)}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    background: isDark ? "rgba(255, 255, 255, 0.06)" : "#f1f5f9",
-                    border: isDark ? "1px solid rgba(255, 255, 255, 0.12)" : "1px solid #e2e8f0",
-                    color: isDark ? "rgba(255, 255, 255, 0.75)" : "#475569",
-                    cursor: "pointer",
-                    padding: 0,
-                    borderRadius: 7,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    transition: "all 0.15s ease"
-                  }}
+                  className="flex size-7 items-center justify-center rounded-md border border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground cursor-pointer"
                   title="Close Desk"
                 >
                   <X size={14} />
@@ -886,8 +839,11 @@ export default function FloatingHelpButton() {
               </div>
             </div>
 
-            {/* If Minimized, don't show body */}
-            {!isMinimized && (
+            {supportTab === "ai" ? (
+              <div className="aui-mini-coach flex-1 min-h-0 flex flex-col overflow-hidden">
+                <Thread />
+              </div>
+            ) : (
               <>
                 {/* Chat Message Scrollable Area */}
                 <div
@@ -1414,9 +1370,9 @@ export default function FloatingHelpButton() {
                 </div>
               </>
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </AssistantModalPrimitive.Content>
+        </AssistantModalPrimitive.Root>
+      </AssistantRuntimeProvider>
 
       {/* Lightbox Preview Modal */}
       <AnimatePresence>
