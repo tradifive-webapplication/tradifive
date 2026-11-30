@@ -33,6 +33,7 @@ import {
   ChatAttachment
 } from "@/utils/supportChat";
 import { Video, Download, CheckCircle } from "lucide-react";
+import { SupportAssistantModal } from "@/components/SupportAssistantModal";
 
 type ChatMessage = { role: 'ai' | 'user', text: string, time: Date };
 
@@ -67,6 +68,7 @@ export default function Support() {
   const [showTicketPanel, setShowTicketPanel] = useState(false);
   const [showResolvedOverlay, setShowResolvedOverlay] = useState(false);
   const [panelMode, setPanelMode] = useState<'bot' | 'human'>('bot');
+  const [supportAssistantOpen, setSupportAssistantOpen] = useState(false);
 
   // BOT STATE
   const [botMessages, setBotMessages] = useState<ChatMessage[]>([
@@ -571,7 +573,7 @@ export default function Support() {
                 </p>
                 <button
                   type="button"
-                  onClick={startLiveChat}
+                  onClick={() => setSupportAssistantOpen(true)}
                   className="w-full h-10 rounded-full tactile-black-pill font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <MessageSquare size={15} /> Start Live Chat
@@ -1142,6 +1144,13 @@ export default function Support() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <SupportAssistantModal
+        open={supportAssistantOpen}
+        onOpenChange={setSupportAssistantOpen}
+        userName={userName}
+        onEscalateToHuman={startLiveChat}
+      />
     </DashboardLayout>
   );
 }

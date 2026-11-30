@@ -23,6 +23,7 @@ import {
   ToolGroupTrigger,
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { paper } from "@/components/assistant-ui/elements/surfaces";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -666,17 +667,15 @@ const ComposerAction: FC = () => {
 const MessageError: FC = () => {
   return (
     <MessagePrimitive.Error>
-      <ErrorPrimitive.Root className="aui-message-error-root group/error border-destructive bg-destructive/10 text-destructive dark:bg-destructive/5 data-[run-state=in-progress]:border-border data-[run-state=in-progress]:bg-muted/40 data-[run-state=in-progress]:text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border p-3 text-sm data-[run-state=stale]:border-amber-500/40 data-[run-state=stale]:bg-amber-500/10 data-[run-state=stale]:text-amber-800 dark:text-red-200 dark:data-[run-state=stale]:bg-amber-500/5 dark:data-[run-state=stale]:text-amber-200">
-        <TriangleAlertIcon className="hidden size-4 shrink-0 group-data-[run-state=stale]/error:block" />
-        <Loader2Icon className="hidden size-4 shrink-0 animate-spin group-data-[run-state=in-progress]/error:block motion-reduce:animate-none" />
-        <ErrorPrimitive.Message className="aui-message-error-message line-clamp-2 min-w-0 flex-1" />
+      <ErrorPrimitive.Root className="aui-message-error-root group/error mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive dark:text-red-300 data-[run-state=stale]:bg-amber-500/10 data-[run-state=stale]:text-amber-700 dark:data-[run-state=stale]:text-amber-200">
+        <ErrorPrimitive.Message className="aui-message-error-message min-w-0 flex-1" />
         <ActionBarPrimitive.Resume asChild>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="h-7 gap-1.5 border-amber-500/40 bg-transparent hover:bg-amber-500/15 disabled:hidden dark:border-amber-400/30"
+            className="h-6 px-2 text-xs hover:bg-destructive/15 disabled:hidden"
           >
-            <PlayIcon className="size-3.5" />
+            <PlayIcon className="size-3" />
             Resume
           </Button>
         </ActionBarPrimitive.Resume>
@@ -684,10 +683,10 @@ const MessageError: FC = () => {
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 gap-1.5 disabled:hidden"
+            className="h-6 px-2 text-xs hover:bg-destructive/15 disabled:hidden"
           >
-            <RefreshCwIcon className="size-3.5" />
-            Refresh
+            <RefreshCwIcon className="size-3" />
+            Retry
           </Button>
         </ActionBarPrimitive.RefreshRun>
       </ErrorPrimitive.Root>
@@ -717,7 +716,7 @@ const AssistantMessage: FC = () => {
     >
       <div
         data-slot="aui_assistant-message-content"
-        className="text-foreground px-2 leading-relaxed wrap-break-word"
+        className="text-foreground min-h-[4.25rem] px-2 text-sm leading-relaxed wrap-break-word"
       >
         <MessagePrimitive.GroupedParts groupBy={groupBy}>
           {({ part, children }) => {
@@ -912,7 +911,12 @@ const UserMessage: FC = () => {
       <UserMessageAttachments />
 
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
-        <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
+        <div
+          className={cn(
+            paper,
+            "aui-user-message-content peer text-foreground rounded-2xl px-3.5 py-2 text-sm wrap-break-word empty:hidden",
+          )}
+        >
           <MessagePrimitive.Parts
             components={{ File: UserFilePart, Image: UserImagePart }}
           />

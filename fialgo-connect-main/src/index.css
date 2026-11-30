@@ -1793,6 +1793,44 @@ svg.recharts-surface:focus-visible {
   animation: shimmer-text-sweep 2.1s linear infinite;
 }
 
+/* MessagePair streaming cursor + soft reveal while receiving messages */
+.aui-md[data-status="running"]:empty::after,
+.aui-md[data-status="running"] > :where(:not(ol):not(ul):not(pre)):last-child::after,
+.aui-md[data-status="running"] > pre:last-child code::after,
+.aui-md[data-status="running"] > :where(:is(ol, ul):last-child) > :where(li:last-child:not(:has(* > li)))::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1rem;
+  vertical-align: -0.15rem;
+  margin-left: 0.25rem;
+  border-radius: 9999px;
+  background-color: #3b82f6;
+  animation: aui-pulse 1.1s ease-in-out infinite;
+}
+
+.dark .aui-md[data-status="running"]:empty::after,
+.dark .aui-md[data-status="running"] > :where(:not(ol):not(ul):not(pre)):last-child::after,
+.dark .aui-md[data-status="running"] > pre:last-child code::after,
+.dark .aui-md[data-status="running"] > :where(:is(ol, ul):last-child) > :where(li:last-child:not(:has(* > li)))::after {
+  background-color: #60a5fa;
+}
+
+.aui-md[data-status="running"] > * {
+  animation: aui-word-fade 0.45s ease-out;
+}
+
+@keyframes aui-word-fade {
+  from {
+    opacity: 0.55;
+    color: #3b82f6;
+  }
+  to {
+    opacity: 1;
+    color: inherit;
+  }
+}
+
 
 
 

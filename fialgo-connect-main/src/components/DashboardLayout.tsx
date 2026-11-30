@@ -922,6 +922,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
             location.pathname !== '/dashboard' &&
             !location.pathname.startsWith('/journal') &&
             !location.pathname.startsWith('/risk-guard') &&
+            !location.pathname.startsWith('/support') &&
             !location.pathname.startsWith('/ai-coach') && (
             <button
               type="button"
