@@ -70,7 +70,6 @@ import {
   useChristmasTheme,
   ChristmasSnowCanvas,
   ChristmasFairyLights,
-  ChristmasQuickToggle,
   ButtonSnowCap,
   CardSnowDrift,
 } from "../components/ChristmasDecor";
@@ -5639,7 +5638,7 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
   const TIERS = [
     {
       id: "starter" as const,
-      name: "Starter",
+      name: "Standard",
       eyebrow: "Foundation",
       tagline: "Essential journaling and manual risk tracking for building daily discipline.",
       baseMonthlyNum: 0,
@@ -5781,35 +5780,21 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
             })}
           </div>
 
-          {featuredCoupon && (
+          {activeCoupon && (
             <div className="inline-flex items-center gap-2 text-[12px]">
-              {activeCoupon ? (
-                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200/90 px-3.5 py-1 text-emerald-800 font-medium">
-                  <Check size={12.5} strokeWidth={2.3} />
-                  <span>
-                    Code <strong className="font-semibold tracking-wider">{activeCoupon.code}</strong> applied ({activeCoupon.percentOff}% off)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => writeStoredCoupon(null)}
-                    className="ml-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-950 underline cursor-pointer"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ) : (
+              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200/90 px-3.5 py-1 text-emerald-800 font-medium">
+                <Check size={12.5} strokeWidth={2.3} />
+                <span>
+                  Code <strong className="font-semibold tracking-wider">{activeCoupon.code}</strong> applied ({activeCoupon.percentOff}% off)
+                </span>
                 <button
                   type="button"
-                  onClick={() => writeStoredCoupon(featuredCoupon)}
-                  className="inline-flex items-center gap-2 rounded-full bg-slate-50 hover:bg-blue-50/70 border border-slate-200/90 hover:border-blue-200 px-3.5 py-1 text-slate-600 hover:text-blue-700 transition-colors cursor-pointer"
+                  onClick={() => writeStoredCoupon(null)}
+                  className="ml-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-950 underline cursor-pointer"
                 >
-                  <Tag size={12} strokeWidth={1.9} />
-                  <span>
-                    Have code <strong className="font-semibold tracking-wider text-slate-900">{featuredCoupon.code}</strong>?
-                  </span>
-                  <span className="font-semibold text-blue-600">Apply {featuredCoupon.percentOff}% off →</span>
+                  Remove
                 </button>
-              )}
+              </div>
             </div>
           )}
         </div>
@@ -7303,12 +7288,6 @@ export default function TradiFive() {
         <FAQ />
         <CTA onStart={handleStart} showLights={christmas.showLights} />
       </main>
-
-      <ChristmasQuickToggle
-        active={christmas.active}
-        remoteEnabled={christmas.remoteEnabled}
-        onToggle={() => (christmas.active ? christmas.hideAll() : christmas.restoreAll())}
-      />
 
       <PublicFooter lightMode />
     </div>

@@ -318,7 +318,7 @@ export default function Settings() {
          const resolved = await resolvePromoCode(normalized);
          if (!resolved) {
             toast.error(`Coupon "${normalized}" is not valid or has expired.`, {
-               description: 'Use XMAS15 for 15% off Pro & Elite plans.',
+               description: 'Please check your promo code and try again.',
             });
             return;
          }
@@ -4214,7 +4214,7 @@ export default function Settings() {
                   <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
                      {appliedCoupon
                         ? `${appliedCoupon.code} applied (${appliedCoupon.percentOff}% off Pro & Elite)`
-                        : 'Apply XMAS15 for 15% off Pro & Elite subscriptions'}
+                        : 'Have a discount code? Enter it below before upgrading'}
                   </p>
                </div>
                {appliedCoupon ? (
@@ -4232,15 +4232,7 @@ export default function Settings() {
                      </button>
                   </div>
                ) : (
-                  <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
-                     <button
-                        type="button"
-                        onClick={() => handleApplyCouponCode('XMAS15')}
-                        disabled={isValidatingCoupon}
-                        className="rounded-full bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 border border-blue-200 dark:border-blue-800 px-3 py-1.5 text-[11.5px] font-semibold text-blue-700 dark:text-blue-300 transition-colors cursor-pointer"
-                     >
-                        Use XMAS15
-                     </button>
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
                      <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-[#1E1E24] px-2.5 py-1">
                         <input
                            type="text"
@@ -4253,7 +4245,7 @@ export default function Settings() {
                               }
                            }}
                            placeholder="Enter code"
-                           className="w-24 bg-transparent text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none uppercase"
+                           className="w-28 bg-transparent text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:normal-case focus:outline-none uppercase"
                         />
                         <button
                            type="button"

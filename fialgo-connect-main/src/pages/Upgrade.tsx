@@ -136,12 +136,8 @@ export default function Upgrade() {
         }}
       />
 
-      {/* Minimal Sticky Header */}
-      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-2 flex items-center justify-between relative z-20">
-        <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-          <span className="w-2 h-2 rounded-full bg-blue-600" />
-          <span>TradiFive Membership</span>
-        </div>
+      {/* Minimal Sticky Back Control */}
+      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-2 flex items-center justify-end relative z-20">
         <button
           onClick={() => navigate(-1)}
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white dark:bg-[#16171D] hover:bg-slate-50 dark:hover:bg-[#1E2028] border border-slate-200/90 dark:border-white/10 rounded-full text-slate-700 dark:text-slate-200 transition-all text-xs font-semibold shadow-2xs cursor-pointer"
@@ -152,12 +148,12 @@ export default function Upgrade() {
       </div>
 
       {/* Editorial Hero Header */}
-      <div className="text-center mb-10 sm:mb-12 relative z-10 max-w-2xl px-4 mt-4 sm:mt-6">
+      <div className="text-center mb-10 sm:mb-12 relative z-10 max-w-3xl px-4 mt-2 sm:mt-4">
         <p className="text-[11.5px] font-semibold uppercase tracking-[0.12em] text-blue-600 dark:text-blue-400 mb-2.5">
           Pricing &amp; Plans
         </p>
         <h1 className="text-3xl sm:text-[42px] font-bold text-slate-950 dark:text-white tracking-[-0.03em] leading-[1.12] mb-3.5">
-          Choose the plan built for your desk
+          Plans built for serious traders
         </h1>
         <p className="text-[14.5px] sm:text-[15.5px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl mx-auto">
           Switch billing or cancel anytime with zero setup fees. Instant activation through Razorpay.

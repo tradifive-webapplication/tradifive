@@ -16,24 +16,8 @@ const DEFAULT_SEASONAL_THEME: SeasonalThemeConfig = {
   showSantaHat: true,
 };
 
-const VISITOR_HIDE_KEY = "tradifive_christmas_hidden";
-
-function readVisitorHidden(): boolean {
-  try {
-    return localStorage.getItem(VISITOR_HIDE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Global + visitor-controllable Christmas theme state.
- * - Admin controls `system_settings` row `seasonal_theme` (1-click global disable/enable).
- * - Visitor can click the 1-click toggle pill on the landing page to hide/restore locally.
- */
 export function useChristmasTheme() {
   const [remoteConfig, setRemoteConfig] = useState<SeasonalThemeConfig>(DEFAULT_SEASONAL_THEME);
-  const [visitorHidden, setVisitorHidden] = useState<boolean>(readVisitorHidden);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,36 +36,20 @@ export function useChristmasTheme() {
       }
     })();
 
-    const onChange = () => {
-      setVisitorHidden(readVisitorHidden());
-    };
-    window.addEventListener("tradifive_seasonal_change", onChange);
     return () => {
       cancelled = true;
-      window.removeEventListener("tradifive_seasonal_change", onChange);
     };
   }, []);
 
-  const setHiddenForVisitor = (hide: boolean) => {
-    try {
-      if (hide) localStorage.setItem(VISITOR_HIDE_KEY, "1");
-      else localStorage.removeItem(VISITOR_HIDE_KEY);
-    } catch {}
-    setVisitorHidden(hide);
-    window.dispatchEvent(new Event("tradifive_seasonal_change"));
-  };
-
-  const active = remoteConfig.enabled && !visitorHidden;
+  const active = remoteConfig.enabled;
 
   return {
     active,
     remoteEnabled: remoteConfig.enabled,
-    visitorHidden,
+    visitorHidden: false,
     showSnow: active && remoteConfig.showSnow,
     showLights: active && remoteConfig.showLights,
     showSantaHat: active && remoteConfig.showSantaHat,
-    hideAll: () => setHiddenForVisitor(true),
-    restoreAll: () => setHiddenForVisitor(false),
   };
 }
 

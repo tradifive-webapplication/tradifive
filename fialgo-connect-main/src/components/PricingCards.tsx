@@ -158,7 +158,7 @@ export function PricingCards({
       const resolved = await resolvePromoCode(candidate);
       if (!resolved) {
         toast.error(`Coupon "${candidate}" is invalid or expired.`, {
-          description: `Try ${featuredCoupon.code} for ${featuredCoupon.percentOff}% off.`,
+          description: 'Please check the code and try again.',
         });
         return;
       }
@@ -451,22 +451,17 @@ export function PricingCards({
           </button>
         </div>
 
-        {/* Row 2: Unified Systemic Promo Code Bar */}
-        <div className="w-full max-w-[460px] flex justify-center">
+        {/* Row 2: Clean Neutral Promo Code Input (no code advertised here) */}
+        <div className="w-full max-w-[360px] flex justify-center">
           {appliedCoupon ? (
-            <div className="w-full flex items-center justify-between gap-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/60 px-4 py-2.5 text-xs">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-6 h-6 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
-                  <Check size={13} strokeWidth={2.5} />
+            <div className="w-full flex items-center justify-between gap-3 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/60 px-4 py-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-5 h-5 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                  <Check size={12} strokeWidth={2.5} />
                 </span>
-                <div className="min-w-0">
-                  <div className="font-semibold text-emerald-950 dark:text-emerald-200 truncate">
-                    {appliedCoupon.code} applied · {appliedCoupon.percentOff}% off checkout
-                  </div>
-                  <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                    Discount automatically opens in Razorpay when you upgrade
-                  </div>
-                </div>
+                <span className="font-semibold text-emerald-950 dark:text-emerald-200 truncate">
+                  {appliedCoupon.code} applied · {appliedCoupon.percentOff}% off
+                </span>
               </div>
               <button
                 type="button"
@@ -477,8 +472,8 @@ export function PricingCards({
               </button>
             </div>
           ) : (
-            <div className="w-full flex items-center gap-1.5 rounded-2xl bg-white dark:bg-[#16171D] border border-slate-200/90 dark:border-white/10 p-1.5 pl-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
-              <Tag size={13.5} className="text-slate-400 shrink-0" />
+            <div className="w-full flex items-center gap-2 rounded-full bg-white dark:bg-[#16171D] border border-slate-200/90 dark:border-white/10 p-1 pl-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+              <Tag size={13} className="text-slate-400 shrink-0" />
               <input
                 type="text"
                 value={promoInput}
@@ -489,23 +484,14 @@ export function PricingCards({
                     applyPromoCode();
                   }
                 }}
-                placeholder="Enter promo code"
-                className="flex-1 min-w-0 bg-transparent text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none uppercase tracking-wider"
+                placeholder="Have a promo code?"
+                className="flex-1 min-w-0 bg-transparent text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:normal-case placeholder:tracking-normal focus:outline-none uppercase tracking-wider"
               />
-              <button
-                type="button"
-                onClick={() => applyPromoCode(featuredCoupon.code)}
-                disabled={applyingPromo}
-                className="shrink-0 rounded-xl bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/80 dark:border-blue-800/60 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 transition-colors cursor-pointer"
-                title={`Apply ${featuredCoupon.code} (${featuredCoupon.percentOff}% off)`}
-              >
-                Use {featuredCoupon.code} · {featuredCoupon.percentOff}%
-              </button>
               <button
                 type="button"
                 onClick={() => applyPromoCode()}
                 disabled={applyingPromo}
-                className="shrink-0 rounded-xl bg-slate-950 dark:bg-white text-white dark:text-slate-950 px-3.5 py-1.5 text-[11.5px] font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity"
+                className="shrink-0 rounded-full bg-slate-950 dark:bg-white text-white dark:text-slate-950 px-4 py-1.5 text-[11.5px] font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity"
               >
                 {applyingPromo ? '...' : 'Apply'}
               </button>
@@ -516,7 +502,7 @@ export function PricingCards({
 
       {/* 3 Luxury Architectural Pricing Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 max-w-6xl mx-auto w-full items-stretch">
-        {/* 1. STARTER CARD (ALABASTER) */}
+        {/* 1. STANDARD CARD (ALABASTER) */}
         <div
           onClick={() => onSelectPlan?.('starter')}
           className={`bg-[#FAFAFC] dark:bg-[#14151A] rounded-[26px] border transition-all duration-200 flex flex-col justify-between p-6 sm:p-7 relative cursor-pointer ${
@@ -527,7 +513,7 @@ export function PricingCards({
         >
           <div>
             <div className="flex items-center justify-between gap-2 mb-3">
-              <h3 className="text-[21px] font-bold tracking-tight text-slate-950 dark:text-white">Starter</h3>
+              <h3 className="text-[21px] font-bold tracking-tight text-slate-950 dark:text-white">Standard</h3>
               <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-semibold tracking-wide bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-300">
                 {isCurrentPlan('starter') ? 'Active Plan' : 'Foundation'}
               </span>
