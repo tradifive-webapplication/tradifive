@@ -225,17 +225,18 @@ export default function Login() {
       // Fire the "New sign-in detected" security email — runs in background, non-blocking
       const { data: sessionData } = await supabase.auth.getSession();
       if (sessionData?.session?.access_token) {
-        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-        if (supabaseUrl) {
-          fetch(`${supabaseUrl}/functions/v1/send-login-email`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": `Bearer ${sessionData.session.access_token}`,
-            },
-            body: JSON.stringify({ method: loginMethod }),
-          }).catch(() => {/* Non-critical — don't block login */ });
-        }
+        fetch('/api/auth-email-otp', {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${sessionData.session.access_token}`,
+          },
+          body: JSON.stringify({
+            action: "login_alert",
+            method: loginMethod,
+            redirectOrigin: window.location.origin,
+          }),
+        }).catch(() => {/* Non-critical — don't block login */ });
       }
     } catch {
       // Non-critical: don't block login on audit failures
@@ -416,17 +417,24 @@ export default function Login() {
     }
 
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin + "/reset-password",
+      const resp = await fetch('/api/auth-email-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'forgot_password',
+          email,
+          redirectOrigin: window.location.origin,
+        }),
       });
+      const result = await resp.json().catch(() => ({}));
 
-      if (error) {
-        toast.error(error.message);
+      if (!resp.ok) {
+        toast.error(result?.error || "Failed to send password reset email.");
       } else {
         setIsResetSent(true);
         toast.success("Reset link sent to your email!");
       }
-    } catch (err: any) {
+    } catch {
       toast.error("An unexpected error occurred. Please try again.");
     } finally {
       setIsLoading(false);

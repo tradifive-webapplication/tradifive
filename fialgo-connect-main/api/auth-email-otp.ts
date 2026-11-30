@@ -1,7 +1,19 @@
 import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
-import { applyCorsHeaders, getSupabaseClients, sendJson } from './_paymentCatalog.js';
+import {
+  applyCorsHeaders,
+  authenticateBearerUser,
+  getSupabaseClients,
+  sendJson,
+} from './_paymentCatalog.js';
+import {
+  escapeHtml,
+  getResendApiKey,
+  parseUserAgent,
+  sendResendEmail,
+  wrapBrandedEmailHtml,
+} from './_emailHelper.js';
 
 const OTP_TTL_MS = 15 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 30 * 1000;
@@ -97,73 +109,88 @@ async function findAuthUserByEmail(admin: SupabaseClient, cleanEmail: string): P
 }
 
 function buildOtpEmailHtml(firstName: string, otp: string): string {
-  const safeName = firstName ? sanitizeText(firstName, 40) : 'Trader';
-  return `<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
-<body style="margin:0;padding:0;background:#f4f6fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="padding:36px 16px;">
-    <tr>
-      <td align="center">
-        <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0;padding:36px 32px;box-shadow:0 8px 24px rgba(15,23,42,0.06);">
-          <tr>
-            <td>
-              <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#2563eb;">TradiFive Verification</p>
-              <h1 style="margin:0 0 12px;font-size:24px;font-weight:800;color:#0f172a;letter-spacing:-0.02em;">Verify your email address</h1>
-              <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#475569;">
-                Hi ${safeName}, use this 6-digit verification code to activate your TradiFive account. You will sign in with your password right after verifying.
-              </p>
-              <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:14px;padding:20px;text-align:center;margin:0 0 24px;">
-                <div style="font-size:34px;font-weight:800;letter-spacing:8px;color:#0f172a;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">${otp}</div>
-              </div>
-              <p style="margin:0;font-size:12.5px;line-height:1.6;color:#64748b;">
-                This code expires in <strong>15 minutes</strong>. If you did not create a TradiFive account, you can safely ignore this email.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  const safeName = firstName ? escapeHtml(sanitizeText(firstName, 40)) : 'Trader';
+  return wrapBrandedEmailHtml({
+    eyebrow: 'TradiFive Verification',
+    title: 'Verify your email address',
+    bodyHtml: `
+      <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#475569;">
+        Hi ${safeName}, use this 6-digit verification code to activate your TradiFive account. You will sign in with your password right after verifying.
+      </p>
+      <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:14px;padding:20px;text-align:center;margin:0 0 20px;">
+        <div style="font-size:34px;font-weight:800;letter-spacing:8px;color:#0f172a;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;">${otp}</div>
+      </div>
+    `,
+    footerText:
+      'This code expires in <strong>15 minutes</strong>. If you did not create a TradiFive account, you can safely ignore this email.',
+  });
 }
 
-async function sendViaResend(apiKey: string, email: string, firstName: string, otp: string) {
-  const configuredFrom = process.env.RESEND_FROM_EMAIL?.trim();
-  const fromCandidates = configuredFrom
-    ? [configuredFrom]
-    : ['TradiFive Security <security@tradifive.in>', 'TradiFive Security <onboarding@resend.dev>'];
+function buildResetPasswordHtml(firstName: string, resetUrl: string): string {
+  const safeName = firstName ? escapeHtml(sanitizeText(firstName, 40)) : 'Trader';
+  const safeUrl = escapeHtml(resetUrl);
+  return wrapBrandedEmailHtml({
+    eyebrow: 'Account Recovery',
+    title: 'Reset your password',
+    bodyHtml: `
+      <p style="margin:0 0 20px;font-size:14px;line-height:1.65;color:#475569;">
+        Hi ${safeName}, we received a request to reset your TradiFive password. Click the button below to choose a new password.
+      </p>
+      <table cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
+        <tr>
+          <td style="background:#2563eb;border-radius:999px;">
+            <a href="${safeUrl}" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
+              Reset Password →
+            </a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0;font-size:12px;line-height:1.55;color:#64748b;word-break:break-all;">
+        If the button does not work, copy and paste this link:<br/>
+        <a href="${safeUrl}" style="color:#2563eb;">${safeUrl}</a>
+      </p>
+    `,
+    footerText:
+      'This link is single-use and expires shortly. If you did not request a password reset, no action is needed.',
+  });
+}
 
-  let lastError = 'Resend API request failed.';
-  for (const from of fromCandidates) {
-    const resp = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [email],
-        subject: `${otp} is your TradiFive verification code`,
-        html: buildOtpEmailHtml(firstName, otp),
-        text: `Your TradiFive verification OTP code is: ${otp}. It expires in 15 minutes.`,
-      }),
-    });
-
-    if (resp.ok) {
-      return { ok: true as const };
-    }
-
-    const bodyText = await resp.text().catch(() => '');
-    lastError = `Email delivery rejected (${resp.status})${bodyText ? `: ${bodyText.slice(0, 180)}` : ''}`;
-    // Only retry next sender if current sender domain isn't verified yet
-    if (resp.status !== 403 && !bodyText.toLowerCase().includes('domain')) {
-      break;
-    }
-  }
-  return { ok: false as const, error: lastError };
+function buildLoginAlertHtml(params: {
+  name: string;
+  email: string;
+  time: string;
+  device: string;
+  browser: string;
+  ip: string;
+  method: string;
+  securityUrl: string;
+}): string {
+  return wrapBrandedEmailHtml({
+    eyebrow: 'Security Alert',
+    title: 'New sign-in to your account',
+    bodyHtml: `
+      <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">
+        Hi ${escapeHtml(params.name)}, a new sign-in was detected on your TradiFive account (<strong>${escapeHtml(params.email)}</strong>).
+      </p>
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;margin:0 0 20px;font-size:13px;color:#334155;">
+        <tr><td style="padding:4px 0;"><strong>Time:</strong> ${escapeHtml(params.time)}</td></tr>
+        <tr><td style="padding:4px 0;"><strong>Method:</strong> ${escapeHtml(params.method)}</td></tr>
+        <tr><td style="padding:4px 0;"><strong>Device:</strong> ${escapeHtml(params.device)} · ${escapeHtml(params.browser)}</td></tr>
+        <tr><td style="padding:4px 0;"><strong>IP:</strong> ${escapeHtml(params.ip)}</td></tr>
+      </table>
+      <table cellpadding="0" cellspacing="0">
+        <tr>
+          <td style="background:#0f172a;border-radius:999px;">
+            <a href="${escapeHtml(params.securityUrl)}" style="display:inline-block;padding:11px 22px;font-size:13px;font-weight:700;color:#ffffff;text-decoration:none;">
+              Review Security Settings →
+            </a>
+          </td>
+        </tr>
+      </table>
+    `,
+    footerText:
+      'If this was you, no action is required. If not, reset your password immediately from Security Settings.',
+  });
 }
 
 async function dispatchOtpEmail(params: {
@@ -212,7 +239,12 @@ async function dispatchOtpEmail(params: {
       },
     });
 
-    const sent = await sendViaResend(resendApiKey, email, firstName, otp);
+    const sent = await sendResendEmail({
+      to: email,
+      subject: `${otp} is your TradiFive verification code`,
+      html: buildOtpEmailHtml(firstName, otp),
+      text: `Your TradiFive verification OTP code is: ${otp}. It expires in 15 minutes.`,
+    });
     if (sent.ok) {
       return { emailSent: true, provider: 'resend', status: 200 };
     }
@@ -301,13 +333,91 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const action = sanitizeText(body.action, 24);
+  const redirectOrigin = resolveSafeRedirectOrigin(req, sanitizeText(body.redirectOrigin, 200));
+
+  // Authenticated security login alert email (no body email needed)
+  if (action === 'login_alert') {
+    try {
+      const auth = await authenticateBearerUser(req);
+      if (!auth.user) {
+        return sendJson(res, 401, { error: auth.error || 'Unauthorized' });
+      }
+      const { data: prof } = await admin
+        .from('profiles')
+        .select('first_name, full_name, email')
+        .eq('id', auth.user.id)
+        .maybeSingle();
+
+      const targetEmail = sanitizeEmailInput(prof?.email || auth.user.email);
+      if (!targetEmail) {
+        return sendJson(res, 400, { error: 'No email on account.' });
+      }
+
+      const displayName =
+        sanitizeText(prof?.first_name, 40) ||
+        sanitizeText(prof?.full_name, 60).split(' ')[0] ||
+        'Trader';
+      const ua = String(req.headers['user-agent'] || '');
+      const { device, browser } = parseUserAgent(ua);
+      const ipHeader = req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || '';
+      const ip = String(ipHeader).split(',')[0].trim() || 'Unknown';
+      const method = sanitizeText(body.method, 40) || 'Email & Password';
+      const timeStr = new Date().toLocaleString('en-US', {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'UTC',
+        timeZoneName: 'short',
+      });
+
+      const sent = await sendResendEmail({
+        to: targetEmail,
+        subject: 'New sign-in to your TradiFive account',
+        html: buildLoginAlertHtml({
+          name: displayName,
+          email: targetEmail,
+          time: timeStr,
+          device,
+          browser,
+          ip,
+          method,
+          securityUrl: `${redirectOrigin}/settings?tab=security`,
+        }),
+        text: `New sign-in to your TradiFive account (${targetEmail}) via ${method} on ${device} (${browser}) at ${timeStr}.`,
+      });
+
+      try {
+        await admin
+          .from('audit_logs')
+          .insert([
+            {
+              actor_id: auth.user.id,
+              actor_email: targetEmail,
+              action: 'LOGIN',
+              resource_type: 'session',
+              details: { method, device, browser, ip },
+              ip_address: ip,
+              severity: 'info',
+            },
+          ]);
+      } catch {
+        // non-critical audit log
+      }
+
+      return sendJson(res, 200, { success: true, emailSent: sent.ok });
+    } catch (err: any) {
+      return sendJson(res, 500, { error: err?.message || 'Login alert failed.' });
+    }
+  }
+
   const cleanEmail = sanitizeEmailInput(body.email);
 
   if (!cleanEmail) {
     return sendJson(res, 400, { error: 'Please enter a valid email address.' });
   }
-
-  const redirectOrigin = resolveSafeRedirectOrigin(req, sanitizeText(body.redirectOrigin, 200));
 
   try {
     if (action === 'register') {
@@ -580,6 +690,50 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         success: true,
         verified: true,
       });
+    }
+
+    if (action === 'forgot_password') {
+      const targetRedirect = `${redirectOrigin}/reset-password`;
+      if (getResendApiKey()) {
+        const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+          type: 'recovery',
+          email: cleanEmail,
+          options: { redirectTo: targetRedirect },
+        });
+
+        // Do not reveal account existence to unauthenticated reset requests
+        if (linkErr || !linkData?.properties?.action_link) {
+          return sendJson(res, 200, { success: true, emailSent: true });
+        }
+
+        const firstName =
+          sanitizeText(linkData.user?.user_metadata?.first_name, 40) ||
+          cleanEmail.split('@')[0];
+
+        const sent = await sendResendEmail({
+          to: cleanEmail,
+          subject: 'Reset your TradiFive password',
+          html: buildResetPasswordHtml(firstName, linkData.properties.action_link),
+          text: `Reset your TradiFive password using this link: ${linkData.properties.action_link}`,
+        });
+
+        if (!sent.ok) {
+          return sendJson(res, 502, { error: sent.error });
+        }
+
+        return sendJson(res, 200, { success: true, emailSent: true, provider: 'resend' });
+      }
+
+      const anonClient = createClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { error: resetErr } = await anonClient.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: targetRedirect,
+      });
+      if (resetErr) {
+        return sendJson(res, 400, { error: resetErr.message });
+      }
+      return sendJson(res, 200, { success: true, emailSent: true, provider: 'supabase_builtin' });
     }
 
     return sendJson(res, 400, { error: 'Unsupported action.' });

@@ -24,17 +24,24 @@ export default function ForgotPassword() {
     setIsLoading(true);
 
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin + "/reset-password",
+      const resp = await fetch('/api/auth-email-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'forgot_password',
+          email,
+          redirectOrigin: window.location.origin,
+        }),
       });
+      const result = await resp.json().catch(() => ({}));
 
-      if (error) {
-        toast.error(error.message);
+      if (!resp.ok) {
+        toast.error(result?.error || "Failed to send password reset email.");
       } else {
         setIsSent(true);
         toast.success("Reset link sent to your email!");
       }
-    } catch (err: any) {
+    } catch {
       toast.error("An unexpected error occurred. Please try again.");
     } finally {
       setIsLoading(false);

@@ -21,7 +21,8 @@ function razorpayDevApiPlugin() {
           url === "/api/deploy-metaapi" ||
           url === "/api/sync-metaapi" ||
           url === "/api/ai-coach" ||
-          url === "/api/auth-email-otp"
+          url === "/api/auth-email-otp" ||
+          url === "/api/launch-broadcast"
         ) {
           // Ensure updated .env / .env.local keys apply immediately in dev without requiring server restart
           dotenv.config({ override: true });
@@ -54,6 +55,9 @@ function razorpayDevApiPlugin() {
                 await handler(req, res);
               } else if (url === "/api/auth-email-otp") {
                 const handler = (await import("./api/auth-email-otp.ts")).default;
+                await handler(req, res);
+              } else if (url === "/api/launch-broadcast") {
+                const handler = (await import("./api/launch-broadcast.ts")).default;
                 await handler(req, res);
               }
             } catch (err: any) {

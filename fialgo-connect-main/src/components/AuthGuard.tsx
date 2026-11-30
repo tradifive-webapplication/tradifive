@@ -119,16 +119,19 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
           // Clear immediately — prevents duplicate sends on fast re-renders
           sessionStorage.removeItem("fresh_login");
 
-          const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-          if (supabaseUrl && session.access_token) {
+          if (session.access_token) {
             const method = provider === "google" ? "Google" : "Apple";
-            fetch(`${supabaseUrl}/functions/v1/send-login-email`, {
+            fetch('/api/auth-email-otp', {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
                 "Authorization": `Bearer ${session.access_token}`,
               },
-              body: JSON.stringify({ method }),
+              body: JSON.stringify({
+                action: "login_alert",
+                method,
+                redirectOrigin: window.location.origin,
+              }),
             }).catch(() => {/* Non-critical */ });
           }
         }
@@ -278,16 +281,19 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
           // Clear the marker immediately to prevent duplicate sends
           sessionStorage.removeItem("fresh_login");
 
-          const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-          if (supabaseUrl && session.access_token) {
+          if (session.access_token) {
             const method = provider === "google" ? "Google" : "Apple";
-            fetch(`${supabaseUrl}/functions/v1/send-login-email`, {
+            fetch('/api/auth-email-otp', {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
                 "Authorization": `Bearer ${session.access_token}`,
               },
-              body: JSON.stringify({ method }),
+              body: JSON.stringify({
+                action: "login_alert",
+                method,
+                redirectOrigin: window.location.origin,
+              }),
             }).catch(() => {/* Non-critical */ });
           }
         }
