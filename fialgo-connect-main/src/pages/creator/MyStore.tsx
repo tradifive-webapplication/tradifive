@@ -38,10 +38,9 @@ export interface StoreListing {
   sales: number;
 }
 
-const CATEGORIES = ['Algo', 'Strategy', 'Indicator', 'Course', 'Mentorship', 'Subscription'];
+const CATEGORIES = ['Strategy', 'Indicator', 'Course', 'Mentorship', 'Subscription'];
 
 const CATEGORY_COLORS: Record<string, string> = {
-  Algo:         'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
   Strategy:     'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
   Indicator:    'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
   Course:       'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
@@ -60,7 +59,7 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
       </div>
       <h3 className="text-[16px] font-bold text-slate-900 dark:text-white mb-1.5">No listings yet</h3>
       <p className="text-[13px] text-slate-500 dark:text-slate-400 max-w-sm leading-relaxed mb-6">
-        Create your first product — an algo, strategy, course, or subscription — and start earning from your expertise.
+        Create your first product — a strategy, indicator, course, or subscription — and start earning from your expertise.
       </p>
       <button
         onClick={onAdd}
@@ -239,7 +238,7 @@ function AddListingTab({ onCreated }: { onCreated: () => void }) {
         {/* Name */}
         <div>
           <label className={labelCls}>Product Name *</label>
-          <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Pro ICT Scalping Algo" className={inputCls} />
+          <input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. NY Open Liquidity Playbook" className={inputCls} />
         </div>
 
         {/* Category + Currency row */}

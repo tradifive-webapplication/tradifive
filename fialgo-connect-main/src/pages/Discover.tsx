@@ -141,8 +141,8 @@ export default function Discover() {
     const [searchQuery, setSearchQuery] = useState("");
     const [marketplaceFilter, setMarketplaceFilter] = useState("All");
 
-    // Pull real store listings created via Creator MyStore and pre-populate with official algos at 10,000
-    const [storeListings, setStoreListings] = useState<MarketplaceProduct[]>(EXISTING_OFFICIAL_ALGOS);
+    // Pull store listings (strategies, indicators, courses, mentorships — Algos removed for now)
+    const [storeListings, setStoreListings] = useState<MarketplaceProduct[]>([]);
     const [purchasedItems, setPurchasedItems] = useState<string[]>(() => {
         try {
             const saved = localStorage.getItem("tradifive_purchased_algos");
@@ -271,55 +271,59 @@ export default function Discover() {
 
         const fetchStoreData = async (userId: string) => {
             try {
-                // 1. Official creator products
+                // 1. Official creator products (exclude Algo listings for now)
                 const { data: products } = await supabase.from('creator_products').select('*, creator:creator_id(display_name, full_name, username)').eq('status', 'active');
                 const customListings: MarketplaceProduct[] = products && products.length > 0
-                    ? products.map(p => ({
-                        id: p.id,
-                        name: p.title,
-                        category: p.product_type || 'Algo',
-                        description: p.description,
-                        price: p.price || 10000,
-                        currency: p.currency || '₹',
-                        thumbnailUrl: p.thumbnail_url,
-                        creatorId: p.creator_id,
-                        creatorName: p.creator?.display_name || p.creator?.username || 'Creator',
-                        isOfficial: false,
-                        rating: 4.8,
-                        reviewsCount: 38
-                    }))
+                    ? products
+                        .filter(p => (p.product_type || '').toLowerCase() !== 'algo')
+                        .map(p => ({
+                            id: p.id,
+                            name: p.title,
+                            category: p.product_type || 'Strategy',
+                            description: p.description,
+                            price: p.price || 10000,
+                            currency: p.currency || '₹',
+                            thumbnailUrl: p.thumbnail_url,
+                            creatorId: p.creator_id,
+                            creatorName: p.creator?.display_name || p.creator?.username || 'Creator',
+                            isOfficial: false,
+                            rating: 4.8,
+                            reviewsCount: 38
+                        }))
                     : [];
 
-                // 2. Admin-posted algos from marketplace_items
+                // 2. Approved non-Algo marketplace items
                 const { data: adminAlgos } = await supabase
                     .from('marketplace_items')
                     .select('*')
                     .eq('status', 'approved')
                     .order('created_at', { ascending: false });
                 const adminListings: MarketplaceProduct[] = adminAlgos && adminAlgos.length > 0
-                    ? adminAlgos.map(a => ({
-                        id: `admin-${a.id}`,
-                        name: a.name,
-                        category: a.type || 'Algo',
-                        badge: a.badge || undefined,
-                        version: a.version || undefined,
-                        timeframe: a.timeframe || undefined,
-                        pairs: a.pairs ? (typeof a.pairs === 'string' ? a.pairs.split(',').map((s: string) => s.trim()) : a.pairs) : undefined,
-                        winRate: a.win_rate || undefined,
-                        drawdown: a.drawdown || undefined,
-                        monthlyReturn: a.monthly_return || undefined,
-                        description: a.description || '',
-                        price: Number(a.price) || 9999,
-                        currency: '₹',
-                        creatorId: 'tradifive-core',
-                        creatorName: 'TradiFive Official',
-                        isOfficial: true,
-                        rating: a.rating || 4.8,
-                        reviewsCount: a.reviews_count || 0,
-                    }))
+                    ? adminAlgos
+                        .filter(a => (a.type || '').toLowerCase() !== 'algo' && !String(a.name || '').toLowerCase().includes('fialgo'))
+                        .map(a => ({
+                            id: `admin-${a.id}`,
+                            name: a.name,
+                            category: a.type || 'Strategy',
+                            badge: a.badge || undefined,
+                            version: a.version || undefined,
+                            timeframe: a.timeframe || undefined,
+                            pairs: a.pairs ? (typeof a.pairs === 'string' ? a.pairs.split(',').map((s: string) => s.trim()) : a.pairs) : undefined,
+                            winRate: a.win_rate || undefined,
+                            drawdown: a.drawdown || undefined,
+                            monthlyReturn: a.monthly_return || undefined,
+                            description: a.description || '',
+                            price: Number(a.price) || 9999,
+                            currency: '₹',
+                            creatorId: 'tradifive-core',
+                            creatorName: 'TradiFive Official',
+                            isOfficial: true,
+                            rating: a.rating || 4.8,
+                            reviewsCount: a.reviews_count || 0,
+                        }))
                     : [];
 
-                setStoreListings([...EXISTING_OFFICIAL_ALGOS, ...adminListings, ...customListings]);
+                setStoreListings([...adminListings, ...customListings]);
 
                 const { data: orders } = await supabase.from('creator_orders').select('product_id').eq('buyer_id', userId).in('status', ['pending', 'completed']);
                 if (orders) {
@@ -327,7 +331,7 @@ export default function Discover() {
                 }
             } catch (e) {
                 console.error("Store error:", e);
-                setStoreListings(EXISTING_OFFICIAL_ALGOS);
+                setStoreListings([]);
             }
         };
         
@@ -938,10 +942,10 @@ export default function Discover() {
                             {activeTab === "Marketplace" ? (
                                 <div className="w-full max-w-[1400px] mx-auto px-4 md:px-8 lg:px-12 py-8 md:py-12 relative z-10">
                                     <h1 className="capitalize text-[32px] md:text-[48px] text-[#060607] dark:text-[#F2F3F5] leading-[1.05] mb-4 tracking-[-0.03em]" style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 900 }}>
-                                        Algorithm <br />Marketplace
+                                        Trader <br />Marketplace
                                     </h1>
                                     <p className="text-base md:text-[17px] text-[#4E5058] dark:text-[#B5BAC1] max-w-xl leading-relaxed font-medium">
-                                        Institutional MQL5 expert advisors with live server sync, low-latency execution, and verified track records.
+                                        Discover verified trading strategies, custom indicators, courses, and private mentorships built by disciplined traders.
                                     </p>
                                 </div>
                             ) : (
@@ -950,7 +954,7 @@ export default function Discover() {
                                         Find your trading circle <br />on TradiFive
                                     </h1>
                                     <p className="text-base md:text-[17px] text-[#4E5058] dark:text-[#B5BAC1] max-w-xl leading-relaxed font-medium">
-                                        From forex, commodities, and index scalping to verified MQL5 systems — explore active traders, trusted channels, and expert mentors across TradiFive.
+                                        From forex, commodities, and index scalping to verified playbooks — explore active traders, trusted channels, and expert mentors across TradiFive.
                                     </p>
                                 </div>
                             )}
@@ -1319,21 +1323,21 @@ export default function Discover() {
                         </motion.div>
                     )}
 
-                    {/* Featured Trading Algorithms & Strategies (Preview on All tab) */}
-                    {(activeTab === "All") && !searchQuery && (
+                    {/* Featured Strategies & Creator Tools (Preview on All tab when non-Algo items exist) */}
+                    {(activeTab === "All") && !searchQuery && storeListings.length > 0 && (
                         <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="space-y-4 pt-4">
                             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-1">
                                 <div>
                                     <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                                         <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-zinc-300 border border-slate-200/80 dark:border-white/10">
-                                            Institutional Algos & Strategies
+                                            Creator Marketplace
                                         </span>
                                         <span className="text-[10px] font-mono font-medium text-slate-500 dark:text-zinc-400">
-                                            MT5 Certified · Lifetime License
+                                            Strategies · Indicators · Courses
                                         </span>
                                     </div>
                                     <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-                                        Featured Trading Algorithms & Strategies
+                                        Featured Strategies &amp; Creator Tools
                                     </h2>
                                 </div>
                                 <button
@@ -1347,7 +1351,7 @@ export default function Discover() {
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                                {EXISTING_OFFICIAL_ALGOS.map((algo) => renderAlgoCard(algo))}
+                                {storeListings.slice(0, 4).map((product) => renderAlgoCard(product))}
                             </div>
                         </motion.div>
                     )}
@@ -1444,7 +1448,7 @@ export default function Discover() {
                             {/* Marketplace Filters Dock (Consistent Tactile Segmented Style, No Clipping) */}
                             <div className="pt-2 pb-1">
                                 <div className="inline-flex items-center gap-1.5 p-1 bg-slate-100/90 dark:bg-white/[0.04] rounded-2xl border border-slate-200/70 dark:border-white/5 overflow-x-auto no-scrollbar max-w-full shadow-2xs">
-                                    {['All', 'Algo', 'Strategy', 'Indicator', 'Mentorship'].map(cat => {
+                                    {['All', 'Strategy', 'Indicator', 'Course', 'Mentorship'].map(cat => {
                                         const count = cat === 'All' ? storeListings.length : storeListings.filter(l => l.category === cat).length;
                                         const isSel = marketplaceFilter === cat;
                                         return (
@@ -1522,7 +1526,7 @@ export default function Discover() {
                                     <div>
                                         <div className="flex items-center gap-2 mb-1 flex-wrap">
                                             <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-zinc-300 border border-slate-200/80 dark:border-white/10">
-                                                {detailsModalProduct.category || "Algo"}
+                                                {detailsModalProduct.category || "Strategy"}
                                             </span>
                                             {detailsModalProduct.badge && (
                                                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">

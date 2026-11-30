@@ -239,7 +239,7 @@ const discoverMenu = [
 
   { path: "/discover", icon: WrappedIconly(Discovery), label: "Discover Hub" },
 
-  { path: "/marketplace", icon: WrappedIconly(Bag), label: "Algo Marketplace" },
+  { path: "/marketplace", icon: WrappedIconly(Bag), label: "Marketplace" },
 
   { path: "/discover?tab=Marketplace", icon: WrappedIconly(Category), label: "Top Strategies" },
 
@@ -258,7 +258,7 @@ const getAutoTradeMenu = (isLifetimePlan = false) => {
     { path: "/auto-trade/setup", icon: wrapLucide(Cpu), label: "Algo Engine Dashboard" },
     { path: "/weekly-settlements", icon: wrapLucide(ReceiptText), label: "Weekly Profit Settlement", isLocked: isLifetimePlan, lockedBadge: isLifetimePlan ? "0% Share" : undefined },
     { path: "/auto-trade/active-bots", icon: WrappedIconly(Activity), label: "Active Bots" },
-    { path: "/auto-trade/marketplace", icon: WrappedIconly(Bag), label: "Algo Marketplace" },
+    { path: "/auto-trade/marketplace", icon: WrappedIconly(Bag), label: "Marketplace" },
     { path: "/strategy-builder", icon: WrappedIconly(Setting), label: "Strategy Builder" },
     { path: "/auto-trade/history", icon: WrappedIconly(Document), label: "Order History" },
     { path: "/auto-trade/license", icon: WrappedIconly(ShieldDone), label: "EA License & Keys" },
@@ -1371,7 +1371,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
           { path: "/discover", icon: WrappedIconly(Discovery), label: "Discover Hub" },
 
-          { path: "/marketplace", icon: WrappedIconly(Bag), label: "Algo Marketplace" },
+          { path: "/marketplace", icon: WrappedIconly(Bag), label: "Marketplace" },
 
           { path: "/discover?tab=Marketplace", icon: WrappedIconly(Category), label: "Top Strategies" },
 
@@ -1402,7 +1402,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
             lockedBadge: isLifetimePlan ? "0% Share" : undefined 
           },
           { path: "/auto-trade/active-bots", icon: WrappedIconly(Activity), label: "Active Bots" },
-          { path: "/auto-trade/marketplace", icon: WrappedIconly(Bag), label: "Algo Marketplace" },
+          { path: "/auto-trade/marketplace", icon: WrappedIconly(Bag), label: "Marketplace" },
           { path: "/strategy-builder", icon: WrappedIconly(Setting), label: "Strategy Builder" },
           { path: "/auto-trade/history", icon: WrappedIconly(Document), label: "Order History" },
           { path: "/auto-trade/license", icon: WrappedIconly(ShieldDone), label: "License & Activation" },
