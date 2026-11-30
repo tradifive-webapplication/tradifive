@@ -1767,6 +1767,32 @@ svg.recharts-surface:focus-visible {
   padding-bottom: 0.5rem;
 }
 
+@keyframes shimmer-text-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.shimmer {
+  display: inline-block;
+  background-image: linear-gradient(
+    110deg,
+    hsl(var(--muted-foreground)) 35%,
+    hsl(var(--foreground)) 50%,
+    hsl(var(--muted-foreground)) 65%
+  );
+  background-size: 250% 100%;
+  background-position: 200% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer-text-sweep 2.1s linear infinite;
+}
+
 
 
 

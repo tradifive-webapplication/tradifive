@@ -778,13 +778,13 @@ const AssistantMessage: FC = () => {
                 return Indicator ? (
                   <Indicator />
                 ) : (
-                  <span
+                  <p
                     data-slot="aui_assistant-message-indicator"
-                    className="animate-pulse font-sans"
+                    className="shimmer text-sm text-muted-foreground"
                     aria-label="Assistant is working"
                   >
-                    {"●"}
-                  </span>
+                    Generating response&hellip;
+                  </p>
                 );
               default:
                 return null;
