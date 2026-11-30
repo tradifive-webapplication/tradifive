@@ -1831,6 +1831,24 @@ svg.recharts-surface:focus-visible {
   }
 }
 
+/* Lock floating AssistantModal / Mini AI Coach popover strictly to bottom-right above trigger */
+[data-radix-popper-content-wrapper]:has(> .aui-modal-content) {
+  position: fixed !important;
+  top: auto !important;
+  left: auto !important;
+  right: 1rem !important;
+  bottom: 5rem !important;
+  transform: none !important;
+  z-index: 9999 !important;
+}
+
+@media (max-width: 639px) {
+  [data-radix-popper-content-wrapper]:has(> .aui-modal-content) {
+    right: 0.75rem !important;
+    bottom: 9rem !important;
+  }
+}
+
 
 
 
