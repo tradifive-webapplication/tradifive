@@ -298,17 +298,17 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
   const [aiCreditsRemaining, setAiCreditsRemaining] = useState<number | null>(() => {
     try {
       const saved = localStorage.getItem("tradifive_ai_credits_remaining");
-      return saved !== null ? Number(saved) : 10;
+      return saved !== null ? Number(saved) : 5;
     } catch {
-      return 10;
+      return 5;
     }
   });
   const [aiCreditsMax, setAiCreditsMax] = useState<number>(() => {
     try {
       const saved = localStorage.getItem("tradifive_ai_credits_max");
-      return saved !== null ? Number(saved) : 10;
+      return saved !== null ? Number(saved) : 5;
     } catch {
-      return 10;
+      return 5;
     }
   });
 
@@ -358,13 +358,22 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user?.id) return;
 
+      const rawPlan = (localStorage.getItem("tradifive_cached_plan") || localStorage.getItem("tradifive_selected_plan") || "starter").toLowerCase();
+      const planCap = rawPlan.includes("elite") || rawPlan.includes("advanced") || rawPlan.includes("institutional")
+        ? 150
+        : rawPlan.includes("pro") || rawPlan.includes("intermediate")
+        ? 50
+        : 5;
+
       const { data, error } = await supabase.rpc('get_ai_credits', {
         p_user_id: session.user.id
       });
 
       if (!error && data) {
-        const remaining = data.credits_remaining ?? 10;
-        const max = data.credits_max ?? 10;
+        const rawRemaining = data.credits_remaining ?? planCap;
+        const rawMax = data.credits_max ?? planCap;
+        const max = planCap === 5 ? Math.min(rawMax, 5) : Math.max(rawMax, planCap);
+        const remaining = planCap === 5 ? Math.min(rawRemaining, max) : rawRemaining;
         setAiCreditsRemaining(remaining);
         setAiCreditsMax(max);
         try {
@@ -667,11 +676,11 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                 <div
                   onClick={() => setIsPurchaseCreditsOpen(true)}
                   className="sm:hidden flex items-center gap-1.5 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all"
-                  title={`${aiCreditsRemaining !== null ? aiCreditsRemaining : 10}/${aiCreditsMax} AI Credits (Click to top up)`}
+                  title={`${aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/${aiCreditsMax} AI Credits (Click to top up)`}
                 >
                   <Gauge size={12} className="text-slate-800 dark:text-slate-200 stroke-[2] shrink-0" />
                   <span className="text-[11px] font-bold text-slate-900 dark:text-white tabular-nums tracking-tight leading-none">
-                    {aiCreditsRemaining !== null ? aiCreditsRemaining : 10}/{aiCreditsMax}
+                    {aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/{aiCreditsMax}
                   </span>
                   <button
                     type="button"
@@ -733,12 +742,12 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                 {/* Desktop Small AI Credits Badge — exact match to user design: [ (gauge) 40/250 + ] */}
                 <div
                   className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none hover:border-slate-300 dark:hover:border-white/20 transition-all"
-                  title={`${aiCreditsRemaining !== null ? aiCreditsRemaining : 10}/${aiCreditsMax} AI Credits Remaining Today (Click to top up)`}
+                  title={`${aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/${aiCreditsMax} AI Credits Remaining Today (Click to top up)`}
                   onClick={() => setIsPurchaseCreditsOpen(true)}
                 >
                   <Gauge size={13.5} className="text-slate-800 dark:text-slate-200 stroke-[2] shrink-0" />
                   <span className="text-[12px] font-bold text-slate-900 dark:text-white tabular-nums tracking-tight leading-none">
-                    {aiCreditsRemaining !== null ? aiCreditsRemaining : 10}/{aiCreditsMax}
+                    {aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/{aiCreditsMax}
                   </span>
                   <button
                     type="button"

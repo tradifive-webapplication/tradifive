@@ -3,7 +3,6 @@ import { useNavigate, Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
-  ArrowRight,
   Copy,
   Check,
 } from "lucide-react";
@@ -45,7 +44,7 @@ const DEFAULT_PROMO_BANNER: PromoBannerConfig = {
   headline: "15% off Pro & Elite plans",
   subtext: "",
   discountCode: "XMAS15",
-  ctaLabel: "Apply code",
+  ctaLabel: "",
   ctaScrollTo: "pricing",
 };
 
@@ -84,8 +83,6 @@ function usePromoBannerConfig() {
 export function ChristmasPromoBanner() {
   const config = usePromoBannerConfig();
   const christmas = useChristmasTheme();
-  const navigate = useNavigate();
-  const location = useLocation();
   const [dismissed, setDismissed] = useState(() => {
     try {
       return sessionStorage.getItem("tradifive_promo_dismissed") === "1";
@@ -116,22 +113,7 @@ export function ChristmasPromoBanner() {
       }
     );
     setCopied(true);
-    setTimeout(() => setCopied(false), 2200);
-  };
-
-  const handleCta = async (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-    await activateBannerCoupon();
-    const targetId = config.ctaScrollTo || "pricing";
-    if (location.pathname !== "/") {
-      navigate(`/#${targetId}`);
-      return;
-    }
-    const el = document.getElementById(targetId);
-    if (el) {
-      const y = el.getBoundingClientRect().top + window.scrollY - 88;
-      window.scrollTo({ top: y, behavior: "smooth" });
-    }
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDismiss = () => {
@@ -147,27 +129,12 @@ export function ChristmasPromoBanner() {
       id="top-promo-bar"
       style={{
         width: "100%",
-        background: "linear-gradient(180deg, #090E1A 0%, #050811 100%)",
+        background: "#090A0D",
         borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
         position: "relative",
         zIndex: 990,
       }}
     >
-      {/* Subtle architectural top specular hairline */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          inset: "0 auto auto 50%",
-          transform: "translateX(-50%)",
-          width: "min(62%, 520px)",
-          height: 1,
-          background:
-            "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(147,197,253,0.34) 50%, rgba(255,255,255,0) 100%)",
-          pointerEvents: "none",
-        }}
-      />
-
       <div
         style={{
           maxWidth: 1240,
@@ -182,46 +149,31 @@ export function ChristmasPromoBanner() {
           position: "relative",
         }}
       >
-        {/* Restrained editorial eyebrow with subtle crimson/gold status dot */}
         <span
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 7,
             fontSize: 12,
             fontWeight: 500,
-            letterSpacing: "-0.005em",
-            color: "#94A3B8",
+            letterSpacing: "0.01em",
+            color: "#A1A1AA",
             flexShrink: 0,
           }}
         >
-          <span
-            aria-hidden="true"
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: "50%",
-              background: "linear-gradient(135deg, #FB7185 0%, #F59E0B 100%)",
-              boxShadow: "0 0 8px rgba(251, 113, 133, 0.55)",
-              flexShrink: 0,
-            }}
-          />
-          <span>{config.badge}</span>
+          {config.badge}
         </span>
 
         <span
           className="hidden sm:inline"
           aria-hidden="true"
-          style={{ color: "rgba(148, 163, 184, 0.35)", fontSize: 12 }}
+          style={{ color: "rgba(255, 255, 255, 0.22)", fontSize: 12 }}
         >
-          /
+          ·
         </span>
 
         <span
           style={{
             fontSize: 12.5,
             letterSpacing: "-0.01em",
-            color: "#E2E8F0",
+            color: "#F4F4F5",
             fontWeight: 500,
             lineHeight: 1.4,
             textAlign: "center",
@@ -229,7 +181,7 @@ export function ChristmasPromoBanner() {
         >
           {config.headline}
           {config.subtext ? (
-            <span className="hidden md:inline" style={{ color: "rgba(148, 163, 184, 0.85)", fontWeight: 400 }}>
+            <span className="hidden md:inline" style={{ color: "#A1A1AA", fontWeight: 400 }}>
               {" · "}
               {config.subtext}
             </span>
@@ -240,66 +192,40 @@ export function ChristmasPromoBanner() {
           <button
             type="button"
             onClick={activateBannerCoupon}
-            title="Click to copy & apply 15% promo code"
+            title="Click to copy discount code"
             style={{
               display: "inline-flex",
               alignItems: "center",
-              gap: 5,
-              background: copied ? "rgba(16, 185, 129, 0.14)" : "rgba(255, 255, 255, 0.06)",
+              gap: 6,
+              background: copied ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.05)",
               border: copied
-                ? "1px solid rgba(52, 211, 153, 0.35)"
+                ? "1px solid rgba(255, 255, 255, 0.28)"
                 : "1px solid rgba(255, 255, 255, 0.14)",
-              boxShadow: "inset 0 1px 0 rgba(255, 255, 255, 0.08)",
-              borderRadius: 999,
+              borderRadius: 6,
               padding: "2px 9px",
               fontSize: 11,
               fontWeight: 600,
-              letterSpacing: "0.06em",
-              color: copied ? "#6EE7B7" : "#F8FAFC",
+              letterSpacing: "0.07em",
+              color: "#FAFAFA",
               cursor: "pointer",
               lineHeight: 1.45,
               flexShrink: 0,
-              transition: "all 0.18s ease",
+              transition: "background 0.15s ease, border-color 0.15s ease",
             }}
           >
             <span>{config.discountCode}</span>
             {copied ? (
               <>
-                <Check size={11} strokeWidth={2.2} color="#34D399" />
-                <span style={{ fontSize: 10.5, letterSpacing: "0.01em", fontWeight: 500 }}>Applied</span>
+                <Check size={11} strokeWidth={2.2} color="#FAFAFA" />
+                <span style={{ fontSize: 10.5, letterSpacing: "0.01em", fontWeight: 500, color: "#D4D4D8" }}>
+                  Copied
+                </span>
               </>
             ) : (
-              <Copy size={10.5} strokeWidth={1.75} color="rgba(226, 232, 240, 0.55)" />
+              <Copy size={10.5} strokeWidth={1.75} color="rgba(244, 244, 245, 0.55)" />
             )}
           </button>
         ) : null}
-
-        <a
-          href={`/#${config.ctaScrollTo || "pricing"}`}
-          onClick={handleCta}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 4,
-            fontSize: 12,
-            fontWeight: 500,
-            letterSpacing: "-0.005em",
-            color: "#93C5FD",
-            textDecoration: "none",
-            flexShrink: 0,
-            marginLeft: 2,
-            transition: "color 0.15s ease",
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.color = "#FFFFFF";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.color = "#93C5FD";
-          }}
-        >
-          <span>{copied ? "See pricing" : config.ctaLabel}</span>
-          <ArrowRight size={11.5} strokeWidth={1.85} />
-        </a>
 
         <button
           type="button"

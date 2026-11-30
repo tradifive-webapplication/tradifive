@@ -33,8 +33,8 @@ export function useAICoachData(userId: string | undefined) {
   // ── Server-side Credits System ────────────────────────────────────────────
   // Credits are stored in Supabase profiles table, NOT localStorage
   // This prevents client-side tampering via DevTools
-  const [creditsLeft, setCreditsLeft] = useState(10);
-  const [maxCredits, setMaxCredits] = useState(10);
+  const [creditsLeft, setCreditsLeft] = useState(5);
+  const [maxCredits, setMaxCredits] = useState(5);
   const [userPlan, setUserPlan] = useState('starter');
   const [creditsLoading, setCreditsLoading] = useState(false);
 
@@ -46,14 +46,28 @@ export function useAICoachData(userId: string | undefined) {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) return;
 
+      const rawPlan = localStorage.getItem('tradifive_cached_plan') ||
+                      localStorage.getItem('tradifive_selected_plan') || 'starter';
+      const normalizedPlan = (() => {
+        const s = rawPlan.toLowerCase().trim();
+        if (s === 'pro' || s === 'intermediate') return 'pro';
+        if (s === 'elite' || s === 'advanced' || s === 'institutional') return 'elite';
+        return 'starter';
+      })();
+      setUserPlan(normalizedPlan);
+
+      const planCap = normalizedPlan === 'elite' ? 150 : normalizedPlan === 'pro' ? 50 : 5;
+
       // Call server-side RPC to get current credit state
       const { data, error } = await supabase.rpc('get_ai_credits', {
         p_user_id: userId
       });
 
       if (!error && data) {
-        const remaining = data.credits_remaining ?? 10;
-        const max = data.credits_max ?? 10;
+        const rawRemaining = data.credits_remaining ?? planCap;
+        const rawMax = data.credits_max ?? planCap;
+        const max = normalizedPlan === 'starter' ? Math.min(rawMax, 5) : Math.max(rawMax, planCap);
+        const remaining = normalizedPlan === 'starter' ? Math.min(rawRemaining, max) : rawRemaining;
         setCreditsLeft(remaining);
         setMaxCredits(max);
         try {
@@ -63,25 +77,14 @@ export function useAICoachData(userId: string | undefined) {
         } catch (_) {}
       }
 
-      // Also fetch plan for display
-      const rawPlan = localStorage.getItem('tradifive_cached_plan') ||
-                      localStorage.getItem('tradifive_selected_plan') || 'starter';
-      const normalizedPlan = (() => {
-        const s = rawPlan.toLowerCase().trim();
-        if (s === 'pro' || s === 'intermediate') return 'pro';
-        if (s === 'elite' || s === 'advanced') return 'elite';
-        return 'starter';
-      })();
-      setUserPlan(normalizedPlan);
-
     } catch (err) {
       console.error('Error loading AI credits from server:', err);
       // Fallback to plan-based defaults if server unreachable
       const rawPlan = localStorage.getItem('tradifive_cached_plan') || 'starter';
       const s = rawPlan.toLowerCase().trim();
-      const max = s.includes('elite') || s.includes('advanced') ? 150
+      const max = s.includes('elite') || s.includes('advanced') || s.includes('institutional') ? 150
                 : s.includes('pro') || s.includes('intermediate') ? 50
-                : 10;
+                : 5;
       setCreditsLeft(max);
       setMaxCredits(max);
     } finally {

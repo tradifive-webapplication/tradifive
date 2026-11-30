@@ -25,6 +25,7 @@ import {
   CheckCircle2,
   Download,
   QrCode,
+  Clock,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -320,8 +321,8 @@ export default function DownloadAppPublic() {
                     <span className="w-11 h-11 rounded-[14px_6px_14px_6px] bg-white border border-slate-200/90 text-slate-900 flex items-center justify-center shadow-2xs">
                       <Laptop size={20} />
                     </span>
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[10.5px] font-mono font-bold text-emerald-700">
-                      Desktop Live
+                    <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[10.5px] font-mono font-bold text-slate-600">
+                      Coming Soon
                     </span>
                   </div>
 
@@ -334,33 +335,28 @@ export default function DownloadAppPublic() {
 
                   <div className="rounded-xl bg-white border border-slate-200/80 px-3.5 py-2.5 space-y-1.5 mb-6 text-[12px]">
                     <div className="flex items-center justify-between text-slate-600">
-                      <span>macOS Universal</span>
-                      <span className="font-mono font-semibold text-slate-900">.DMG Installer</span>
+                      <span>macOS Universal (.DMG)</span>
+                      <span className="font-mono font-semibold text-slate-500">Coming Soon</span>
                     </div>
                     <div className="flex items-center justify-between text-slate-600">
-                      <span>Windows / Cross-OS</span>
-                      <span className="font-mono font-semibold text-slate-900">Instant Web App</span>
+                      <span>Windows Desktop</span>
+                      <span className="font-mono font-semibold text-slate-500">Coming Soon</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-2.5">
-                  <a
-                    href="/Tradifive_macOS_Installer.dmg"
-                    download
-                    className="tactile-black-pill w-full h-11 rounded-full text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Download size={15} />
-                    <span>Download for macOS</span>
-                  </a>
                   <button
                     type="button"
-                    onClick={handleStart}
-                    className="w-full h-10 rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 transition-colors cursor-pointer"
+                    disabled
+                    className="w-full h-11 rounded-full text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 bg-slate-900/90 text-white/90 cursor-default"
                   >
-                    <span>Open Windows / Web Access</span>
-                    <ArrowRight size={13.5} />
+                    <Clock size={14} />
+                    <span>Coming Soon</span>
                   </button>
+                  <div className="w-full h-10 rounded-full text-[12.5px] font-medium inline-flex items-center justify-center bg-white border border-slate-200 text-slate-500">
+                    macOS &amp; Windows · Coming Soon
+                  </div>
                 </div>
               </motion.div>
 
@@ -386,7 +382,7 @@ export default function DownloadAppPublic() {
                       <Smartphone size={20} />
                     </span>
                     <span className="px-2.5 py-1 rounded-full bg-blue-500/15 border border-blue-400/30 text-[10.5px] font-mono font-bold text-blue-300">
-                      iOS &amp; Android
+                      Coming Soon
                     </span>
                   </div>
 
@@ -397,51 +393,30 @@ export default function DownloadAppPublic() {
                     Check open drawdown rules, review AI debriefs, and stay synced with your channels anywhere you go.
                   </p>
 
-                  {/* Android QR Preview Strip */}
-                  <div className="rounded-xl bg-white/[0.06] border border-white/10 p-3 flex items-center justify-between gap-3 mb-6">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src="/apk_download_qr.png"
-                        alt="Android App QR"
-                        className="w-11 h-11 rounded-lg bg-white p-0.5 object-contain shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-[12px] font-semibold text-white truncate">
-                          Scan for Android APK
-                        </div>
-                        <div className="text-[10.5px] text-slate-400 truncate">
-                          Instant direct mobile build
-                        </div>
-                      </div>
+                  <div className="rounded-xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5 space-y-1.5 mb-6 text-[12px]">
+                    <div className="flex items-center justify-between text-slate-300">
+                      <span>iOS (App Store)</span>
+                      <span className="font-mono font-semibold text-blue-300">Coming Soon</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowQrModal(true)}
-                      className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-semibold text-white inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
-                    >
-                      <QrCode size={12} />
-                      <span>Enlarge</span>
-                    </button>
+                    <div className="flex items-center justify-between text-slate-300">
+                      <span>Android (Play Store &amp; APK)</span>
+                      <span className="font-mono font-semibold text-blue-300">Coming Soon</span>
+                    </div>
                   </div>
                 </div>
 
                 <div className="relative z-10 space-y-2.5">
                   <button
                     type="button"
-                    onClick={handleStart}
-                    className="tactile-blue-pill w-full h-11 rounded-full text-[13.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    disabled
+                    className="tactile-blue-pill w-full h-11 rounded-full text-[13.5px] font-bold inline-flex items-center justify-center gap-2 opacity-90 cursor-default"
                   >
-                    <span>App Store — iOS Early Access</span>
-                    <ArrowRight size={14} />
+                    <Clock size={14} />
+                    <span>Coming Soon</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowQrModal(true)}
-                    className="w-full h-10 rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-2 bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-white transition-colors cursor-pointer"
-                  >
-                    <Smartphone size={14} />
-                    <span>Android Beta &amp; QR Scan</span>
-                  </button>
+                  <div className="w-full h-10 rounded-full text-[12.5px] font-medium inline-flex items-center justify-center bg-white/[0.06] border border-white/12 text-slate-300">
+                    iOS &amp; Android · Coming Soon
+                  </div>
                 </div>
               </motion.div>
 
@@ -458,7 +433,7 @@ export default function DownloadAppPublic() {
                       <Globe size={20} />
                     </span>
                     <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[10.5px] font-mono font-bold text-slate-600">
-                      Zero Install
+                      Coming Soon
                     </span>
                   </div>
 
@@ -472,11 +447,11 @@ export default function DownloadAppPublic() {
                   <div className="rounded-xl bg-white border border-slate-200/80 px-3.5 py-2.5 space-y-1.5 mb-6 text-[12px]">
                     <div className="flex items-center justify-between text-slate-600">
                       <span>Cloud State Sync</span>
-                      <span className="font-mono font-semibold text-emerald-700">Always Active</span>
+                      <span className="font-mono font-semibold text-slate-500">Coming Soon</span>
                     </div>
                     <div className="flex items-center justify-between text-slate-600">
-                      <span>Storage Overhead</span>
-                      <span className="font-mono font-semibold text-slate-900">0 MB Local</span>
+                      <span>Web Terminal</span>
+                      <span className="font-mono font-semibold text-slate-500">Coming Soon</span>
                     </div>
                   </div>
                 </div>
@@ -484,19 +459,15 @@ export default function DownloadAppPublic() {
                 <div className="space-y-2.5">
                   <button
                     type="button"
-                    onClick={handleStart}
-                    className="tactile-blue-pill w-full h-11 rounded-full text-[13.5px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                    disabled
+                    className="tactile-blue-pill w-full h-11 rounded-full text-[13.5px] font-bold inline-flex items-center justify-center gap-2 opacity-90 cursor-default"
                   >
-                    <span>Launch Web App</span>
-                    <ArrowRight size={14} />
+                    <Clock size={14} />
+                    <span>Coming Soon</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleSignIn}
-                    className="w-full h-10 rounded-full text-[13px] font-semibold inline-flex items-center justify-center bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 transition-colors cursor-pointer"
-                  >
-                    Sign In to Existing Account
-                  </button>
+                  <div className="w-full h-10 rounded-full text-[12.5px] font-medium inline-flex items-center justify-center bg-white border border-slate-200 text-slate-500">
+                    Browser App · Coming Soon
+                  </div>
                 </div>
               </motion.div>
             </div>
@@ -984,14 +955,10 @@ export default function DownloadAppPublic() {
                 <span>Create Free Account</span>
                 <ArrowRight size={15} />
               </button>
-              <a
-                href="/Tradifive_macOS_Installer.dmg"
-                download
-                className="h-11 px-6 rounded-full text-[14px] font-semibold inline-flex items-center gap-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 shadow-2xs transition-colors"
-              >
-                <Download size={14} />
-                <span>macOS DMG</span>
-              </a>
+              <span className="h-11 px-6 rounded-full text-[14px] font-semibold inline-flex items-center gap-2 bg-slate-50 border border-slate-200 text-slate-500">
+                <Clock size={14} />
+                <span>Native Apps · Coming Soon</span>
+              </span>
             </div>
           </div>
         </section>

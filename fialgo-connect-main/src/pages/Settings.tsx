@@ -788,8 +788,9 @@ export default function Settings() {
    const [globalUserId, setGlobalUserId] = useState<string>('');
    
    const { creditsLeft, maxCredits } = useAICoachData();
-   const aiCredits = creditsLeft ?? 0;
-   const activeMaxCredits = maxCredits ?? 10;
+   const fallbackMaxCredits = activePlan === 'elite' ? 150 : activePlan === 'pro' ? 50 : 5;
+   const activeMaxCredits = isStarter ? Math.min(maxCredits ?? 5, 5) : (maxCredits ?? fallbackMaxCredits);
+   const aiCredits = Math.min(creditsLeft ?? 0, activeMaxCredits);
 
    // Billing Cards Expand State
    const [starterExpanded, setStarterExpanded] = useState(false);
@@ -3476,57 +3477,54 @@ export default function Settings() {
                                        </h3>
                                        <p className="text-[12px] text-slate-400 dark:text-neutral-500 mt-0.5">
                                           {isStarter
-                                             ? 'TradiFive AI Coach is available on Pro & Elite subscriptions.'
-                                             : `Your ${activePlan === 'elite' ? 'Elite' : 'Pro'} plan includes live trade analysis and coaching bandwidth.`}
+                                             ? 'Standard includes 5 daily AI Coach chats (psychology, lot sizing & risk rules). Live trade review unlocks on Pro.'
+                                             : activePlan === 'elite'
+                                                ? 'Elite includes 150 daily credits, live MT5 trade review, Weekly AI PDF Review, and advanced coaching.'
+                                                : 'Pro includes 50 daily credits with live MT5 trade review & chart screenshot analysis.'}
                                        </p>
                                     </div>
                                  </div>
 
-                                 {!isStarter ? (
-                                    <div className="text-left sm:text-right shrink-0">
-                                       <p className="text-[22px] font-bold text-slate-900 dark:text-white tracking-tight tabular-nums leading-none">
-                                          {aiCredits} <span className="text-[12.5px] font-semibold text-slate-400 dark:text-neutral-500">/ {activeMaxCredits}</span>
-                                       </p>
-                                       <p className="text-[10px] font-bold text-slate-400 dark:text-neutral-500 uppercase tracking-wider mt-1">
-                                          Credits Left
-                                       </p>
-                                    </div>
-                                 ) : (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-white/[0.07] border border-slate-200/80 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-neutral-200 shrink-0 self-start sm:self-center">
-                                       <span className="inline-flex items-center text-slate-600 dark:text-neutral-300">
-                                          <IconlyLock set="curved" primaryColor="currentColor" size={12} stroke="bold" />
-                                       </span>
-                                       <span>Pro &amp; Elite</span>
-                                    </span>
-                                 )}
+                                 <div className="text-left sm:text-right shrink-0">
+                                    <p className="text-[22px] font-bold text-slate-900 dark:text-white tracking-tight tabular-nums leading-none">
+                                       {aiCredits} <span className="text-[12.5px] font-semibold text-slate-400 dark:text-neutral-500">/ {activeMaxCredits}</span>
+                                    </p>
+                                    <p className="text-[10px] font-bold text-slate-400 dark:text-neutral-500 uppercase tracking-wider mt-1">
+                                       Daily Credits Left
+                                    </p>
+                                 </div>
                               </div>
 
-                              {!isStarter && (
-                                 <div className="w-full bg-slate-100 dark:bg-white/[0.06] rounded-full h-2 overflow-hidden">
-                                    <div
-                                       className="bg-slate-900 dark:bg-white h-2 rounded-full transition-all duration-300"
-                                       style={{ width: `${Math.min(100, Math.max(0, (aiCredits / activeMaxCredits) * 100))}%` }}
-                                    />
-                                 </div>
-                              )}
+                              <div className="w-full bg-slate-100 dark:bg-white/[0.06] rounded-full h-2 overflow-hidden">
+                                 <div
+                                    className="bg-slate-900 dark:bg-white h-2 rounded-full transition-all duration-300"
+                                    style={{ width: `${Math.min(100, Math.max(0, (aiCredits / activeMaxCredits) * 100))}%` }}
+                                 />
+                              </div>
 
                               <div className="rounded-2xl bg-slate-50/70 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/[0.07] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                  <div className="min-w-0">
                                     <h4 className="text-[13px] font-bold text-slate-900 dark:text-white">
-                                       {isStarter ? 'Unlock TradiFive AI Coach' : 'Need Higher Daily AI Quota?'}
+                                       {isStarter
+                                          ? 'Need Live Trade Review & 50 Credits/Day?'
+                                          : activePlan === 'elite'
+                                             ? 'Elite Desk AI Bandwidth Active'
+                                             : 'Unlock 150 Credits/Day & Weekly AI PDF Review'}
                                     </h4>
                                     <p className="text-[11.5px] text-slate-400 dark:text-neutral-500 mt-0.5">
                                        {isStarter
-                                          ? 'Upgrade to Pro or Elite to audit live setups, psychology patterns, and weekly trade reviews.'
-                                          : 'Upgrade to Elite for maximum daily prompts and priority model reasoning.'}
+                                          ? 'Upgrade to Pro (50 credits/day + live MT5 trade review) or Elite (150/day + Weekly AI PDF Review).'
+                                          : activePlan === 'elite'
+                                             ? 'Maximum daily AI Coach allocation, live broker reviews, and Weekly AI PDF export enabled.'
+                                             : 'Upgrade to Elite for 150 daily credits, Weekly AI PDF Review exports, and advanced desk coaching.'}
                                     </p>
                                  </div>
                                  <button
                                     type="button"
                                     onClick={() => setActiveTab('subscription')}
-                                    className={`${isStarter ? 'tactile-blue-pill' : 'tactile-black-pill'} h-9 px-4 rounded-full text-[12px] font-bold inline-flex items-center gap-1.5 shrink-0 self-start sm:self-center cursor-pointer`}
+                                    className="tactile-black-pill h-9 px-4 rounded-full text-[12px] font-bold inline-flex items-center gap-1.5 shrink-0 self-start sm:self-center cursor-pointer"
                                  >
-                                    <span>{isStarter ? 'Upgrade' : 'View Plans'}</span>
+                                    <span>{activePlan === 'elite' ? 'Manage Plan' : 'Upgrade Plan'}</span>
                                     <ArrowRight size={13} />
                                  </button>
                               </div>

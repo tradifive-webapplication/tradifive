@@ -17,8 +17,9 @@ export type PlanFeature =
   | 'competitions'        // Trading competitions (Pro+)
   | 'risk_guard_advanced' // Advanced Risk Guard controls (Pro+)
   | 'risk_guard_strategy' // Full strategy-level Risk Guard & lockouts (Elite only)
-  | 'ai_coach_realtime'   // Real-time AI trade feedback (Pro+)
-  | 'ai_coach_deep'       // Deep behavioral analytics (Elite only)
+  | 'ai_coach_realtime'   // Real-time AI trade feedback & live trade review (Pro+)
+  | 'ai_coach_deep'       // Advanced deep chats & quantitative coaching (Elite only)
+  | 'weekly_ai_pdf'       // Weekly AI PDF review export (Elite only)
   | 'notifications_basic' // In-app & browser push alerts (Pro+)
   | 'notifications_instant' // Instant Telegram & WhatsApp alerts (Elite only)
   | 'verified_badge'      // Verified badge & priority feed reach (Elite only)
@@ -98,6 +99,7 @@ const FEATURE_ACCESS: Record<PlanFeature, PlanTier[]> = {
   risk_guard_strategy:   ['elite'],
   ai_coach_realtime:     ['pro', 'elite'],
   ai_coach_deep:         ['elite'],
+  weekly_ai_pdf:         ['elite'],
   notifications_basic:   ['pro', 'elite'],
   notifications_instant: ['elite'],
   verified_badge:        ['elite'],

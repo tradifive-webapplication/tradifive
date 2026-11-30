@@ -22,14 +22,14 @@ BEGIN
   WHERE id = p_user_id;
 
   IF NOT FOUND THEN
-    RETURN jsonb_build_object('credits_remaining', 0, 'credits_max', 10);
+    RETURN jsonb_build_object('credits_remaining', 0, 'credits_max', 5);
   END IF;
 
   -- Treat NULL as an old date using COALESCE
   IF COALESCE(profile_rec.ai_credits_last_reset, '2000-01-01'::date) < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date THEN
-    max_cred := 10;
+    max_cred := 5;
     IF profile_rec.subscription_status IN ('pro', 'intermediate') THEN max_cred := 50;
-    ELSIF profile_rec.subscription_status IN ('elite', 'advanced') THEN max_cred := 150;
+    ELSIF profile_rec.subscription_status IN ('elite', 'advanced', 'institutional') THEN max_cred := 150;
     END IF;
     
     -- IMPORTANT: Actually persist the reset in the database
@@ -43,8 +43,8 @@ BEGIN
   END IF;
 
   RETURN jsonb_build_object(
-    'credits_remaining', COALESCE(profile_rec.ai_credits_remaining, 10),
-    'credits_max', COALESCE(profile_rec.ai_credits_max, 10)
+    'credits_remaining', COALESCE(profile_rec.ai_credits_remaining, 5),
+    'credits_max', COALESCE(profile_rec.ai_credits_max, 5)
   );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -69,11 +69,11 @@ BEGIN
   -- Reset credits if it's a new day or NULL (Indian Time)
   IF COALESCE(profile_rec.ai_credits_last_reset, '2000-01-01'::date) < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date THEN
     DECLARE
-      max_cred INTEGER := 10;
+      max_cred INTEGER := 5;
     BEGIN
       IF profile_rec.subscription_status IN ('pro', 'intermediate') THEN
         max_cred := 50;
-      ELSIF profile_rec.subscription_status IN ('elite', 'advanced') THEN
+      ELSIF profile_rec.subscription_status IN ('elite', 'advanced', 'institutional') THEN
         max_cred := 150;
       END IF;
 
@@ -96,7 +96,7 @@ BEGIN
 
   -- Atomically decrement using COALESCE for safety
   UPDATE public.profiles
-  SET ai_credits_remaining = COALESCE(ai_credits_remaining, 10) - 1
+  SET ai_credits_remaining = COALESCE(ai_credits_remaining, 5) - 1
   WHERE id = p_user_id
   RETURNING ai_credits_remaining INTO new_credits;
 
