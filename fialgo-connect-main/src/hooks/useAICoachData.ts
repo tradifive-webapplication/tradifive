@@ -66,8 +66,25 @@ export function useAICoachData(userId: string | undefined) {
       if (!error && data) {
         const rawRemaining = data.credits_remaining ?? planCap;
         const rawMax = data.credits_max ?? planCap;
-        const max = normalizedPlan === 'starter' ? Math.min(rawMax, 5) : Math.max(rawMax, planCap);
-        const remaining = normalizedPlan === 'starter' ? Math.min(rawRemaining, max) : rawRemaining;
+        // Translate legacy 10-credit Standard cap -> 5 cleanly while keeping booster packs (>10)
+        let max = planCap;
+        let remaining = rawRemaining;
+        if (normalizedPlan === 'starter') {
+          if (rawMax === 10) {
+            const usedToday = Math.max(0, 10 - rawRemaining);
+            max = 5;
+            remaining = Math.max(0, 5 - usedToday);
+          } else if (rawMax > 10) {
+            max = rawMax;
+            remaining = Math.max(0, rawRemaining);
+          } else {
+            max = 5;
+            remaining = Math.min(Math.max(0, rawRemaining), 5);
+          }
+        } else {
+          max = Math.max(rawMax, planCap);
+          remaining = Math.max(0, rawRemaining);
+        }
         setCreditsLeft(remaining);
         setMaxCredits(max);
         try {
@@ -95,13 +112,43 @@ export function useAICoachData(userId: string | undefined) {
   useEffect(() => {
     if (userId) {
       loadCreditsFromServer();
-      // Reload credits when plan updates
+      const handleCreditsEvent = (e: Event) => {
+        const detail = (e as CustomEvent)?.detail;
+        if (typeof detail?.creditsRemaining === 'number') {
+          setCreditsLeft(detail.creditsRemaining);
+        }
+        if (typeof detail?.creditsMax === 'number') {
+          setMaxCredits(detail.creditsMax);
+        }
+      };
+      // Reload credits when plan updates & sync live between Mini Coach and Full AI Coach
       window.addEventListener('tradifive_profile_update', loadCreditsFromServer);
+      window.addEventListener('tradifive_credits_updated', handleCreditsEvent);
       return () => {
         window.removeEventListener('tradifive_profile_update', loadCreditsFromServer);
+        window.removeEventListener('tradifive_credits_updated', handleCreditsEvent);
       };
     }
   }, [userId, loadCreditsFromServer]);
+
+  // Synchronize exact server remaining/max credits across all open coach instances & header
+  const syncCredits = useCallback((remaining: number, max?: number) => {
+    setCreditsLeft(remaining);
+    if (typeof max === 'number' && max > 0) {
+      setMaxCredits(max);
+    }
+    try {
+      localStorage.setItem('tradifive_ai_credits_remaining', String(remaining));
+      if (typeof max === 'number' && max > 0) {
+        localStorage.setItem('tradifive_ai_credits_max', String(max));
+      }
+      window.dispatchEvent(
+        new CustomEvent('tradifive_credits_updated', {
+          detail: { creditsRemaining: remaining, ...(typeof max === 'number' ? { creditsMax: max } : {}) },
+        })
+      );
+    } catch (_) {}
+  }, []);
 
   // ── Consume credit server-side (called by the AI proxy Edge Function itself)
   // The ai-proxy Edge Function already calls consume_ai_credit() atomically.
@@ -326,6 +373,7 @@ export function useAICoachData(userId: string | undefined) {
     maxCredits,
     userPlan,
     consumeCredit,
+    syncCredits,
     addCredits,
     refreshCredits,
   };
