@@ -318,8 +318,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 405, { error: 'Method not allowed' });
   }
 
-  const { admin, url, anonKey, hasServiceRole } = getSupabaseClients();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const { admin, url, anonKey, hasServiceRole, serviceRoleKey } = getSupabaseClients();
   if (!admin || !hasServiceRole || !serviceRoleKey) {
     return sendJson(res, 500, {
       error: 'Authentication server is missing required Supabase service credentials.',

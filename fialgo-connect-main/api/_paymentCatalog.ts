@@ -171,7 +171,13 @@ export function getSupabaseClients() {
     }) || '';
 
   if (!url || !matchingAnon) {
-    return { admin: null as SupabaseClient | null, url: '', anonKey: '', hasServiceRole: false };
+    return {
+      admin: null as SupabaseClient | null,
+      url: '',
+      anonKey: '',
+      hasServiceRole: false,
+      serviceRoleKey: '',
+    };
   }
 
   const admin = createClient(url, matchingServiceRole || matchingAnon, {
@@ -183,6 +189,7 @@ export function getSupabaseClients() {
     url,
     anonKey: matchingAnon,
     hasServiceRole: Boolean(matchingServiceRole),
+    serviceRoleKey: matchingServiceRole,
   };
 }
 

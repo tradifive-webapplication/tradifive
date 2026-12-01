@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { getSupabaseClients } from './_paymentCatalog.js';
 
 export type CoachPlanTier = 'starter' | 'pro' | 'elite';
 
@@ -29,9 +30,7 @@ export function getTodayISTDate(): string {
 }
 
 function getScopedUserClient(userToken?: string) {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const anonKey =
-    process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const { url, anonKey } = getSupabaseClients();
   if (!url || !anonKey || !userToken) return null;
   return createClient(url, anonKey, {
     global: { headers: { Authorization: `Bearer ${userToken}` } },
