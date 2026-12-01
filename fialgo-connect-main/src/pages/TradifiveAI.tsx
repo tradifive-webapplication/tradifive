@@ -1435,9 +1435,9 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
         <div className="w-full max-w-2xl mx-auto text-center flex flex-col items-center justify-center space-y-6 pb-6">
           <div className="space-y-2.5 flex flex-col items-center">
             <motion.div
-              initial={{ opacity: 0, scale: 0.85 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.35, ease: "easeOut" }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
               className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/70 dark:border-blue-500/25 flex items-center justify-center text-blue-600 dark:text-blue-400 shadow-xs mb-1"
             >
               <Sparkles size={20} strokeWidth={2.2} />
@@ -2056,6 +2056,9 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
               systemInstruction={liveSystemInstruction}
               initialMessages={assistantSeedMessages}
               welcomeComponent={CoachWelcome}
+              creditsRemaining={creditsLeft}
+              creditsMax={maxCredits}
+              onQuotaReached={(limit) => syncCredits(0, limit)}
               onTurnComplete={handleAssistantTurnComplete}
               onError={handleAssistantError}
               autoSendPrompt={pendingAutoPrompt}

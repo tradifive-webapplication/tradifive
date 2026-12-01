@@ -4,6 +4,7 @@ import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
 import { lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from "ai";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { supabase } from "@/lib/supabase";
+import { createQuotaAwareChatFetch, parseQuotaLimitText } from "@/lib/aiCoachQuotaStream";
 
 export interface AssistantSeedMessage {
   id?: string;
@@ -28,6 +29,12 @@ export interface AssistantProps {
   autoSendPrompt?: string | null;
   /** Called right after `autoSendPrompt` has been dispatched */
   onAutoSendConsumed?: () => void;
+  /** Live credit balance so exhausted state shows calm in-chat explanation without network/error flicker */
+  creditsRemaining?: number;
+  /** Maximum daily credit quota */
+  creditsMax?: number;
+  /** Called if a turn was answered with an out-of-credits explanation */
+  onQuotaReached?: (limit: number) => void;
   /** Optional container class overrides */
   className?: string;
 }
@@ -83,10 +90,19 @@ export function Assistant({
   onError,
   autoSendPrompt,
   onAutoSendConsumed,
+  creditsRemaining,
+  creditsMax,
+  onQuotaReached,
   className = "h-full w-full",
 }: AssistantProps) {
   const systemRef = useRef(systemInstruction);
   systemRef.current = systemInstruction;
+
+  const creditsRef = useRef({ creditsLeft: creditsRemaining, maxCredits: creditsMax });
+  creditsRef.current = { creditsLeft: creditsRemaining, maxCredits: creditsMax };
+
+  const onQuotaReachedRef = useRef(onQuotaReached);
+  onQuotaReachedRef.current = onQuotaReached;
 
   const onTurnCompleteRef = useRef(onTurnComplete);
   onTurnCompleteRef.current = onTurnComplete;
@@ -100,6 +116,10 @@ export function Assistant({
     () =>
       new AssistantChatTransport({
         api: "/api/chat",
+        fetch: createQuotaAwareChatFetch(
+          () => creditsRef.current,
+          (limit) => onQuotaReachedRef.current?.(limit),
+        ),
         headers: async () => {
           const { data } = await supabase.auth.getSession();
           const token = data?.session?.access_token;
@@ -120,6 +140,7 @@ export function Assistant({
       if (isAbort || isError) return;
       const assistantText = extractMessageText(message);
       if (!assistantText.trim()) return;
+      if (parseQuotaLimitText(assistantText).isQuotaReply) return;
       const lastUser = [...messages].reverse().find((m) => m.role === "user");
       const userText = extractMessageText(lastUser);
       onTurnCompleteRef.current?.({ userText, assistantText });

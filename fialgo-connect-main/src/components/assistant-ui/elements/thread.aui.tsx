@@ -24,6 +24,7 @@ import {
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { QuotaBanner, getNextISTMidnight } from "@/components/assistant-ui/elements/quota-banner";
+import { parseQuotaLimitText } from "@/lib/aiCoachQuotaStream";
 import { paper } from "@/components/assistant-ui/elements/surfaces";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -756,6 +757,30 @@ const MessageError: FC = () => {
   );
 };
 
+const AssistantQuotaNotice: FC = () => {
+  const parts = useAuiState((s) => s.message.parts);
+  const fullText = parts
+    .filter((p): p is { type: "text"; text: string } => p.type === "text" && typeof p.text === "string")
+    .map((p) => p.text)
+    .join("");
+  const meta = parseQuotaLimitText(fullText);
+  if (!meta.isQuotaReply) return null;
+
+  return (
+    <div className="mt-3">
+      <QuotaBanner
+        used={meta.limit}
+        limit={meta.limit}
+        unit="messages"
+        resetsIn={formatDistanceToNowStrict(getNextISTMidnight())}
+        upgradeLabel="Upgrade"
+        onUpgrade={() => window.location.assign("/upgrade")}
+        className="max-w-sm"
+      />
+    </div>
+  );
+};
+
 const AssistantMessage: FC = () => {
   const {
     Indicator,
@@ -774,7 +799,7 @@ const AssistantMessage: FC = () => {
     <MessagePrimitive.Root
       data-slot="aui_assistant-message-root"
       data-role="assistant"
-      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="fade-in animate-in relative pb-2 duration-150"
     >
       <div
         data-slot="aui_assistant-message-content"
@@ -852,6 +877,7 @@ const AssistantMessage: FC = () => {
             }
           }}
         </MessagePrimitive.GroupedParts>
+        <AssistantQuotaNotice />
         <MessageError />
       </div>
 
@@ -967,7 +993,7 @@ const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
-      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
+      className="fade-in animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [&:where(>*)]:col-start-2"
       data-role="user"
     >
       <UserMessageAttachments />

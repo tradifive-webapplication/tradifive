@@ -23,6 +23,7 @@ import { DEMO_JOURNAL_ENTRIES } from '@/utils/demoData';
 import { useMarket } from '@/contexts/MarketContext';
 import { APP_WALKTHROUGH_CONTENT } from '@/utils/WalkthroughData';
 import { buildCoachSystemInstruction } from '@/utils/aiCoachPrompt';
+import { createQuotaAwareChatFetch, parseQuotaLimitText } from '@/lib/aiCoachQuotaStream';
 
 interface FloatingAICoachProps {
   isOpen: boolean;
@@ -226,6 +227,10 @@ export default function FloatingAICoach({
     () =>
       new AssistantChatTransport({
         api: '/api/chat',
+        fetch: createQuotaAwareChatFetch(
+          () => creditsRef.current,
+          (limit) => syncCredits(0, limit)
+        ),
         headers: async () => {
           const { data } = await supabase.auth.getSession();
           const token = data?.session?.access_token;
@@ -233,7 +238,7 @@ export default function FloatingAICoach({
         },
         body: () => ({ systemInstruction: systemRef.current }),
       }),
-    []
+    [syncCredits]
   );
 
   const runtime = useChatRuntime({
@@ -243,6 +248,7 @@ export default function FloatingAICoach({
       if (isAbort || isError) return;
       const assistantText = extractMessageText(message);
       if (!assistantText.trim()) return;
+      if (parseQuotaLimitText(assistantText).isQuotaReply) return;
       const lastUser = [...messages].reverse().find((m) => m.role === 'user');
       const userText = extractMessageText(lastUser);
 
