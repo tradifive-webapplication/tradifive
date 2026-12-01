@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { usePlan } from '@/hooks/usePlan';
-import { deployMetaApiAccount, syncMetaApiAccount } from '@/lib/metaapiSync';
+import { deployMetaApiAccount, waitForMetaApiInitialSync } from '@/lib/metaapiSync';
 import { toast } from 'sonner';
 
 export const MT5Connector: React.FC = () => {
@@ -44,7 +44,8 @@ export const MT5Connector: React.FC = () => {
         const { count } = await supabase
           .from('mt5_accounts')
           .select('id', { count: 'exact', head: true })
-          .eq('user_id', session.user.id);
+          .eq('user_id', session.user.id)
+          .eq('is_connected', true);
         if ((count ?? 0) >= brokerAccountLimit) {
           toast.error('Account Limit Reached', {
             description: plan === 'pro'
@@ -68,14 +69,17 @@ export const MT5Connector: React.FC = () => {
       toast.success('MT5 Account Connected', {
         description:
           deployResult?.warning ||
-          'Syncing live balance, open positions, and trade history into Journal & Risk Guard...',
+          'Cloud terminal booting (~15-30s). Syncing balance, positions, and trades automatically...',
       });
 
-      // Trigger initial non-blocking sync and retry briefly if terminal is warming up
-      syncMetaApiAccount(session?.user?.id).catch(() => {});
-      setTimeout(() => {
-        syncMetaApiAccount(session?.user?.id).catch(() => {});
-      }, 8000);
+      // Poll across container warmup window so balance & trades land automatically
+      waitForMetaApiInitialSync(session?.user?.id, {
+        onReady: () => {
+          toast.success('MT5 Live Sync Ready', {
+            description: 'Account balance and trade history are now synced to your Journal.',
+          });
+        },
+      }).catch(() => {});
     } catch (err: any) {
       toast.error('Sync Failed', {
         description: err.message || 'Please verify your credentials or server name.',

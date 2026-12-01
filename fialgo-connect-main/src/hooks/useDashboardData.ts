@@ -92,6 +92,7 @@ export function useDashboardData() {
           .from('mt5_accounts')
           .select('id, metaapi_account_id')
           .eq('user_id', session.user.id)
+          .eq('is_connected', true)
           .limit(3);
 
         if (mt5Rows && mt5Rows.some((r: any) => r.metaapi_account_id)) {

@@ -118,7 +118,8 @@ export default function BrokerConnect() {
                             const { count } = await supabase
                               .from('mt5_accounts')
                               .select('id', { count: 'exact', head: true })
-                              .eq('user_id', session.user.id);
+                              .eq('user_id', session.user.id)
+                              .eq('is_connected', true);
                             if ((count ?? 0) >= brokerAccountLimit) {
                               toast.error("MT5 Account Limit Reached", {
                                 description: plan === 'pro'

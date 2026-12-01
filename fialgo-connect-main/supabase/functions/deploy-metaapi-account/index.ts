@@ -75,7 +75,7 @@ serve(async (req) => {
       } else {
         const registrationPayload = {
           name: `Tradifive-${accountNumber}`,
-          type: 'cloud-g1',
+          type: 'cloud-g2',
           login: String(accountNumber),
           password: masterPassword,
           server: brokerServer,

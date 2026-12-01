@@ -14,6 +14,7 @@ import { Lock as IconlyLock } from "react-iconly";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { usePlan } from "@/hooks/usePlan";
+import { deployMetaApiAccount, waitForMetaApiInitialSync } from "@/lib/metaapiSync";
 import mt5Logo from "@/assets/mt5-logo.jpg";
 
 interface ConnectBrokerTopDrawerProps {
@@ -71,128 +72,49 @@ export default function ConnectBrokerTopDrawer({
     }
 
     setIsSubmitting(true);
-    const toastId = toast.loading("Connecting to MT5 via MetaAPI...", {
-      description: `Authenticating with ${cleanServer} (takes ~10-20s)...`,
+    const toastId = toast.loading("Connecting to MT5 via MetaAPI Cloud G2...", {
+      description: `Authenticating with ${cleanServer} (takes ~15-30s)...`,
     });
 
     try {
-      // 1. Get current Supabase user if session exists
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { session } } = await supabase.auth.getSession();
+      const user = session?.user;
 
-      // 2. Trigger MetaAPI account deployment via /api/deploy-metaapi (Vercel serverless) with fallback to Supabase Edge Function
-      let deployed = false;
-      let deployData: any = null;
-      let errMsg = "";
+      if (user?.id) {
+        const { count } = await supabase
+          .from("mt5_accounts")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .eq("is_connected", true);
 
-      try {
-        const res = await fetch("/api/deploy-metaapi", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            accountNumber: cleanAccount,
-            masterPassword: cleanPassword,
-            brokerServer: cleanServer,
-            purpose: "risk_journal",
-            userId: user?.id,
-          }),
-        });
-
-        if (res.ok) {
-          deployData = await res.json();
-          deployed = true;
-        } else if (res.status !== 404) {
-          const errBody = await res.json().catch(() => ({}));
-          errMsg = errBody.error || errBody.message || "MetaAPI rejected broker credentials.";
-        }
-      } catch (fetchErr) {
-        console.warn("/api/deploy-metaapi not directly available, checking Supabase function:", fetchErr);
-      }
-
-      // If Vercel API returned 404 (e.g. running local Vite dev server without Vercel CLI), try Supabase Edge Function
-      if (!deployed && !errMsg) {
-        const { data, error } = await supabase.functions.invoke("deploy-metaapi-account", {
-          body: {
-            accountNumber: cleanAccount,
-            masterPassword: cleanPassword,
-            brokerServer: cleanServer,
-            purpose: "risk_journal",
-            userId: user?.id,
-          },
-        });
-
-        if (error) {
-          let edgeErr = error.message;
-          try {
-            if ((error as any).context) {
-              const errBody = await (error as any).context.json();
-              if (errBody?.error) edgeErr = errBody.error;
-            }
-          } catch {
-            // Ignore malformed error body
-          }
-
-          if (edgeErr.includes("Failed to send a request") || edgeErr.includes("404")) {
-            edgeErr = "Unable to connect to MT5 bridge. Please check your MT5 login, server name, and password.";
-          }
-          errMsg = edgeErr;
-        } else {
-          deployed = true;
-          deployData = data;
+        if ((count ?? 0) >= brokerAccountLimit) {
+          toast.dismiss(toastId);
+          toast.error("MT5 Account Limit Reached", {
+            description:
+              brokerAccountLimit === 1
+                ? "Pro allows 1 live MT5 account. Disconnect your current account or upgrade to Elite (up to 3 accounts)."
+                : `Your plan allows up to ${brokerAccountLimit} live MT5 accounts.`,
+          });
+          setIsSubmitting(false);
+          return;
         }
       }
+
+      const deployData = await deployMetaApiAccount({
+        accountNumber: cleanAccount,
+        masterPassword: cleanPassword,
+        brokerServer: cleanServer,
+        purpose: "risk_journal",
+      });
 
       toast.dismiss(toastId);
 
-      if (!deployed && errMsg) {
-        toast.error("Broker Connection Failed", {
-          description: errMsg,
-          duration: 9000,
-        });
-        setIsSubmitting(false);
-        return;
-      }
-
-      // Also upsert to local Supabase mt5_accounts if user exists
-      if (user) {
-        try {
-          await supabase.from("mt5_accounts").upsert({
-            user_id: user.id,
-            account_number: cleanAccount,
-            broker_server: cleanServer,
-            server: cleanServer,
-            broker: cleanServer.split("-")[0] || "MT5",
-            connection_status: "deployed",
-            is_connected: true,
-            is_active: true,
-            updated_at: new Date().toISOString()
-          }, { onConflict: "user_id" });
-        } catch (dbErr) {
-          console.warn("Supabase local upsert notice:", dbErr);
-        }
-      }
-
-      // 3. Cache connection in localStorage for instant UI responsiveness
+      // Cache connection in localStorage for instant UI responsiveness
       localStorage.setItem("tradifive_broker_connected", "true");
       localStorage.setItem("tradifive_cached_account_number", cleanAccount);
-      localStorage.setItem("tradifive_broker_name", cleanServer.split("-")[0] || "MT5");
+      localStorage.setItem("tradifive_broker_name", cleanServer.split(/[-_.]/)[0] || "MT5");
       localStorage.setItem("tradifive_broker_server", cleanServer);
       window.dispatchEvent(new Event("tradifive_broker_connected_update"));
-
-      // 4. Trigger initial trade and equity sync from MetaAPI
-      try {
-        await fetch("/api/sync-metaapi", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ accountNumber: cleanAccount, userId: user?.id }),
-        }).catch(() => {});
-        try {
-          await supabase.functions.invoke("sync-metaapi-trades");
-        } catch {
-          // Non-fatal background sync error
-        }
-      } catch (syncErr) {
-        console.warn("Background sync initial invocation:", syncErr);
-      }
 
       if (deployData?.warning) {
         toast.warning("MetaAPI Connected (Top-Up Required)", {
@@ -200,17 +122,27 @@ export default function ConnectBrokerTopDrawer({
           duration: 12000,
         });
       } else {
-        toast.success("Broker Connected & Synced!", {
-          description: `Connected to ${cleanServer} (Account: ${cleanAccount}). Trades & balance are syncing.`,
+        toast.success("MT5 Account Connected!", {
+          description: `Booting ${cleanServer} (#${cleanAccount}). Live balance & trades will sync automatically in ~20-30s.`,
         });
+        // Poll across initial warmup window until MetaAPI node reaches CONNECTED
+        waitForMetaApiInitialSync(user?.id, {
+          onReady: () => {
+            if (onConnected) onConnected();
+            toast.success("MT5 Live Sync Complete", {
+              description: "Balance, positions, and closed trades are synced.",
+            });
+          },
+        }).catch(() => {});
       }
 
       if (onConnected) onConnected();
       onClose();
     } catch (err: any) {
-      toast.error("Connection Error", {
-        description: err?.message || "Failed to communicate with MT5 bridge.",
-        duration: 8000,
+      toast.dismiss(toastId);
+      toast.error("Broker Connection Failed", {
+        description: err?.message || "Please verify your MT5 login, master password, and exact server name.",
+        duration: 9000,
       });
     } finally {
       setIsSubmitting(false);

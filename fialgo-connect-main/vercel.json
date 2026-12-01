@@ -1,6 +1,12 @@
 {
   "framework": "vite",
   "outputDirectory": "dist",
+  "crons": [
+    {
+      "path": "/api/sync-metaapi?action=auto_sleep",
+      "schedule": "0 20 * * *"
+    }
+  ],
   "rewrites": [
     { "source": "/api/economic-calendar", "destination": "https://nfs.faireconomy.media/ff_calendar_thisweek.json" },
     { "source": "/api/market-quote/:symbol", "destination": "https://query1.finance.yahoo.com/v8/finance/chart/:symbol?interval=1d&range=5d" },

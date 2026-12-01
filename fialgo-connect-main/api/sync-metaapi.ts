@@ -8,6 +8,7 @@ import {
 import { dispatchUserAlert } from './_alertsHelper.js';
 
 const PROVISIONING_BASE = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
+const AUTO_SLEEP_IDLE_MS = 8 * 60 * 60 * 1000; // 8 hours (exceeds 6.6h MetaAPI deploy break-even)
 
 function getClientApiBase(region?: string | null) {
   const clean = (region || '').trim();
@@ -28,6 +29,108 @@ async function fetchJsonSafe(url: string, token: string, init?: RequestInit) {
   return { ok: res.ok, status: res.status, data };
 }
 
+/**
+ * Automatic cost-control standby sweep: puts idle deployed MT5 accounts into
+ * MetaAPI UNDEPLOYED state when the user has 0 live open positions AND no trade
+ * activity in the past 8+ hours. Keeps `is_connected: true` so the user's next
+ * visit seamlessly wakes the container via sync-metaapi.
+ */
+async function runAutoSleepSweep(metaApiToken: string) {
+  const { admin, hasServiceRole } = getSupabaseClients();
+  if (!admin || !hasServiceRole) {
+    return { skipped: true, reason: 'Service role missing for auto-sleep sweep' };
+  }
+
+  const { data: activeRows, error } = await admin
+    .from('mt5_accounts')
+    .select('id, user_id, account_number, metaapi_account_id, created_at')
+    .eq('is_connected', true)
+    .not('metaapi_account_id', 'is', null);
+
+  if (error || !activeRows || activeRows.length === 0) {
+    return { checked: 0, slept: 0 };
+  }
+
+  const cutoffMs = Date.now() - AUTO_SLEEP_IDLE_MS;
+  let checked = 0;
+  let slept = 0;
+
+  for (const row of activeRows as any[]) {
+    const metaAccountId = String(row.metaapi_account_id || '').trim();
+    if (!metaAccountId) continue;
+    checked++;
+
+    try {
+      // 1. Check DB open positions first (never sleep while user has open positions)
+      const { count: dbOpenCount } = await admin
+        .from('trades')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', row.user_id)
+        .eq('source', 'metaapi')
+        .is('closed_at', null);
+
+      if ((dbOpenCount ?? 0) > 0) continue;
+
+      // 2. Check recent trade timestamps & account creation grace window
+      const { data: recentTrade } = await admin
+        .from('trades')
+        .select('closed_at, opened_at, created_at')
+        .eq('user_id', row.user_id)
+        .eq('source', 'metaapi')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const latestActivityStr =
+        (recentTrade as any)?.closed_at ||
+        (recentTrade as any)?.opened_at ||
+        (recentTrade as any)?.created_at ||
+        row.created_at;
+
+      const latestMs = latestActivityStr ? Date.parse(latestActivityStr) : 0;
+      if (!latestMs || latestMs > cutoffMs) continue;
+
+      // 3. Verify live MetaAPI state and live open positions before sleeping
+      const { ok: accOk, data: accountData } = await fetchJsonSafe(
+        `${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}`,
+        metaApiToken
+      );
+      if (!accOk || !accountData || accountData.state !== 'DEPLOYED') continue;
+
+      if (accountData.connectionStatus === 'CONNECTED') {
+        const clientBase = getClientApiBase(accountData.region);
+        const { ok: posOk, data: positions } = await fetchJsonSafe(
+          `${clientBase}/users/current/accounts/${metaAccountId}/positions`,
+          metaApiToken
+        );
+        if (!posOk || (Array.isArray(positions) && positions.length > 0)) {
+          continue;
+        }
+      }
+
+      const undeployRes = await fetch(
+        `${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}/undeploy`,
+        {
+          method: 'POST',
+          headers: { 'auth-token': metaApiToken },
+        }
+      );
+
+      if (undeployRes.ok || undeployRes.status === 204) {
+        slept++;
+        await admin
+          .from('mt5_accounts')
+          .update({ connection_status: 'pending' } as any)
+          .eq('id', row.id);
+      }
+    } catch (err) {
+      console.warn(`Auto-sleep check skipped for ${metaAccountId}:`, err);
+    }
+  }
+
+  return { checked, slept };
+}
+
 export default async function handler(req: VercelRequest | any, res: VercelResponse | any) {
   applyCorsHeaders(req, res);
 
@@ -37,13 +140,30 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return res.end();
   }
 
-  if (req.method !== 'POST') {
-    return sendJson(res, 405, { error: 'Method not allowed. Only POST is supported.' });
-  }
-
-  const metaApiToken = process.env.META_API_TOKEN;
+  const metaApiToken = (process.env.META_API_TOKEN || '').trim();
   if (!metaApiToken) {
     return sendJson(res, 500, { error: 'META_API_TOKEN not configured on server.' });
+  }
+
+  // Cron-triggered automatic idle sleep sweep
+  const queryAction = String(req?.query?.action || '').toLowerCase();
+  if (req.method === 'GET' && queryAction === 'auto_sleep') {
+    const cronSecret = (process.env.CRON_SECRET || '').trim();
+    const authHeader = req?.headers?.authorization || req?.headers?.Authorization || '';
+    const isVercelCron = Boolean(req?.headers?.['x-vercel-cron']);
+    const isAuthorized =
+      (cronSecret && authHeader === `Bearer ${cronSecret}`) || (!cronSecret && isVercelCron);
+
+    if (!isAuthorized) {
+      return sendJson(res, 401, { error: 'Unauthorized cron invocation.' });
+    }
+
+    const sweep = await runAutoSleepSweep(metaApiToken);
+    return sendJson(res, 200, { success: true, ...sweep });
+  }
+
+  if (req.method !== 'POST') {
+    return sendJson(res, 405, { error: 'Method not allowed. Only POST is supported.' });
   }
 
   const auth = await authenticateBearerUser(req);
@@ -55,16 +175,19 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   const dbClient = hasServiceRole && admin ? admin : auth.userClient;
 
   try {
+    // Only sync explicitly connected accounts so disconnected ones never auto-wake
     const { data: accounts, error: accError } = await dbClient
       .from('mt5_accounts')
       .select('*')
-      .eq('user_id', auth.user.id);
+      .eq('user_id', auth.user.id)
+      .eq('is_connected', true);
 
     if (accError) throw accError;
     if (!accounts || accounts.length === 0) {
       return sendJson(res, 200, {
         success: true,
-        message: 'No MT5 accounts linked for this user.',
+        ready: true,
+        message: 'No active MT5 accounts linked for this user.',
         results: [],
       });
     }
@@ -74,6 +197,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     let latestEquity: number | null = null;
     let totalOpenSynced = 0;
     let totalClosedSynced = 0;
+    let allReady = true;
 
     for (const account of accounts as any[]) {
       const metaAccountId = account.metaapi_account_id;
@@ -90,41 +214,53 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         );
 
         if (!accOk || !accountData) {
+          allReady = false;
           syncResults.push({ id: account.id, status: 'failed', reason: 'Unable to fetch MetaAPI account status' });
           continue;
         }
 
-        if (accountData.state === 'UNDEPLOYED') {
+        if (accountData.state === 'UNDEPLOYED' || accountData.state === 'UNDEPLOYING') {
+          allReady = false;
           await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}/deploy`, {
             method: 'POST',
             headers: { 'auth-token': metaApiToken },
           }).catch(() => {});
           await dbClient
             .from('mt5_accounts')
-            .update({ connection_status: 'deploying', is_connected: false } as any)
+            .update({ connection_status: 'pending' } as any)
             .eq('id', account.id);
-          syncResults.push({ id: account.id, status: 'deploying', reason: 'Deploying MT5 terminal node' });
+          syncResults.push({
+            id: account.id,
+            status: 'deploying',
+            accountState: accountData.state,
+            reason: 'Waking MT5 terminal node from standby',
+          });
           continue;
         }
 
         if (accountData.state !== 'DEPLOYED') {
+          allReady = false;
           syncResults.push({
             id: account.id,
-            status: 'skipped',
-            reason: `Account state is ${accountData.state}`,
+            status: 'deploying',
+            accountState: accountData.state,
+            reason: `Booting MT5 node (${accountData.state})`,
           });
           continue;
         }
 
         if (accountData.connectionStatus !== 'CONNECTED') {
+          allReady = false;
           await dbClient
             .from('mt5_accounts')
-            .update({ connection_status: 'connecting', is_connected: false } as any)
+            .update({ connection_status: 'pending' } as any)
             .eq('id', account.id);
           syncResults.push({
             id: account.id,
-            status: 'skipped',
-            reason: `Broker connection is ${accountData.connectionStatus || 'connecting'}`,
+            status: 'connecting',
+            accountState: accountData.state,
+            connectionStatus: accountData.connectionStatus || 'CONNECTING',
+            reason: `Connecting to broker server (${accountData.connectionStatus || 'CONNECTING'})`,
           });
           continue;
         }
@@ -233,9 +369,8 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           const isPartialOrStillOpen =
             Boolean(posId) &&
             (liveOpenTickets.has(posId) || (outCountByPosition.get(posId) || 0) > 1);
-          const ticket = isPartialOrStillOpen && dealId
-            ? `${posId}:${dealId}`
-            : String(posId || dealId).trim();
+          const ticket =
+            isPartialOrStillOpen && dealId ? `${posId}:${dealId}` : String(posId || dealId).trim();
           if (!ticket) continue;
 
           const entryDeal = posId ? entryByPosition.get(posId) : null;
@@ -303,7 +438,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           }
         }
 
-        // 6. Safe write by matching existing tickets (does not assume UNIQUE index on trades.ticket)
+        // 6. Safe write by matching existing tickets
         if (tradeRowsToUpsert.length > 0) {
           const tickets = tradeRowsToUpsert.map((r) => r.ticket);
           const { data: existingTrades } = await dbClient
@@ -369,10 +504,13 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         syncResults.push({
           id: account.id,
           status: 'success',
+          accountState: 'DEPLOYED',
+          connectionStatus: 'CONNECTED',
           openPositions: openPositions.length,
           closedDeals: totalClosedSynced,
         });
       } catch (err: any) {
+        allReady = false;
         console.error(`MetaAPI sync failure for account ${account.id}:`, err);
         syncResults.push({ id: account.id, status: 'failed', reason: err?.message || 'Sync error' });
       }
@@ -391,7 +529,8 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
     return sendJson(res, 200, {
       success: true,
-      message: 'MetaAPI sync completed',
+      ready: allReady,
+      message: allReady ? 'MetaAPI sync completed' : 'MT5 terminal warming up',
       openPositions: totalOpenSynced,
       closedDeals: totalClosedSynced,
       results: syncResults,

@@ -9,7 +9,7 @@ export interface DeployMt5Payload {
 }
 
 /**
- * Connects & deploys an MT5 account via MetaAPI (/api/deploy-metaapi primary,
+ * Connects & deploys an MT5 account via MetaAPI Cloud G2 (/api/deploy-metaapi primary,
  * with Supabase Edge Function fallback for Electron/offline builds).
  */
 export async function deployMetaApiAccount(payload: DeployMt5Payload) {
@@ -25,7 +25,7 @@ export async function deployMetaApiAccount(payload: DeployMt5Payload) {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, action: 'deploy' }),
       });
 
       if (res.status !== 404) {
@@ -57,11 +57,85 @@ export async function deployMetaApiAccount(payload: DeployMt5Payload) {
     try {
       const errorData = await (error as any).context?.json?.();
       if (errorData?.error) msg = errorData.error;
-    } catch {}
+    } catch {
+      // Ignore unparseable edge error payload
+    }
     throw new Error(msg);
   }
 
   return data;
+}
+
+/**
+ * Disconnects user's MT5 account cleanly, immediately undeploying its MetaAPI
+ * container so idle cloud charges stop and the user's Pro/Elite slot is freed.
+ */
+export async function disconnectMetaApiAccount(options?: {
+  accountNumber?: string;
+  accountRowId?: string;
+}) {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (session?.access_token && typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
+    try {
+      const res = await fetch('/api/deploy-metaapi', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          action: 'disconnect',
+          accountNumber: options?.accountNumber,
+          accountRowId: options?.accountRowId,
+        }),
+      });
+
+      if (res.status !== 404) {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.error || 'Failed to disconnect MT5 account.');
+        }
+        clearLocalMt5Cache();
+        return data;
+      }
+    } catch (err: any) {
+      if (err?.message && !String(err.message).includes('Failed to fetch')) {
+        throw err;
+      }
+    }
+  }
+
+  if (session?.user?.id) {
+    let query = supabase
+      .from('mt5_accounts')
+      .update({ is_connected: false, is_active: false, connection_status: 'pending' })
+      .eq('user_id', session.user.id)
+      .eq('is_connected', true);
+    if (options?.accountNumber) {
+      query = query.eq('account_number', options.accountNumber);
+    }
+    const { error } = await query;
+    if (error) throw error;
+  }
+
+  clearLocalMt5Cache();
+  return { success: true, disconnected: true };
+}
+
+function clearLocalMt5Cache() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem('tradifive_broker_connected');
+    localStorage.removeItem('tradifive_cached_account_number');
+    localStorage.removeItem('tradifive_broker_name');
+    localStorage.removeItem('tradifive_broker_server');
+    window.dispatchEvent(new Event('tradifive_broker_connected_update'));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 /**
@@ -106,4 +180,33 @@ export async function syncMetaApiAccount(userId?: string) {
   if (error) throw error;
   window.dispatchEvent(new Event('tradifive:trades-updated'));
   return data;
+}
+
+/**
+ * Polls `syncMetaApiAccount` across the 15-40s MetaAPI container boot window so
+ * freshly connected or waking accounts finish syncing balance & initial trades.
+ */
+export async function waitForMetaApiInitialSync(
+  userId?: string,
+  options?: { maxAttempts?: number; intervalMs?: number; onReady?: (data: any) => void }
+) {
+  const maxAttempts = options?.maxAttempts ?? 6;
+  const intervalMs = options?.intervalMs ?? 5500;
+
+  let lastResult: any = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      lastResult = await syncMetaApiAccount(userId);
+      if (lastResult?.ready) {
+        options?.onReady?.(lastResult);
+        return lastResult;
+      }
+    } catch {
+      // Non-fatal while container warms up
+    }
+    if (attempt < maxAttempts - 1) {
+      await new Promise((r) => setTimeout(r, intervalMs));
+    }
+  }
+  return lastResult;
 }

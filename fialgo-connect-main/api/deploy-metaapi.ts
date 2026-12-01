@@ -6,6 +6,38 @@ import {
   sendJson,
 } from './_paymentCatalog.js';
 
+const METAAPI_PROVISIONING_BASE =
+  'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts';
+
+export function resolveMt5SlotLimit(rawPlan?: string | null): number {
+  const plan = String(rawPlan || 'starter').toLowerCase().trim();
+  if (plan === 'elite' || plan === 'advanced' || plan === 'institutional') return 3;
+  if (plan === 'pro' || plan === 'intermediate') return 1;
+  return 0;
+}
+
+export function extractBrokerDisplayName(serverName: string): string {
+  const clean = String(serverName || '').trim();
+  if (!clean) return 'MT5';
+  const prefix = clean.split(/[-_.]/)[0]?.trim();
+  return prefix || 'MT5';
+}
+
+function formatMetaApiError(raw: any, fallback: string): string {
+  const msg = String(raw?.message || raw?.error || '').trim();
+  if (!msg) return fallback;
+  if (msg.toLowerCase().includes('top up') || raw?.status === 403) {
+    return 'MetaAPI account balance needs a top-up before deploying live containers.';
+  }
+  if (msg.toLowerCase().includes('invalid password') || msg.toLowerCase().includes('authorization failed')) {
+    return 'Broker rejected MT5 login or password. Make sure you entered your Master Password and exact server name.';
+  }
+  if (msg === 'Validation failed' && Array.isArray(raw?.details)) {
+    return `Invalid MT5 details: ${raw.details.map((d: any) => `${d.path || 'field'}: ${d.message}`).join(', ')}`;
+  }
+  return msg;
+}
+
 export default async function handler(req: VercelRequest | any, res: VercelResponse | any) {
   applyCorsHeaders(req, res);
 
@@ -21,7 +53,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 405, { error: 'Method not allowed. Only POST is supported.' });
   }
 
-  const metaApiToken = process.env.META_API_TOKEN;
+  const metaApiToken = (process.env.META_API_TOKEN || '').trim();
   if (!metaApiToken) {
     console.error('META_API_TOKEN missing from server environment');
     return sendJson(res, 500, { error: 'MetaAPI credentials not configured on server.' });
@@ -29,8 +61,11 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
   const auth = await authenticateBearerUser(req);
   if (!auth.user || !auth.userClient) {
-    return sendJson(res, 401, { error: auth.error || 'Authentication required to deploy MT5 account.' });
+    return sendJson(res, 401, { error: auth.error || 'Authentication required.' });
   }
+
+  const { admin, hasServiceRole } = getSupabaseClients();
+  const dbClient = hasServiceRole && admin ? admin : auth.userClient;
 
   try {
     let body = req.body;
@@ -42,39 +77,160 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       }
     }
 
-    const { accountNumber, masterPassword, brokerServer } = body || {};
+    const action = String(body?.action || 'deploy').toLowerCase();
+
+    // Handle explicit Disconnect -> immediately undeploy MetaAPI node & free user's MT5 slot
+    if (action === 'disconnect') {
+      const targetAccountNumber = body?.accountNumber ? String(body.accountNumber).trim() : null;
+      const targetRowId = body?.accountRowId ? String(body.accountRowId).trim() : null;
+
+      let query = dbClient
+        .from('mt5_accounts')
+        .select('id, account_number, metaapi_account_id')
+        .eq('user_id', auth.user.id)
+        .eq('is_connected', true);
+
+      if (targetRowId) {
+        query = query.eq('id', targetRowId);
+      } else if (targetAccountNumber) {
+        query = query.eq('account_number', targetAccountNumber);
+      }
+
+      const { data: rowsToDisconnect, error: fetchErr } = await query;
+      if (fetchErr) {
+        throw new Error(fetchErr.message || 'Failed to look up connected MT5 account.');
+      }
+
+      const undeployedIds: string[] = [];
+      for (const row of (rowsToDisconnect || []) as any[]) {
+        if (row.metaapi_account_id) {
+          try {
+            const undeployRes = await fetch(
+              `${METAAPI_PROVISIONING_BASE}/${row.metaapi_account_id}/undeploy`,
+              {
+                method: 'POST',
+                headers: { 'auth-token': metaApiToken },
+              }
+            );
+            if (undeployRes.ok || undeployRes.status === 204 || undeployRes.status === 404) {
+              undeployedIds.push(row.metaapi_account_id);
+            }
+          } catch (undeployErr) {
+            console.warn('MetaAPI undeploy warning:', undeployErr);
+          }
+        }
+
+        const { error: updErr } = await dbClient
+          .from('mt5_accounts')
+          .update({
+            is_connected: false,
+            is_active: false,
+            connection_status: 'pending',
+          } as any)
+          .eq('id', row.id)
+          .eq('user_id', auth.user.id);
+
+        if (updErr) {
+          console.warn('Could not mark mt5_accounts row disconnected:', updErr);
+        }
+      }
+
+      return sendJson(res, 200, {
+        success: true,
+        disconnected: true,
+        undeployedCount: undeployedIds.length,
+        message: 'MT5 account disconnected and cloud terminal put into standby.',
+      });
+    }
+
+    // Standard Deploy / Connect flow
+    const accountNumber = String(body?.accountNumber || '').trim();
+    const masterPassword = String(body?.masterPassword || '').trim();
+    const brokerServer = String(body?.brokerServer || '').trim();
+    const purpose = String(body?.purpose || 'risk_journal').trim() || 'risk_journal';
 
     if (!accountNumber || !masterPassword || !brokerServer) {
       return sendJson(res, 400, {
-        error: 'Missing required credentials. Please provide accountNumber, masterPassword, and brokerServer.',
+        error: 'Missing required credentials. Please provide Account Number, Master Password, and Broker Server.',
       });
     }
 
-    const metaApiUrl = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts';
+    // 1. Server-side subscription & slot entitlement verification
+    const [{ data: profileRow }, { data: connectedRows }] = await Promise.all([
+      dbClient
+        .from('profiles')
+        .select('subscription_status')
+        .eq('id', auth.user.id)
+        .maybeSingle(),
+      dbClient
+        .from('mt5_accounts')
+        .select('id, account_number, metaapi_account_id')
+        .eq('user_id', auth.user.id)
+        .eq('is_connected', true),
+    ]);
 
-    let metaapiAccountId: string | null = null;
-    try {
-      const listRes = await fetch(metaApiUrl, {
-        headers: { 'auth-token': metaApiToken },
+    const slotLimit = resolveMt5SlotLimit((profileRow as any)?.subscription_status);
+    if (slotLimit <= 0) {
+      return sendJson(res, 403, {
+        error: 'Live MT5 sync requires a Pro (1 account) or Elite (up to 3 accounts) subscription.',
       });
-      if (listRes.ok) {
-        const accounts = await listRes.json();
-        const existing = accounts.find(
-          (a: any) => String(a.login) === String(accountNumber) && a.server === brokerServer
-        );
-        if (existing) {
-          metaapiAccountId = String(existing._id || existing.id);
-        }
-      }
-    } catch (e) {
-      console.warn('Could not list MetaAPI accounts:', e);
     }
+
+    const existingSameUserRow = (connectedRows || []).find(
+      (r: any) => String(r.account_number) === accountNumber
+    );
+    if (!existingSameUserRow && (connectedRows || []).length >= slotLimit) {
+      return sendJson(res, 403, {
+        error:
+          slotLimit === 1
+            ? 'Pro supports 1 live MT5 account. Disconnect your current account or upgrade to Elite (up to 3 accounts).'
+            : `Your plan allows up to ${slotLimit} connected MT5 accounts.`,
+      });
+    }
+
+    // 2. Register or reuse MetaAPI cloud-g2 account
+    let metaapiAccountId: string | null = (existingSameUserRow as any)?.metaapi_account_id || null;
 
     if (!metaapiAccountId) {
+      try {
+        const listRes = await fetch(METAAPI_PROVISIONING_BASE, {
+          headers: { 'auth-token': metaApiToken },
+        });
+        if (listRes.ok) {
+          const accounts = await listRes.json();
+          const existing = Array.isArray(accounts)
+            ? accounts.find(
+                (a: any) => String(a.login) === accountNumber && String(a.server) === brokerServer
+              )
+            : null;
+          if (existing) {
+            metaapiAccountId = String(existing._id || existing.id);
+          }
+        }
+      } catch (e) {
+        console.warn('Could not list MetaAPI accounts:', e);
+      }
+    }
+
+    if (metaapiAccountId) {
+      // Ensure password/server updates take effect when reconnecting
+      await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}`, {
+        method: 'PUT',
+        headers: {
+          'auth-token': metaApiToken,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: `Tradifive-${accountNumber}`,
+          password: masterPassword,
+          server: brokerServer,
+        }),
+      }).catch((err) => console.warn('MetaAPI account credential refresh warning:', err));
+    } else {
       const regPayload = {
         name: `Tradifive-${accountNumber}`,
-        type: 'cloud-g1',
-        login: String(accountNumber),
+        type: 'cloud-g2',
+        login: accountNumber,
         password: masterPassword,
         server: brokerServer,
         platform: 'mt5',
@@ -82,7 +238,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         reliability: 'regular',
       };
 
-      const regRes = await fetch(metaApiUrl, {
+      const regRes = await fetch(METAAPI_PROVISIONING_BASE, {
         method: 'POST',
         headers: {
           'auth-token': metaApiToken,
@@ -91,45 +247,60 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         body: JSON.stringify(regPayload),
       });
 
-      const regData = await regRes.json();
+      const regData = await regRes.json().catch(() => ({}));
 
       if (!regRes.ok) {
-        if (regData.message?.includes('already exists') || JSON.stringify(regData).includes('already exists')) {
-          const listRes = await fetch(metaApiUrl, { headers: { 'auth-token': metaApiToken } });
-          const accounts = await listRes.json();
-          const existing = accounts.find((a: any) => String(a.login) === String(accountNumber));
+        if (
+          regData?.message?.includes('already exists') ||
+          JSON.stringify(regData).includes('already exists')
+        ) {
+          const listRes = await fetch(METAAPI_PROVISIONING_BASE, {
+            headers: { 'auth-token': metaApiToken },
+          });
+          const accounts = await listRes.json().catch(() => []);
+          const existing = Array.isArray(accounts)
+            ? accounts.find((a: any) => String(a.login) === accountNumber)
+            : null;
           if (existing) {
             metaapiAccountId = String(existing._id || existing.id);
           } else {
-            return sendJson(res, 400, { error: 'Account already exists in MetaAPI but could not be retrieved.' });
+            return sendJson(res, 400, {
+              error: 'Account already exists in MetaAPI but could not be retrieved.',
+            });
           }
         } else {
           return sendJson(res, 400, {
-            error: regData.message || 'MetaAPI registration failed. Please verify login and server.',
+            error: formatMetaApiError(
+              regData,
+              'MetaAPI registration failed. Please verify account number, password, and exact broker server.'
+            ),
           });
         }
       } else {
-        metaapiAccountId = String(regData.id || regData._id || regData.accountId);
+        metaapiAccountId = String(regData.id || regData._id || regData.accountId || '');
       }
     }
 
-    let deploymentStatus = 'deployed';
+    // 3. Deploy container on MetaAPI
+    let deploymentStatus: 'deployed' | 'pending' | 'failed' = 'deployed';
+    let isConnected = true;
     let warningMsg = '';
 
     if (metaapiAccountId) {
       try {
-        const deployRes = await fetch(`${metaApiUrl}/${metaapiAccountId}/deploy`, {
+        const deployRes = await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}/deploy`, {
           method: 'POST',
           headers: { 'auth-token': metaApiToken },
         });
 
-        if (!deployRes.ok) {
+        if (!deployRes.ok && deployRes.status !== 204) {
           const deployErr = await deployRes.json().catch(() => ({}));
           console.warn('MetaAPI deploy response:', deployRes.status, deployErr);
-          if (deployErr.message?.includes('top up') || deployRes.status === 403) {
+          if (deployErr?.message?.includes('top up') || deployRes.status === 403) {
             warningMsg =
               'Account registered in MetaAPI, but deployment is paused until MetaAPI balance is topped up.';
-            deploymentStatus = 'pending_topup';
+            deploymentStatus = 'pending';
+            isConnected = false;
           }
         }
       } catch (deployEx) {
@@ -137,48 +308,44 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       }
     }
 
-    const { admin, hasServiceRole } = getSupabaseClients();
-    const dbClient = hasServiceRole && admin ? admin : auth.userClient;
+    // 4. Persist using valid mt5_accounts columns only
+    const accountPayload = {
+      user_id: auth.user.id,
+      account_number: accountNumber,
+      broker_server: brokerServer,
+      broker_name: extractBrokerDisplayName(brokerServer),
+      metaapi_account_id: metaapiAccountId,
+      connection_status: deploymentStatus,
+      connection_purpose: purpose,
+      is_active: isConnected,
+      is_connected: isConnected,
+    };
 
-    try {
-      const accountPayload = {
-        user_id: auth.user.id,
-        account_number: String(accountNumber),
-        broker_server: String(brokerServer),
-        metaapi_account_id: metaapiAccountId,
-        connection_status: deploymentStatus,
-        connection_purpose: 'risk_journal',
-        is_active: true,
-        is_connected: deploymentStatus === 'deployed',
-      };
+    const { data: existingRows } = await dbClient
+      .from('mt5_accounts')
+      .select('id')
+      .eq('user_id', auth.user.id)
+      .eq('account_number', accountNumber)
+      .limit(1);
 
-      const { data: existingRows } = await dbClient
+    if (existingRows && existingRows.length > 0) {
+      const { error: updErr } = await dbClient
         .from('mt5_accounts')
-        .select('id')
-        .eq('user_id', auth.user.id)
-        .eq('account_number', String(accountNumber))
-        .limit(1);
-
-      if (existingRows && existingRows.length > 0) {
-        const { error: updErr } = await dbClient
-          .from('mt5_accounts')
-          .update(accountPayload as any)
-          .eq('id', existingRows[0].id);
-        if (updErr) console.warn('Could not update mt5_accounts:', updErr);
-      } else {
-        const { error: insErr } = await dbClient
-          .from('mt5_accounts')
-          .insert(accountPayload as any);
-        if (insErr) console.warn('Could not insert mt5_accounts:', insErr);
-      }
-    } catch (dbErr) {
-      console.warn('Could not save to Supabase mt5_accounts:', dbErr);
+        .update(accountPayload as any)
+        .eq('id', existingRows[0].id);
+      if (updErr) console.warn('Could not update mt5_accounts:', updErr);
+    } else {
+      const { error: insErr } = await dbClient
+        .from('mt5_accounts')
+        .insert(accountPayload as any);
+      if (insErr) console.warn('Could not insert mt5_accounts:', insErr);
     }
 
     return sendJson(res, 200, {
       success: true,
-      message: warningMsg || 'Account successfully registered and deployed with MetaAPI.',
+      message: warningMsg || 'Account registered and booting on MetaAPI Cloud G2.',
       accountId: metaapiAccountId,
+      brokerName: accountPayload.broker_name,
       warning: warningMsg || undefined,
     });
   } catch (err: any) {

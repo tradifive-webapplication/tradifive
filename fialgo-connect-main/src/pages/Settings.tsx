@@ -28,6 +28,12 @@ import { SubscriptionReceiptModal, type SubscriptionReceiptInfo } from '@/compon
 import { downloadBillingInvoicePdf } from '@/utils/billingInvoicePdf';
 import { initiateRazorpayCheckout } from '@/lib/razorpay';
 import {
+   deployMetaApiAccount,
+   disconnectMetaApiAccount,
+   syncMetaApiAccount,
+   waitForMetaApiInitialSync,
+} from '@/lib/metaapiSync';
+import {
    readStoredCoupon,
    writeStoredCoupon,
    resolvePromoCode,
@@ -1209,12 +1215,14 @@ export default function Settings() {
                   setBrokerClientId(brokerData[0].client_id || '');
                   setBrokerApiKey(brokerData[0].api_key ? '••••••••••••••••' : '');
                } else {
-                  const { data: mt5Row } = await supabase
+                  const { data: mt5Rows } = await supabase
                      .from('mt5_accounts')
-                     .select('account_number, broker_server, broker, is_connected')
+                     .select('account_number, broker_server, broker_name, is_connected')
                      .eq('user_id', user.id)
                      .eq('is_connected', true)
-                     .maybeSingle();
+                     .order('created_at', { ascending: false })
+                     .limit(3);
+                  const mt5Row = mt5Rows?.[0];
                   if (mt5Row?.account_number) {
                      setConnectedBroker('mt5');
                      setBrokerClientId(mt5Row.account_number);
@@ -1824,9 +1832,8 @@ export default function Settings() {
          const isGlobal = ['mt5', 'mt4', 'icmarkets', 'vantage', 'exness', 'xm'].includes(connectedBroker);
          
          if (isGlobal) {
-            const { error } = await supabase.functions.invoke('sync-metaapi-trades');
-            if (error) throw error;
-            toast.success('Synchronized global trading activity!');
+            const syncRes = await syncMetaApiAccount();
+            toast.success(syncRes?.ready ? 'Synchronized global MT5 trades & balance!' : 'Waking MT5 terminal & syncing...');
          } else {
             const { error } = await supabase.functions.invoke('sync-indian-trades');
             if (error) throw error;
@@ -1873,75 +1880,15 @@ export default function Settings() {
          try {
             const { data: { session } } = await supabase.auth.getSession();
             const user = session?.user;
-            let deployed = false;
-            let deployData: any = null;
-            let errMsg = '';
 
-            try {
-               const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-               if (session?.access_token) {
-                  headers.Authorization = `Bearer ${session.access_token}`;
-               }
-               const res = await fetch('/api/deploy-metaapi', {
-                  method: 'POST',
-                  headers,
-                  body: JSON.stringify({
-                     accountNumber: cleanAccount,
-                     masterPassword: cleanPassword,
-                     brokerServer: cleanServer,
-                     purpose: 'risk_journal',
-                     userId: user?.id,
-                  }),
-               });
-               if (res.ok) {
-                  deployData = await res.json();
-                  deployed = true;
-               } else if (res.status !== 404) {
-                  const errBody = await res.json().catch(() => ({}));
-                  errMsg = errBody.error || errBody.message || 'Unable to verify MT5 credentials.';
-               }
-            } catch {
-               // Fallback to Supabase Edge Function below
-            }
-
-            if (!deployed && !errMsg) {
-               const { data, error } = await supabase.functions.invoke('deploy-metaapi-account', {
-                  body: {
-                     accountNumber: cleanAccount,
-                     masterPassword: cleanPassword,
-                     brokerServer: cleanServer,
-                     purpose: 'risk_journal',
-                     userId: user?.id,
-                  },
-               });
-               if (error) {
-                  errMsg = error.message || 'Unable to connect to MT5 bridge. Please verify your server, account number, and password.';
-               } else {
-                  deployed = true;
-                  deployData = data;
-               }
-            }
+            const deployData = await deployMetaApiAccount({
+               accountNumber: cleanAccount,
+               masterPassword: cleanPassword,
+               brokerServer: cleanServer,
+               purpose: 'risk_journal',
+            });
 
             toast.dismiss(toastId);
-
-            if (!deployed && errMsg) {
-               toast.error('MT5 Connection Failed', { description: errMsg });
-               return;
-            }
-
-            if (user) {
-               await supabase.from('mt5_accounts').upsert({
-                  user_id: user.id,
-                  account_number: cleanAccount,
-                  broker_server: cleanServer,
-                  server: cleanServer,
-                  broker: cleanServer.split('-')[0] || 'MT5',
-                  connection_status: 'deployed',
-                  is_connected: true,
-                  metaapi_account_id: deployData?.accountId || deployData?.id || `mt5-${cleanAccount}`,
-                  updated_at: new Date().toISOString(),
-               }, { onConflict: 'user_id, account_number' }).then(() => undefined, () => undefined);
-            }
 
             setConnectedBroker('mt5');
             setBrokerClientId(cleanAccount);
@@ -1949,7 +1896,24 @@ export default function Settings() {
             setMt5SettingsForm({ server: '', login: '', password: '' });
             setIsConnectingBroker(false);
             setSelectedBrokerToConnect('');
-            toast.success('MT5 account connected!');
+            localStorage.setItem('tradifive_broker_connected', 'true');
+            localStorage.setItem('tradifive_cached_account_number', cleanAccount);
+            localStorage.setItem('tradifive_broker_name', cleanServer.split(/[-_.]/)[0] || 'MT5');
+            localStorage.setItem('tradifive_broker_server', cleanServer);
+            window.dispatchEvent(new Event('tradifive_broker_connected_update'));
+
+            if (deployData?.warning) {
+               toast.warning('MetaAPI Registered (Top-Up Required)', { description: deployData.warning });
+            } else {
+               toast.success('MT5 account connected! Booting cloud terminal (~20-30s)...');
+               waitForMetaApiInitialSync(user?.id, {
+                  onReady: () => {
+                     toast.success('MT5 Live Sync Ready', {
+                        description: 'Account balance and trades are synced to your Journal.',
+                     });
+                  },
+               }).catch(() => {});
+            }
          } catch (err: any) {
             toast.dismiss(toastId);
             toast.error('MT5 Connection Failed', { description: err?.message || 'Unexpected error connecting account.' });
@@ -2043,21 +2007,17 @@ export default function Settings() {
        
        if (isGlobal) {
           try {
-             const { data: { user } } = await supabase.auth.getUser();
-             if (user) {
-                await supabase
-                   .from('mt5_accounts')
-                   .update({ is_connected: false, updated_at: new Date().toISOString() })
-                   .eq('user_id', user.id)
-                   .eq('is_connected', true);
-             }
-          } catch (err) {
+             await disconnectMetaApiAccount({
+                accountNumber: brokerClientId || undefined,
+             });
+             setConnectedBroker('');
+             setBrokerClientId('');
+             setMt5ConnectedServer('');
+             toast.success('Disconnected MT5 account (cloud terminal stopped)');
+          } catch (err: any) {
              console.error("Error disconnecting MT5:", err);
+             toast.error(`Failed to disconnect MT5: ${err?.message || 'Please try again'}`);
           }
-          setConnectedBroker('');
-          setBrokerClientId('');
-          setMt5ConnectedServer('');
-          toast.success('Disconnected MT5 account');
           return;
        }
        
@@ -3705,6 +3665,15 @@ export default function Settings() {
                                     </div>
 
                                     <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                       <button
+                                          type="button"
+                                          onClick={handleForceSync}
+                                          disabled={isSyncing}
+                                          className="tactile-white-pill h-8 px-3.5 rounded-full text-[12px] font-semibold flex items-center gap-1.5 text-slate-700 dark:text-neutral-200 cursor-pointer disabled:opacity-50"
+                                       >
+                                          <RefreshCw size={12.5} className={isSyncing ? 'animate-spin' : ''} />
+                                          <span>{isSyncing ? 'Syncing...' : 'Sync Now'}</span>
+                                       </button>
                                        <button
                                           type="button"
                                           onClick={() => {
