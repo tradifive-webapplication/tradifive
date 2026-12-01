@@ -188,33 +188,50 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       });
     }
 
-    // 2. Register or reuse MetaAPI cloud-g2 account
+    // 2. Register or reuse MetaAPI cloud-g2 account (verify stored ID actually exists in MetaAPI!)
     let metaapiAccountId: string | null = (existingSameUserRow as any)?.metaapi_account_id || null;
 
-    if (!metaapiAccountId) {
+    if (metaapiAccountId) {
       try {
-        const listRes = await fetch(METAAPI_PROVISIONING_BASE, {
+        const verifyRes = await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}`, {
           headers: { 'auth-token': metaApiToken },
         });
-        if (listRes.ok) {
-          const accounts = await listRes.json();
-          const existing = Array.isArray(accounts)
-            ? accounts.find(
-                (a: any) => String(a.login) === accountNumber && String(a.server) === brokerServer
-              )
-            : null;
-          if (existing) {
-            metaapiAccountId = String(existing._id || existing.id);
-          }
+        if (!verifyRes.ok) {
+          console.warn(`Stored metaapi_account_id "${metaapiAccountId}" is invalid/missing (${verifyRes.status}); re-provisioning.`);
+          metaapiAccountId = null;
         }
-      } catch (e) {
-        console.warn('Could not list MetaAPI accounts:', e);
+      } catch {
+        metaapiAccountId = null;
+      }
+    }
+
+    if (!metaapiAccountId) {
+      const listRes = await fetch(METAAPI_PROVISIONING_BASE, {
+        headers: { 'auth-token': metaApiToken },
+      });
+      if (listRes.status === 401 || listRes.status === 403) {
+        return sendJson(res, 502, {
+          error: 'MetaAPI token is invalid or expired. Please update META_API_TOKEN on the server.',
+        });
+      }
+      if (listRes.ok) {
+        const accounts = await listRes.json();
+        const existing = Array.isArray(accounts)
+          ? accounts.find(
+              (a: any) =>
+                String(a.login) === accountNumber &&
+                String(a.server || '').toLowerCase() === brokerServer.toLowerCase()
+            )
+          : null;
+        if (existing) {
+          metaapiAccountId = String(existing._id || existing.id);
+        }
       }
     }
 
     if (metaapiAccountId) {
       // Ensure password/server updates take effect when reconnecting
-      await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}`, {
+      const updMetaRes = await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}`, {
         method: 'PUT',
         headers: {
           'auth-token': metaApiToken,
@@ -225,7 +242,13 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           password: masterPassword,
           server: brokerServer,
         }),
-      }).catch((err) => console.warn('MetaAPI account credential refresh warning:', err));
+      });
+      if (!updMetaRes.ok) {
+        const updErr = await updMetaRes.json().catch(() => ({}));
+        return sendJson(res, 400, {
+          error: formatMetaApiError(updErr, 'Failed to update MetaAPI account credentials.'),
+        });
+      }
     } else {
       const regPayload = {
         name: `Tradifive-${accountNumber}`,
@@ -271,13 +294,19 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         } else {
           return sendJson(res, 400, {
             error: formatMetaApiError(
-              regData,
+              { ...regData, status: regRes.status },
               'MetaAPI registration failed. Please verify account number, password, and exact broker server.'
             ),
           });
         }
       } else {
-        metaapiAccountId = String(regData.id || regData._id || regData.accountId || '');
+        const resolvedId = regData?.id || regData?._id || regData?.accountId;
+        if (!resolvedId || typeof resolvedId !== 'string') {
+          return sendJson(res, 502, {
+            error: 'MetaAPI returned an unexpected account response. Please try again.',
+          });
+        }
+        metaapiAccountId = resolvedId;
       }
     }
 
@@ -287,24 +316,27 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     let warningMsg = '';
 
     if (metaapiAccountId) {
-      try {
-        const deployRes = await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}/deploy`, {
-          method: 'POST',
-          headers: { 'auth-token': metaApiToken },
-        });
+      const deployRes = await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}/deploy`, {
+        method: 'POST',
+        headers: { 'auth-token': metaApiToken },
+      });
 
-        if (!deployRes.ok && deployRes.status !== 204) {
-          const deployErr = await deployRes.json().catch(() => ({}));
-          console.warn('MetaAPI deploy response:', deployRes.status, deployErr);
-          if (deployErr?.message?.includes('top up') || deployRes.status === 403) {
-            warningMsg =
-              'Account registered in MetaAPI, but deployment is paused until MetaAPI balance is topped up.';
-            deploymentStatus = 'pending';
-            isConnected = false;
-          }
+      if (!deployRes.ok && deployRes.status !== 204) {
+        const deployErr = await deployRes.json().catch(() => ({}));
+        console.warn('MetaAPI deploy response:', deployRes.status, deployErr);
+        if (deployErr?.message?.includes('top up') || deployRes.status === 403) {
+          warningMsg =
+            'Account registered in MetaAPI, but deployment is paused until MetaAPI balance is topped up.';
+          deploymentStatus = 'pending';
+          isConnected = false;
+        } else {
+          return sendJson(res, 400, {
+            error: formatMetaApiError(
+              { ...deployErr, status: deployRes.status },
+              `MetaAPI failed to deploy account (HTTP ${deployRes.status}).`
+            ),
+          });
         }
-      } catch (deployEx) {
-        console.warn('Deploy call exception:', deployEx);
       }
     }
 
