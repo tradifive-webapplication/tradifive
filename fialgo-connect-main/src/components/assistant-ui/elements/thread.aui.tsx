@@ -23,7 +23,9 @@ import {
   ToolGroupTrigger,
 } from "@/components/assistant-ui/elements/tool-group.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { QuotaBanner, getNextISTMidnight } from "@/components/assistant-ui/elements/quota-banner";
 import { paper } from "@/components/assistant-ui/elements/surfaces";
+import { formatDistanceToNowStrict } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -34,7 +36,6 @@ import {
   type AssistantState,
   BranchPickerPrimitive,
   ComposerPrimitive,
-  ErrorPrimitive,
   groupPartByType,
   MessagePrimitive,
   SuggestionPrimitive,
@@ -664,32 +665,93 @@ const ComposerAction: FC = () => {
   );
 };
 
+function parseAssistantMessageError(rawError: unknown): {
+  isOutOfCredits: boolean;
+  message: string;
+  creditsMax: number;
+} {
+  const raw =
+    typeof rawError === "string"
+      ? rawError
+      : rawError && typeof rawError === "object" && "message" in rawError
+        ? String((rawError as { message?: unknown }).message ?? "")
+        : String(rawError ?? "");
+
+  let parsed: Record<string, unknown> | null = null;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    try {
+      parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  const code = String(parsed?.error || "").toLowerCase();
+  const message = String(parsed?.message || parsed?.error || raw || "An error occurred. Please try again.");
+  const lowerMsg = message.toLowerCase();
+  const isOutOfCredits =
+    code === "out_of_credits" ||
+    lowerMsg.includes("used all") ||
+    lowerMsg.includes("out of credits") ||
+    lowerMsg.includes("quota");
+  const rawMax = Number(parsed?.credits_max);
+  const creditsMax = Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 5;
+
+  return {
+    isOutOfCredits,
+    message,
+    creditsMax,
+  };
+}
+
 const MessageError: FC = () => {
+  const rawError = useAuiState((s) =>
+    s.message.status?.type === "incomplete" ? s.message.status.error : undefined,
+  );
+  const details = parseAssistantMessageError(rawError);
+
   return (
     <MessagePrimitive.Error>
-      <ErrorPrimitive.Root className="aui-message-error-root group/error mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive dark:text-red-300 data-[run-state=stale]:bg-amber-500/10 data-[run-state=stale]:text-amber-700 dark:data-[run-state=stale]:text-amber-200">
-        <ErrorPrimitive.Message className="aui-message-error-message min-w-0 flex-1" />
-        <ActionBarPrimitive.Resume asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs hover:bg-destructive/15 disabled:hidden"
-          >
-            <PlayIcon className="size-3" />
-            Resume
-          </Button>
-        </ActionBarPrimitive.Resume>
-        <ActionBarPrimitive.RefreshRun asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs hover:bg-destructive/15 disabled:hidden"
-          >
-            <RefreshCwIcon className="size-3" />
-            Retry
-          </Button>
-        </ActionBarPrimitive.RefreshRun>
-      </ErrorPrimitive.Root>
+      {details.isOutOfCredits ? (
+        <div className="mt-2">
+          <QuotaBanner
+            used={details.creditsMax}
+            limit={details.creditsMax}
+            unit="messages"
+            resetsIn={formatDistanceToNowStrict(getNextISTMidnight())}
+            upgradeLabel="Upgrade"
+            onUpgrade={() => window.location.assign("/upgrade")}
+            className="max-w-sm"
+          />
+        </div>
+      ) : (
+        <ErrorPrimitive.Root className="aui-message-error-root group/error mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive dark:text-red-300 data-[run-state=stale]:bg-amber-500/10 data-[run-state=stale]:text-amber-700 dark:data-[run-state=stale]:text-amber-200">
+          <span className="aui-message-error-message min-w-0 flex-1">
+            {details.message}
+          </span>
+          <ActionBarPrimitive.Resume asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs hover:bg-destructive/15 disabled:hidden"
+            >
+              <PlayIcon className="size-3" />
+              Resume
+            </Button>
+          </ActionBarPrimitive.Resume>
+          <ActionBarPrimitive.RefreshRun asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs hover:bg-destructive/15 disabled:hidden"
+            >
+              <RefreshCwIcon className="size-3" />
+              Retry
+            </Button>
+          </ActionBarPrimitive.RefreshRun>
+        </ErrorPrimitive.Root>
+      )}
     </MessagePrimitive.Error>
   );
 };

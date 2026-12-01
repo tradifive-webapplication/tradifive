@@ -51,7 +51,7 @@ import {
   Search, Heart, MessageCircle, Bookmark, Share2,
   TrendingUp, Globe, Flame, ShieldCheck, Trophy,
   Star, BarChart2, FileText, Shield, Info, Target, Scale,
-  Crown, ArrowRight, ChevronDown, ChevronLeft, Radio, Play, Pencil, Settings, Camera
+  Crown, ArrowRight, ChevronDown, ChevronLeft, Radio, Play, Pencil, Settings, Camera, Link2
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -241,6 +241,7 @@ export default function Profile() {
 
   const [followListState, setFollowListState] = useState<{ isOpen: boolean, type: 'followers' | 'following' }>({ isOpen: false, type: 'followers' });
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   // Real-time calculated metrics with mockup fallbacks
   const [totalTradesCount, setTotalTradesCount] = useState<number>(() => {
@@ -1177,75 +1178,116 @@ export default function Profile() {
             >
 
               {/* ITEM 1: Profile Header Card (Left column row 1 on desktop; #1 on mobile) */}
-              <motion.div variants={profileCardVariants} className="lg:col-span-7 xl:col-span-6 lg:col-start-1 lg:row-start-1 bg-white dark:bg-[#1A1A1E] rounded-[24px] border border-slate-200/75 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none overflow-hidden relative flex flex-col">
+              <motion.div variants={profileCardVariants} className="lg:col-span-7 xl:col-span-6 lg:col-start-1 lg:row-start-1 bg-white dark:bg-[#1A1A1E] rounded-[24px] border border-slate-200/75 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none relative flex flex-col">
 
                 {/* Cover Banner */}
-                <div className="h-44 sm:h-56 w-full relative bg-slate-200 dark:bg-[#1A1A1E] overflow-hidden">
-                  {/* Top-Left Back Button Overlay (Matching Reference Pic) */}
+                <div className="h-44 sm:h-52 w-full relative">
+                  {/* Top-Left Back Button Overlay */}
                   <button
                     type="button"
                     onClick={() => navigate(-1)}
-                    className="absolute top-3.5 left-3.5 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md text-white flex items-center justify-center shadow-md active:scale-95 transition-all cursor-pointer"
+                    className="absolute top-3.5 left-3.5 z-20 w-9 h-9 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-sm text-white flex items-center justify-center shadow-sm active:scale-95 transition-all cursor-pointer"
                     title="Go Back"
                     aria-label="Go Back"
                   >
-                    <ChevronLeft size={20} strokeWidth={2.4} />
+                    <ChevronLeft size={19} strokeWidth={2.2} />
                   </button>
 
-                  {/* Top-Right Social Link Circles + 3-Dot More Button Overlay (Matching Reference Pic 2) */}
-                  <div className="absolute top-3.5 right-3.5 z-20 flex items-center gap-2">
+                  {/* Top-Right Social Link Circles + 3-Dot Action Menu */}
+                  <div className="absolute top-3.5 right-3.5 z-30 flex items-center gap-2">
                     <ProfileSocialIcons profile={profile} />
-                    <button
-                      type="button"
-                      onClick={() => setIsShareModalOpen(true)}
-                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md text-white flex items-center justify-center shadow-md active:scale-95 transition-all cursor-pointer"
-                      title="More options"
-                      aria-label="More options"
-                    >
-                      <MoreHorizontal size={20} strokeWidth={2.4} />
-                    </button>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setShowMoreMenu((prev) => !prev)}
+                        className="w-9 h-9 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-sm text-white flex items-center justify-center shadow-sm active:scale-95 transition-all cursor-pointer"
+                        title="More options"
+                        aria-label="More options"
+                        aria-expanded={showMoreMenu}
+                      >
+                        <MoreHorizontal size={19} strokeWidth={2.2} />
+                      </button>
+
+                      {showMoreMenu && (
+                        <>
+                          <div className="fixed inset-0 z-40" onClick={() => setShowMoreMenu(false)} />
+                          <div className="absolute right-0 mt-2 w-48 rounded-xl bg-popover text-popover-foreground ring-1 ring-border/70 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.2)] dark:shadow-[0_12px_36px_-12px_rgba(0,0,0,0.65)] z-50 p-1.5 text-left animate-in fade-in zoom-in-95 duration-150">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowMoreMenu(false);
+                                const handle = profile?.username || profile?.id || "";
+                                navigator.clipboard.writeText(`${window.location.origin}/user/${handle}`);
+                                toast.success("Profile link copied");
+                              }}
+                              className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
+                            >
+                              <Link2 size={14} className="text-muted-foreground shrink-0" />
+                              <span>Copy profile link</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowMoreMenu(false);
+                                setIsShareModalOpen(true);
+                              }}
+                              className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
+                            >
+                              <Share2 size={14} className="text-muted-foreground shrink-0" />
+                              <span>Share profile</span>
+                            </button>
+                            <div className="my-1 h-px bg-border/60" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowMoreMenu(false);
+                                openEditModal();
+                              }}
+                              className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
+                            >
+                              <Pencil size={14} className="text-muted-foreground shrink-0" />
+                              <span>Edit profile</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowMoreMenu(false);
+                                navigate("/settings");
+                              }}
+                              className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
+                            >
+                              <Settings size={14} className="text-muted-foreground shrink-0" />
+                              <span>Account settings</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  {loadingProfile ? (
-                    <div className="w-full h-full animate-pulse bg-slate-350 dark:bg-[#1E1E1E]" />
-                  ) : (
-                    <div className="w-full h-full relative">
-                      {(!profile?.banner_url) ? (
-                        <div className="w-full h-full bg-gradient-to-r from-slate-800 to-slate-900 relative" />
-                      ) : (
-                        <img
-                          src={profile.banner_url}
-                          alt="Cover"
-                          className="w-full h-full object-cover"
-                          onError={(e) => { (e.target as HTMLImageElement).src = "/default-cover.png"; }}
-                        />
-                      )}
-                      {/* Ultra-Smooth Multi-Stop Eased Bottom Fade into Card Background */}
-                      <div
-                        className="absolute inset-x-0 bottom-0 h-16 sm:h-20 pointer-events-none z-10 dark:hidden"
-                        style={{
-                          background:
-                            "linear-gradient(to top, rgba(255,255,255,1) 0%, rgba(255,255,255,0.85) 18%, rgba(255,255,255,0.56) 38%, rgba(255,255,255,0.28) 58%, rgba(255,255,255,0.10) 76%, rgba(255,255,255,0.02) 90%, rgba(255,255,255,0) 100%)",
-                        }}
+                  <div className="w-full h-full overflow-hidden rounded-t-[24px] bg-slate-200 dark:bg-[#1E1E1E]">
+                    {loadingProfile ? (
+                      <div className="w-full h-full animate-pulse bg-slate-350 dark:bg-[#1E1E1E]" />
+                    ) : !profile?.banner_url ? (
+                      <div className="w-full h-full bg-slate-800 dark:bg-[#111318]" />
+                    ) : (
+                      <img
+                        src={profile.banner_url}
+                        alt="Cover"
+                        className="w-full h-full object-cover"
+                        onError={(e) => { (e.target as HTMLImageElement).src = "/default-cover.png"; }}
                       />
-                      <div
-                        className="absolute inset-x-0 bottom-0 h-16 sm:h-20 pointer-events-none z-10 hidden dark:block"
-                        style={{
-                          background:
-                            "linear-gradient(to top, rgba(26,26,30,1) 0%, rgba(26,26,30,0.85) 18%, rgba(26,26,30,0.56) 38%, rgba(26,26,30,0.28) 58%, rgba(26,26,30,0.10) 76%, rgba(26,26,30,0.02) 90%, rgba(26,26,30,0) 100%)",
-                        }}
-                      />
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
 
                 {/* Profile Details Area */}
-                <div className="px-4 sm:px-8 pb-5 sm:pb-6 relative pt-2.5 sm:pt-3">
+                <div className="px-4 sm:px-7 pb-5 sm:pb-6 relative pt-2.5 sm:pt-3">
 
                   {/* Top Row: Overlapping Avatar on Left, Solid Pill Buttons on Right */}
                   <div className="flex items-end justify-between gap-2 sm:gap-4">
-                    <div className="relative -mt-11 sm:-mt-16 shrink-0 z-20">
-                      <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-full border-[3.5px] sm:border-4 border-white dark:border-[#1A1A1E] overflow-hidden bg-white dark:bg-[#1E1E1E] relative shadow-lg">
+                    <div className="relative -mt-12 sm:-mt-16 shrink-0 z-20">
+                      <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-full border-4 border-white dark:border-[#1A1A1E] overflow-hidden bg-white dark:bg-[#1E1E1E] relative shadow-sm">
                         {loadingProfile ? (
                           <div className="w-full h-full animate-pulse bg-slate-200 dark:bg-slate-700" />
                         ) : (
@@ -1259,71 +1301,89 @@ export default function Profile() {
                       </div>
                     </div>
 
-                    {/* Action Buttons (Consistent Black Tactile Pill Style — Share is in top-right 3-dot menu) */}
+                    {/* Action Buttons */}
                     <div className="flex items-center gap-1.5 sm:gap-2.5 pb-0.5 sm:pb-1 flex-nowrap justify-end shrink-0">
                       <button
                         type="button"
                         onClick={openEditModal}
-                        className="flex items-center justify-center gap-1.5 px-4 sm:px-5 py-1.5 sm:py-2 rounded-full text-[12.5px] sm:text-[13.5px] font-bold whitespace-nowrap tactile-white-pill cursor-pointer select-none"
+                        className="flex items-center justify-center gap-1.5 px-4 sm:px-5 py-1.5 sm:py-2 rounded-full text-[12.5px] sm:text-[13.5px] font-semibold whitespace-nowrap tactile-white-pill cursor-pointer select-none"
                       >
                         <IconlyEdit set="curved" primaryColor="currentColor" size={14} stroke="bold" strokeWidth={2} /> Edit profile
                       </button>
                     </div>
                   </div>
 
-                  {/* Identity & Metadata */}
+                  {/* Identity & Metadata (Clean Twitter/X Layout) */}
                   <div className="mt-3 text-left">
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white leading-tight tracking-tight">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h1 className="text-[20px] sm:text-[22px] font-bold text-slate-900 dark:text-white leading-tight tracking-tight">
                         {profile?.display_name || "Guest Trader"}
                       </h1>
-                      <span className="bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-slate-100 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-lg border border-slate-200/80 dark:border-white/10 flex items-center gap-1 shrink-0">
-                        <Crown size={11} className="text-amber-500 fill-amber-500/20" /> Lvl {gamState.level}
-                      </span>
-                    </div>
-
-                    {/* Handle & Joined Date */}
-                    <div className="text-[13.5px] font-medium text-slate-500 dark:text-neutral-400 mt-1 flex items-center gap-2 flex-wrap">
-                      <span>@{profile?.username || "guest_trader"}</span>
-                      <span>·</span>
-                      <span>Joined {profile?.created_at ? new Date(profile.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : 'Oct 2026'}</span>
-                      {profile?.location && (
-                        <>
-                          <span>·</span>
-                          <span>{profile.location}</span>
-                        </>
+                      {gamState.level > 1 && (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.07] text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-white/10 shrink-0 tabular-nums">
+                          Level {gamState.level}
+                        </span>
                       )}
                     </div>
 
-                    {/* Following & Followers inline counts (Always visible on own profile) */}
-                    <div className="flex items-center gap-4 text-[13.5px] text-slate-500 dark:text-neutral-400 mt-2 select-none">
+                    {/* @Handle directly underneath Display Name */}
+                    <p className="text-[14px] text-slate-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                      @{profile?.username || "guest_trader"}
+                    </p>
+
+                    {/* Bio */}
+                    {profile?.bio && (
+                      <p className="text-[14px] text-slate-800 dark:text-slate-200 leading-relaxed mt-3 max-w-2xl whitespace-pre-wrap">
+                        {profile.bio}
+                      </p>
+                    )}
+
+                    {/* Twitter-style Location & Joined Date Row */}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13.5px] text-slate-500 dark:text-neutral-400 mt-2.5">
+                      {profile?.location && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <MapPin size={14} className="shrink-0 text-slate-400 dark:text-neutral-500" />
+                          <span>{profile.location}</span>
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar size={14} className="shrink-0 text-slate-400 dark:text-neutral-500" />
+                        <span>
+                          Joined{" "}
+                          {profile?.created_at
+                            ? new Date(profile.created_at).toLocaleDateString("en-US", {
+                                month: "long",
+                                year: "numeric",
+                              })
+                            : "November 2026"}
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* Following & Followers inline counts */}
+                    <div className="flex items-center gap-4 text-[13.5px] text-slate-500 dark:text-neutral-400 mt-2.5 select-none">
                       <span
                         onClick={() => setFollowListState({ isOpen: true, type: 'following' })}
                         className="cursor-pointer hover:underline"
                       >
-                        <strong className="text-slate-900 dark:text-white font-extrabold">{Math.max(0, followingCount)}</strong> following
+                        <strong className="text-slate-900 dark:text-white font-bold tabular-nums">{Math.max(0, followingCount)}</strong>{" "}
+                        Following
                       </span>
                       <span
                         onClick={() => setFollowListState({ isOpen: true, type: 'followers' })}
                         className="cursor-pointer hover:underline"
                       >
-                        <strong className="text-slate-900 dark:text-white font-extrabold">{Math.max(0, followerCount)}</strong> followers
+                        <strong className="text-slate-900 dark:text-white font-bold tabular-nums">{Math.max(0, followerCount)}</strong>{" "}
+                        Followers
                       </span>
                     </div>
 
-                    {/* Bio */}
-                    {profile?.bio && (
-                      <p className="text-[14px] text-slate-800 dark:text-slate-200 font-medium leading-relaxed mt-3 max-w-2xl whitespace-pre-wrap">
-                        {profile.bio}
-                      </p>
-                    )}
-
-                    {/* Trading Style Badges (Clean Neutral Monochrome Style) */}
+                    {/* Trading Style Tags */}
                     {profile?.trading_style && (
-                      <div className="flex flex-wrap items-center gap-2 mt-3.5">
+                      <div className="flex flex-wrap items-center gap-2 mt-3">
                         {profile.trading_style.split(',').map((tag: string, idx: number) => (
-                          <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-white/[0.08] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10">
-                            {idx % 2 === 0 ? <Star size={11} className="text-slate-500 dark:text-slate-400" /> : <Shield size={11} className="text-slate-500 dark:text-slate-400" />} {tag.trim()}
+                          <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-slate-100/80 dark:bg-white/[0.06] text-slate-700 dark:text-slate-300 border border-slate-200/70 dark:border-white/10">
+                            {tag.trim()}
                           </span>
                         ))}
                       </div>

@@ -1315,9 +1315,16 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
 
   const handleAssistantError = useCallback(
     (err: Error) => {
-      const msg = err?.message || "Unable to complete response.";
+      let msg = err?.message || "Unable to complete response.";
+      const trimmed = msg.trim();
+      if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          msg = String(parsed?.message || parsed?.error || msg);
+        } catch {}
+      }
       const lower = msg.toLowerCase();
-      if (lower.includes("credit") || lower.includes("402") || lower.includes("exhausted")) {
+      if (lower.includes("credit") || lower.includes("402") || lower.includes("exhausted") || lower.includes("used all")) {
         syncCredits(0);
         if (refreshCredits) void refreshCredits();
         toast.info("Daily AI Credits Used", {
@@ -2030,6 +2037,19 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
           </div>
 
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            {maxCredits > 0 && (creditsLeft <= 0 || (maxCredits - creditsLeft) / maxCredits >= 0.9) && (
+              <div className="md:hidden px-3.5 pt-2.5 shrink-0">
+                <QuotaBanner
+                  used={Math.max(0, maxCredits - creditsLeft)}
+                  limit={maxCredits}
+                  unit="messages"
+                  resetsIn={formatDistanceToNowStrict(getNextISTMidnight())}
+                  upgradeLabel="Upgrade"
+                  onUpgrade={() => navigate("/upgrade")}
+                  className="max-w-none"
+                />
+              </div>
+            )}
             <Assistant
               key={assistantResetNonce}
               threadId={currentSessionId ?? undefined}

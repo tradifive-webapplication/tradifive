@@ -29,7 +29,7 @@ import {
   Search, Heart, MessageCircle, MessageSquare, Bookmark, Share2,
   TrendingUp, Globe, Flame, ShieldCheck, Trophy,
   Star, BarChart2, FileText, Shield, Info, Target, Scale,
-  Crown, ArrowRight, ChevronDown, ChevronLeft, Radio, Play, UserPlus, UserCheck, Mail, Lock, Clock, Camera
+  Crown, ArrowRight, ChevronDown, ChevronLeft, Radio, Play, UserPlus, UserCheck, Mail, Lock, Clock, Camera, Link2, AlertTriangle
 } from 'lucide-react';
 import {
   Edit as IconlyEdit,
@@ -144,6 +144,7 @@ export default function UserProfilePublic() {
   const [activeTab, setActiveTab] = useState<string>("All");
   const [suggestedTraders, setSuggestedTraders] = useState<any[]>([]);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   // Follow/Profile Stats matching image exactly
   const [followerCount, setFollowerCount] = useState(0);
@@ -1113,74 +1114,119 @@ export default function UserProfilePublic() {
           >
 
             {/* ITEM 1: Profile Header Card (Left column row 1 on desktop; #1 on mobile) */}
-            <motion.div variants={profileCardVariants} className="lg:col-span-7 xl:col-span-6 lg:col-start-1 lg:row-start-1 bg-white dark:bg-[#1A1A1E] rounded-[24px] border border-slate-200/75 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none overflow-hidden relative flex flex-col">
+            <motion.div variants={profileCardVariants} className="lg:col-span-7 xl:col-span-6 lg:col-start-1 lg:row-start-1 bg-white dark:bg-[#1A1A1E] rounded-[24px] border border-slate-200/75 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none relative flex flex-col">
               {/* Cover Banner */}
-              <div className="h-44 sm:h-56 w-full relative bg-slate-200 dark:bg-[#1A1A1E] overflow-hidden">
+              <div className="h-44 sm:h-52 w-full relative">
                 {/* Top-Left Back Button Overlay */}
                 <button
                   type="button"
                   onClick={() => navigate(-1)}
-                  className="absolute top-3.5 left-3.5 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md text-white flex items-center justify-center shadow-md active:scale-95 transition-all cursor-pointer"
+                  className="absolute top-3.5 left-3.5 z-20 w-9 h-9 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-sm text-white flex items-center justify-center shadow-sm active:scale-95 transition-all cursor-pointer"
                   title="Go Back"
                   aria-label="Go Back"
                 >
-                  <ChevronLeft size={20} strokeWidth={2.4} />
+                  <ChevronLeft size={19} strokeWidth={2.2} />
                 </button>
 
-                {/* Top-Right Social Link Circles + 3-Dot More Button Overlay */}
-                <div className="absolute top-3.5 right-3.5 z-20 flex items-center gap-2">
+                {/* Top-Right Social Link Circles + 3-Dot Action Menu */}
+                <div className="absolute top-3.5 right-3.5 z-30 flex items-center gap-2">
                   <ProfileSocialIcons profile={profile} />
-                  <button
-                    type="button"
-                    onClick={() => setIsShareModalOpen(true)}
-                    className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md text-white flex items-center justify-center shadow-md active:scale-95 transition-all cursor-pointer"
-                    title="More options"
-                    aria-label="More options"
-                  >
-                    <MoreHorizontal size={20} strokeWidth={2.4} />
-                  </button>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreMenu((prev) => !prev)}
+                      className="w-9 h-9 rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-sm text-white flex items-center justify-center shadow-sm active:scale-95 transition-all cursor-pointer"
+                      title="More options"
+                      aria-label="More options"
+                      aria-expanded={showMoreMenu}
+                    >
+                      <MoreHorizontal size={19} strokeWidth={2.2} />
+                    </button>
+
+                    {showMoreMenu && (
+                      <>
+                        <div className="fixed inset-0 z-40" onClick={() => setShowMoreMenu(false)} />
+                        <div className="absolute right-0 mt-2 w-48 rounded-xl bg-popover text-popover-foreground ring-1 ring-border/70 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.2)] dark:shadow-[0_12px_36px_-12px_rgba(0,0,0,0.65)] z-50 p-1.5 text-left animate-in fade-in zoom-in-95 duration-150">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowMoreMenu(false);
+                              const handle = profile?.username || (!isUUID(username || '') ? username : profile?.id || "");
+                              navigator.clipboard.writeText(`${window.location.origin}/user/${handle}`);
+                              toast.success("Profile link copied");
+                            }}
+                            className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
+                          >
+                            <Link2 size={14} className="text-muted-foreground shrink-0" />
+                            <span>Copy profile link</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowMoreMenu(false);
+                              setIsShareModalOpen(true);
+                            }}
+                            className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
+                          >
+                            <Share2 size={14} className="text-muted-foreground shrink-0" />
+                            <span>Share profile</span>
+                          </button>
+                          {!(currentUserId && profile?.id && currentUserId === profile.id) && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowMoreMenu(false);
+                                  handleStartConversation();
+                                }}
+                                className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
+                              >
+                                <MessageSquare size={14} className="text-muted-foreground shrink-0" />
+                                <span>Send message</span>
+                              </button>
+                              <div className="my-1 h-px bg-border/60" />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowMoreMenu(false);
+                                  toast.success("Profile reported");
+                                }}
+                                className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-left transition-colors flex items-center gap-2.5"
+                              >
+                                <AlertTriangle size={14} className="shrink-0" />
+                                <span>Report account</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                {loading ? (
-                  <div className="w-full h-full animate-pulse bg-slate-350 dark:bg-[#1E1E1E]" />
-                ) : (
-                  <div className="w-full h-full relative">
-                    {(!profile?.banner_url || profile.banner_url === "/default-cover.png") ? (
-                      <div className="w-full h-full bg-gradient-to-r from-slate-800 to-slate-900 relative" />
-                    ) : (
-                      <img
-                        src={profile.banner_url}
-                        alt="Cover"
-                        className="w-full h-full object-cover"
-                        onError={(e) => { (e.target as HTMLImageElement).src = "/default-cover.png"; }}
-                      />
-                    )}
-                    {/* Ultra-Smooth Multi-Stop Eased Bottom Fade into Card Background */}
-                    <div
-                      className="absolute inset-x-0 bottom-0 h-16 sm:h-20 pointer-events-none z-10 dark:hidden"
-                      style={{
-                        background:
-                          "linear-gradient(to top, rgba(255,255,255,1) 0%, rgba(255,255,255,0.85) 18%, rgba(255,255,255,0.56) 38%, rgba(255,255,255,0.28) 58%, rgba(255,255,255,0.10) 76%, rgba(255,255,255,0.02) 90%, rgba(255,255,255,0) 100%)",
-                      }}
+                <div className="w-full h-full overflow-hidden rounded-t-[24px] bg-slate-200 dark:bg-[#1E1E1E]">
+                  {loading ? (
+                    <div className="w-full h-full animate-pulse bg-slate-350 dark:bg-[#1E1E1E]" />
+                  ) : !profile?.banner_url || profile.banner_url === "/default-cover.png" ? (
+                    <div className="w-full h-full bg-slate-800 dark:bg-[#111318]" />
+                  ) : (
+                    <img
+                      src={profile.banner_url}
+                      alt="Cover"
+                      className="w-full h-full object-cover"
+                      onError={(e) => { (e.target as HTMLImageElement).src = "/default-cover.png"; }}
                     />
-                    <div
-                      className="absolute inset-x-0 bottom-0 h-16 sm:h-20 pointer-events-none z-10 hidden dark:block"
-                      style={{
-                        background:
-                          "linear-gradient(to top, rgba(26,26,30,1) 0%, rgba(26,26,30,0.85) 18%, rgba(26,26,30,0.56) 38%, rgba(26,26,30,0.28) 58%, rgba(26,26,30,0.10) 76%, rgba(26,26,30,0.02) 90%, rgba(26,26,30,0) 100%)",
-                      }}
-                    />
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               {/* Profile Details Area */}
-              <div className="px-4 sm:px-8 pb-5 sm:pb-6 relative pt-2.5 sm:pt-3">
+              <div className="px-4 sm:px-7 pb-5 sm:pb-6 relative pt-2.5 sm:pt-3">
                 {/* Top Row: Avatar on left overlapping banner, Action buttons on right */}
                 <div className="flex items-end justify-between gap-2 sm:gap-4">
                   {/* Left: Avatar container overlapping cover */}
-                  <div className="relative -mt-11 sm:-mt-16 shrink-0 z-20">
-                    <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-full border-[3.5px] sm:border-4 border-white dark:border-[#1A1A1E] overflow-hidden bg-white dark:bg-[#1E1E1E] relative shadow-lg">
+                  <div className="relative -mt-12 sm:-mt-16 shrink-0 z-20">
+                    <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-full border-4 border-white dark:border-[#1A1A1E] overflow-hidden bg-white dark:bg-[#1E1E1E] relative shadow-sm">
                       {loading ? (
                         <div className="w-full h-full animate-pulse bg-slate-200 dark:bg-slate-700" />
                       ) : (
@@ -1200,7 +1246,7 @@ export default function UserProfilePublic() {
                       <button
                         type="button"
                         onClick={() => navigate('/settings?tab=profiles')}
-                        className="flex items-center justify-center gap-1.5 px-4 sm:px-5 py-1.5 sm:py-2 rounded-full text-[12.5px] sm:text-[13.5px] font-bold whitespace-nowrap tactile-white-pill cursor-pointer select-none"
+                        className="flex items-center justify-center gap-1.5 px-4 sm:px-5 py-1.5 sm:py-2 rounded-full text-[12.5px] sm:text-[13.5px] font-semibold whitespace-nowrap tactile-white-pill cursor-pointer select-none"
                       >
                         <IconlyEdit set="curved" primaryColor="currentColor" size={14} stroke="bold" strokeWidth={2} /> Edit profile
                       </button>
@@ -1239,57 +1285,75 @@ export default function UserProfilePublic() {
                   </div>
                 </div>
 
-                {/* Profile Identity & Info */}
+                {/* Profile Identity & Info (Clean Twitter/X Layout) */}
                 <div className="mt-3 text-left">
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white leading-tight tracking-tight">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h1 className="text-[20px] sm:text-[22px] font-bold text-slate-900 dark:text-white leading-tight tracking-tight">
                       {loading ? (
-                        <div className="h-8 w-48 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
+                        <div className="h-7 w-44 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
                       ) : (
                         profile?.display_name || profile?.full_name || (!isUUID(username || '') ? username : "Anonymous Trader")
                       )}
                     </h1>
-                    <span className="bg-slate-100 dark:bg-white/10 text-slate-800 dark:text-slate-100 text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-lg border border-slate-200/80 dark:border-white/10 flex items-center gap-1 shrink-0">
-                      <Crown size={11} className="text-amber-500 fill-amber-500/20" /> Lvl {levelVal}
-                    </span>
-                  </div>
-
-                  {/* Handle & Joined Date */}
-                  <div className="text-[13.5px] font-medium text-slate-500 dark:text-neutral-400 mt-1 flex items-center gap-2 flex-wrap">
-                    <span>@{profile?.username || (!isUUID(username || '') ? username : "trader")}</span>
-                    <span>·</span>
-                    <span>Joined {profile?.created_at ? new Date(profile.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : 'Nov 2026'}</span>
-                    {profile?.location && (
-                      <>
-                        <span>·</span>
-                        <span>{profile.location}</span>
-                      </>
+                    {levelVal > 1 && (
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.07] text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-white/10 shrink-0 tabular-nums">
+                        Level {levelVal}
+                      </span>
                     )}
                   </div>
 
-                  {/* Following & Followers counts */}
-                  <div className="flex items-center gap-4 text-[13.5px] text-slate-500 dark:text-neutral-400 mt-2 select-none">
-                    <span onClick={() => handleFollowStatClick('following')} className="cursor-pointer hover:underline">
-                      <strong className="text-slate-900 dark:text-white font-extrabold">{Math.max(0, followingCount)}</strong> following
-                    </span>
-                    <span onClick={() => handleFollowStatClick('followers')} className="cursor-pointer hover:underline">
-                      <strong className="text-slate-900 dark:text-white font-extrabold">{Math.max(0, followerCount)}</strong> followers
-                    </span>
-                  </div>
+                  {/* @Handle directly underneath Display Name */}
+                  <p className="text-[14px] text-slate-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                    @{profile?.username || (!isUUID(username || '') ? username : "trader")}
+                  </p>
 
                   {/* Bio */}
                   {profile?.bio && (
-                    <p className="text-[14px] text-slate-800 dark:text-slate-200 font-medium leading-relaxed mt-3 max-w-2xl whitespace-pre-wrap">
+                    <p className="text-[14px] text-slate-800 dark:text-slate-200 leading-relaxed mt-3 max-w-2xl whitespace-pre-wrap">
                       {profile.bio}
                     </p>
                   )}
 
-                  {/* Trading Style Badges (e.g. "☆ My own" as in user screenshot) */}
+                  {/* Twitter-style Location & Joined Date Row */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13.5px] text-slate-500 dark:text-neutral-400 mt-2.5">
+                    {profile?.location && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin size={14} className="shrink-0 text-slate-400 dark:text-neutral-500" />
+                        <span>{profile.location}</span>
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar size={14} className="shrink-0 text-slate-400 dark:text-neutral-500" />
+                      <span>
+                        Joined{" "}
+                        {profile?.created_at
+                          ? new Date(profile.created_at).toLocaleDateString("en-US", {
+                              month: "long",
+                              year: "numeric",
+                            })
+                          : "November 2026"}
+                      </span>
+                    </span>
+                  </div>
+
+                  {/* Following & Followers counts */}
+                  <div className="flex items-center gap-4 text-[13.5px] text-slate-500 dark:text-neutral-400 mt-2.5 select-none">
+                    <span onClick={() => handleFollowStatClick('following')} className="cursor-pointer hover:underline">
+                      <strong className="text-slate-900 dark:text-white font-bold tabular-nums">{Math.max(0, followingCount)}</strong>{" "}
+                      Following
+                    </span>
+                    <span onClick={() => handleFollowStatClick('followers')} className="cursor-pointer hover:underline">
+                      <strong className="text-slate-900 dark:text-white font-bold tabular-nums">{Math.max(0, followerCount)}</strong>{" "}
+                      Followers
+                    </span>
+                  </div>
+
+                  {/* Trading Style Tags */}
                   {profile?.trading_style && (
-                    <div className="flex flex-wrap items-center gap-2 mt-3.5">
+                    <div className="flex flex-wrap items-center gap-2 mt-3">
                       {profile.trading_style.split(',').map((tag: string, idx: number) => (
-                        <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-white/[0.08] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10">
-                          {idx % 2 === 0 ? <Star size={11} className="text-slate-500 dark:text-slate-400" /> : <Shield size={11} className="text-slate-500 dark:text-slate-400" />} {tag.trim()}
+                        <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-medium bg-slate-100/80 dark:bg-white/[0.06] text-slate-700 dark:text-slate-300 border border-slate-200/70 dark:border-white/10">
+                          {tag.trim()}
                         </span>
                       ))}
                     </div>

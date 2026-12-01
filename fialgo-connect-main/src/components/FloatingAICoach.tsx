@@ -199,9 +199,16 @@ export default function FloatingAICoach({
 
   const handleMiniError = useCallback(
     (err: Error) => {
-      const msg = err?.message || 'Unable to complete response.';
+      let msg = err?.message || 'Unable to complete response.';
+      const trimmed = msg.trim();
+      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          msg = String(parsed?.message || parsed?.error || msg);
+        } catch {}
+      }
       const lower = msg.toLowerCase();
-      if (lower.includes('credit') || lower.includes('402') || lower.includes('exhausted')) {
+      if (lower.includes('credit') || lower.includes('402') || lower.includes('exhausted') || lower.includes('used all')) {
         syncCredits(0, maxCredits);
         if (refreshCredits) void refreshCredits();
         toast.info('Daily AI Credits Used', {

@@ -163,17 +163,11 @@ export default function BottomNav() {
                 onMouseLeave={() => setHoveredTabId(null)}
                 className="relative flex-1 flex flex-col items-center justify-center py-2 px-1 rounded-full min-h-[48px] cursor-pointer select-none transition-all duration-150 ease-out hover:-translate-y-[1px] active:translate-y-[0.5px] active:scale-[0.98] touch-manipulation"
               >
-                {/* Active Tactile Pill (rounded-full matching dock curves, white fill, inner bottom shadow, 1px ring, drop shadow) */}
+                {/* Active Tactile Pill */}
                 {active && (
                   <motion.div
                     layoutId="mobile-nav-active-pill"
-                    className="absolute inset-0 rounded-full dark:bg-gradient-to-b dark:from-[#201E25] dark:to-[#323137] dark:shadow-[0_2px_4px_rgba(0,0,0,0.5),0_0_0_1px_#0D0D0D,inset_0_1px_0_rgba(255,255,255,0.12)] transition-all duration-150"
-                    style={{
-                      background: isHovered ? "#F8F9FA" : "#FFFFFF",
-                      boxShadow: isHovered
-                        ? "0 3.5px 7px 0 rgba(0, 0, 0, 0.10), 0 0 0 1px rgba(0, 0, 0, 0.14), inset 0 -1.5px 2px 0 rgba(0, 0, 0, 0.06), inset 0 1px 0 0 #FFFFFF"
-                        : "0 2px 4px 0 rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.12), inset 0 -1.5px 2px 0 rgba(0, 0, 0, 0.07), inset 0 1px 0 0 #FFFFFF",
-                    }}
+                    className="tactile-white-pill absolute inset-0 rounded-full dark:bg-gradient-to-b dark:from-[#201E25] dark:to-[#323137] dark:shadow-[0_2px_4px_rgba(0,0,0,0.5),0_0_0_1px_#0D0D0D,inset_0_1px_0_rgba(255,255,255,0.12)] transition-all duration-150"
                     transition={{ type: "spring", stiffness: 550, damping: 34 }}
                   />
                 )}
