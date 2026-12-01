@@ -258,10 +258,15 @@ export const SubscriptionReceiptModal: React.FC<SubscriptionReceiptModalProps> =
 
         {/* Full Pricing Card Features Included in This Plan */}
         <div>
-          <div className="text-xs font-semibold text-slate-900 dark:text-white mb-2">
-            Included in {planName}
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-xs font-semibold text-slate-900 dark:text-white">
+              Included in {planName}
+            </span>
+            <span className="text-[11px] text-slate-400 dark:text-neutral-500">
+              Scroll for all features
+            </span>
           </div>
-          <div className="max-h-[190px] overflow-y-auto rounded-xl border border-slate-200/80 dark:border-white/10 px-4 py-3 space-y-2.5">
+          <div className="max-h-[195px] overflow-y-scroll visible-scrollbar rounded-xl border border-slate-200/80 dark:border-white/10 pl-4 pr-3 py-3 space-y-2.5">
             {planFeatures.map((item, idx) => {
               if (item.type === "header") {
                 return (

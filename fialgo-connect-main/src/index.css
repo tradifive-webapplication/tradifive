@@ -1216,6 +1216,45 @@ html, body, * {
   scrollbar-width: none !important;
 }
 
+/* Explicit opt-in vertical scrollbar where overflow visibility helps users discover content */
+.visible-scrollbar {
+  -ms-overflow-style: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(148, 163, 184, 0.55) transparent !important;
+}
+
+.visible-scrollbar::-webkit-scrollbar {
+  display: block !important;
+  width: 6px !important;
+  height: 6px !important;
+}
+
+.visible-scrollbar::-webkit-scrollbar-track {
+  background: rgba(148, 163, 184, 0.12) !important;
+  border-radius: 9999px !important;
+}
+
+.visible-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.45) !important;
+  border-radius: 9999px !important;
+}
+
+.visible-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(71, 85, 105, 0.7) !important;
+}
+
+.dark .visible-scrollbar {
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent !important;
+}
+
+.dark .visible-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+.dark .visible-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35) !important;
+}
+
 @layer utilities {
   .font-mono {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
