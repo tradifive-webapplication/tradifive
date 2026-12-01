@@ -56,6 +56,53 @@ export function validatePassword(password: string): string | null {
   return null;
 }
 
+const TRUSTED_REDIRECT_HOST_REGEX =
+  /^(([a-z0-9-]+\.)?tradifive\.in|fialgo-connect-[a-z0-9-]+(-nikils-projects-[a-z0-9]+)?\.vercel\.app)$/i;
+
+/**
+ * Validates OAuth / deep-link return_to URLs to prevent open redirects and token theft.
+ * Returns a sanitized redirect URL or null if the target is untrusted.
+ */
+export function sanitizeAuthReturnUrl(rawUrl: string | null | undefined, currentOrigin?: string): string | null {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  const hasControlOrWhitespace =
+    !trimmed ||
+    /\s/.test(trimmed) ||
+    Array.from(trimmed).some((ch) => ch.charCodeAt(0) < 32);
+  if (hasControlOrWhitespace) return null;
+
+  // Relative same-origin route
+  if (trimmed.startsWith("/")) {
+    if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) return null;
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const protocol = parsed.protocol.toLowerCase();
+
+    if (protocol === "mobileapp:" || protocol === "tradifive:" || protocol === "exp:") {
+      if (parsed.username || parsed.password) return null;
+      return trimmed;
+    }
+
+    if (protocol === "https:") {
+      if (currentOrigin && parsed.origin === currentOrigin) return trimmed;
+      if (TRUSTED_REDIRECT_HOST_REGEX.test(parsed.hostname)) return trimmed;
+      return null;
+    }
+
+    if (protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")) {
+      return trimmed;
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Sanitizes a referral code to prevent injection.
  * Only allows alphanumeric characters and hyphens.
@@ -113,7 +160,7 @@ export function sanitizeFreeText(input: string, maxLength = 2000): string {
 export function sanitizeName(name: string): string {
   if (!name || typeof name !== "string") return "";
   return name
-    .replace(/[^a-zA-ZÀ-ÿ\s'\-]/g, "")
+    .replace(/[^a-zA-ZÀ-ÿ\s'-]/g, "")
     .trim()
     .slice(0, 64);
 }

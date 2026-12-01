@@ -206,7 +206,13 @@ export const LogTradeModal: React.FC<LogTradeModalProps> = ({
         return;
       }
 
-      const openedIso = new Date(`${tradeDate}T12:00:00`).toISOString();
+      const parsedDate = tradeDate ? new Date(`${tradeDate}T12:00:00`) : new Date();
+      if (isNaN(parsedDate.getTime())) {
+        toast.error("Please select a valid trade date.");
+        setSaving(false);
+        return;
+      }
+      const openedIso = parsedDate.toISOString();
       const lotNum = parseFloat(lotSize) || 1;
       const rrNum = parseFloat(rMultiple);
 

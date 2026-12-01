@@ -206,7 +206,10 @@ export default function Channel() {
     }
     setNewAvatarFile(file);
     const previewUrl = URL.createObjectURL(file);
-    setNewAvatarPreview(previewUrl);
+    setNewAvatarPreview((prev) => {
+      if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return previewUrl;
+    });
   };
   
   const userAccountType = localStorage.getItem('tradifive_cached_account_type') || 'personal';
@@ -521,7 +524,7 @@ function ChannelSkeleton() {
   return (
     <div className="w-full h-full flex min-h-0 select-none animate-pulse">
       {/* Sidebar column (Channels List) */}
-      <div className="w-[360px] shrink-0 border-r border-slate-150 dark:border-white/5 bg-[#F8FAFC] dark:bg-[#121212] p-4 space-y-6">
+      <div className="w-full md:w-[320px] lg:w-[360px] shrink-0 border-r border-slate-150 dark:border-white/5 bg-[#F8FAFC] dark:bg-[#121212] p-4 space-y-6">
         <div className="h-9 w-full bg-slate-250 dark:bg-[#1E1E1E] rounded-xl border-2 border-white dark:border-white/5 shadow-xs" />
         <div className="space-y-4">
           {[1, 2, 3, 4, 5].map((i) => (
@@ -537,7 +540,7 @@ function ChannelSkeleton() {
       </div>
 
       {/* Main chat window skeleton */}
-      <div className="flex-1 flex flex-col bg-[#F1F5F9] dark:bg-[#0A0A0A]">
+      <div className="hidden md:flex flex-1 flex-col bg-[#F1F5F9] dark:bg-[#0A0A0A]">
         {/* Chat header */}
         <div className="h-[60px] px-6 border-b border-slate-150 dark:border-white/5 flex items-center justify-between bg-white dark:bg-[#121212]">
           <div className="flex items-center gap-3">
@@ -771,13 +774,20 @@ function ChannelSkeleton() {
     const file = e.target.files?.[0];
     if (file) {
       setAttachment(file);
-      setAttachmentPreview(URL.createObjectURL(file));
+      const nextUrl = URL.createObjectURL(file);
+      setAttachmentPreview((prev) => {
+        if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+        return nextUrl;
+      });
     }
   };
 
   const removeAttachment = () => {
     setAttachment(null);
-    setAttachmentPreview(null);
+    setAttachmentPreview((prev) => {
+      if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return null;
+    });
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -2754,6 +2764,20 @@ function ChannelSkeleton() {
           {/* Actions Menu */}
           <div className="w-[240px] rounded-2xl p-1.5 border-2 border-white bg-gradient-to-b from-[#F8F9FC] to-[#FFFFFF] dark:bg-none dark:bg-[#1E1E1E] dark:border-[1px] dark:border-white/5 dark:shadow-none shadow-[0_4px_7px_-5px_rgba(0,0,0,0.12),0_0_0_2px_#E2E8F0] dark:shadow-none">
             <button 
+               type="button"
+               onClick={() => {
+                 let text = contextMenu.content;
+                 try {
+                   const parsed = JSON.parse(text);
+                   if (parsed && typeof parsed === 'object') {
+                     text = parsed.type === 'poll' ? (parsed.question || '') : (parsed.text || '');
+                   }
+                 } catch {}
+                 const excerpt = text.slice(0, 80).replace(/\n/g, ' ');
+                 setInputText((prev) => (prev ? `${prev}\n> ${excerpt}\n` : `> ${excerpt}\n`));
+                 setContextMenu(null);
+                 toast.info("Quoting message in reply composer");
+               }}
                className="w-full flex items-center gap-3 px-3 py-2 text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white rounded-xl transition-all outline-none"
             >
                <CornerUpRight size={17} className="text-slate-400 dark:text-slate-400 shrink-0" /> Reply
@@ -2761,6 +2785,7 @@ function ChannelSkeleton() {
             
             {contextMenu.isMe && (
               <button 
+                type="button"
                 onClick={() => {
                   let text = contextMenu.content;
                   try {
@@ -2780,12 +2805,19 @@ function ChannelSkeleton() {
             )}
 
             <button 
+               type="button"
+               onClick={() => {
+                 navigator.clipboard?.writeText(`${window.location.origin}/channel/${activeChannelId}?msg=${contextMenu.messageId}`);
+                 toast.success("Pinned link copied");
+                 setContextMenu(null);
+               }}
                className="w-full flex items-center gap-3 px-3 py-2 text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white rounded-xl transition-all outline-none"
             >
                <Pin size={17} className="text-slate-400 dark:text-slate-400 shrink-0" /> Pin
             </button>
             
             <button 
+               type="button"
                onClick={() => {
                  let text = contextMenu.content;
                  try {
@@ -2804,6 +2836,7 @@ function ChannelSkeleton() {
             </button>
 
             <button 
+               type="button"
                onClick={() => {
                  navigator.clipboard.writeText(`${window.location.origin}/channel/${activeChannelId}?msg=${contextMenu.messageId}`);
                  toast.success("Link copied!");
@@ -2815,6 +2848,17 @@ function ChannelSkeleton() {
             </button>
 
             <button 
+               type="button"
+               onClick={() => {
+                 const link = `${window.location.origin}/channel/${activeChannelId}?msg=${contextMenu.messageId}`;
+                 if (typeof navigator !== 'undefined' && navigator.share) {
+                   navigator.share({ title: 'TradiFive Channel Message', url: link }).catch(() => {});
+                 } else {
+                   navigator.clipboard?.writeText(link);
+                   toast.success("Share link copied to forward!");
+                 }
+                 setContextMenu(null);
+               }}
                className="w-full flex items-center gap-3 px-3 py-2 text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white rounded-xl transition-all outline-none"
             >
                <Share2 size={17} className="text-slate-400 dark:text-slate-400 shrink-0" /> Forward
@@ -2822,6 +2866,7 @@ function ChannelSkeleton() {
             
             {contextMenu.isMe && (
               <button 
+                type="button"
                 onClick={() => {
                   setShowDeleteMessageModal(contextMenu.messageId);
                   setContextMenu(null);
@@ -2834,6 +2879,19 @@ function ChannelSkeleton() {
             )}
 
             <button 
+               type="button"
+               onClick={() => {
+                 let text = contextMenu.content;
+                 try {
+                   const parsed = JSON.parse(text);
+                   if (parsed && typeof parsed === 'object') {
+                     text = parsed.type === 'poll' ? (parsed.question || '') : (parsed.text || '');
+                   }
+                 } catch {}
+                 navigator.clipboard?.writeText(text);
+                 toast.success("Message selected & copied");
+                 setContextMenu(null);
+               }}
                className="w-full flex items-center gap-3 px-3 py-2 text-[13px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white rounded-xl transition-all outline-none border-t border-slate-100 dark:border-white/5 mt-1 pt-2"
             >
                <CheckCircle2 size={17} className="text-slate-400 dark:text-slate-400 shrink-0" /> Select

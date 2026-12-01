@@ -43,8 +43,8 @@ export default function CreatorTab({
   const [tipsEnabled, setTipsEnabled] = useState(true);
   const [signalSyncEnabled, setSignalSyncEnabled] = useState(true);
   const [discordWebhook, setDiscordWebhook] = useState("");
-  const [stripeConnected, setStripeConnected] = useState(true);
-  const [earnings, setEarnings] = useState(1245.50);
+  const [stripeConnected] = useState(false);
+  const [earnings, setEarnings] = useState(0);
   const [withdrawing, setWithdrawing] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
 
@@ -446,7 +446,7 @@ export default function CreatorTab({
                     <span className="text-[10px] font-bold uppercase tracking-wider">Active Subs</span>
                     <Users size={14} className="text-slate-600 dark:text-neutral-300" />
                   </div>
-                  <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5">42</p>
+                  <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5">0</p>
                 </div>
 
                 <div className="p-4 bg-slate-50 dark:bg-[#1C1C1E] border border-slate-200/50 dark:border-[#2b2b2b] rounded-xl">
@@ -454,7 +454,7 @@ export default function CreatorTab({
                     <span className="text-[10px] font-bold uppercase tracking-wider">Lifetime Gross</span>
                     <TrendingUp size={14} className="text-emerald-500" />
                   </div>
-                  <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5">₹5,840.00</p>
+                  <p className="text-2xl font-black text-slate-900 dark:text-white mt-1.5">₹0.00</p>
                 </div>
               </div>
 
@@ -466,18 +466,19 @@ export default function CreatorTab({
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <p className="text-xs font-bold text-white leading-none">Stripe Express Account</p>
-                      <span className="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 leading-none">Connected</span>
+                      <p className="text-xs font-bold text-white leading-none">Creator Payout Account</p>
+                      <span className="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 leading-none">Not Connected</span>
                     </div>
-                    <p className="text-[10px] text-zinc-500 mt-1">Payout status active: `acct_1Nj382xXX9112`</p>
+                    <p className="text-[10px] text-zinc-500 mt-1">Payout onboarding activates once your Creator Hub monetization is verified.</p>
                   </div>
                 </div>
                 
                 <button 
                   type="button"
-                  className="px-3.5 py-1.5 rounded-lg border border-zinc-800 hover:border-zinc-750 bg-zinc-900 text-zinc-300 hover:text-white text-[11px] font-bold flex items-center gap-1 transition-all"
+                  onClick={() => toast.info("Creator payout onboarding opens automatically after KYC verification.")}
+                  className="px-3.5 py-1.5 rounded-lg border border-zinc-800 hover:border-zinc-750 bg-zinc-900 text-zinc-300 hover:text-white text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
                 >
-                  Manage Stripe
+                  Connect Payouts
                   <ExternalLink size={11} className="text-zinc-500" />
                 </button>
               </div>

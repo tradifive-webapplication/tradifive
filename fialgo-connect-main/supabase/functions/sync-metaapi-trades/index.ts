@@ -21,9 +21,10 @@ serve(async (req) => {
   }
 
   try {
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+      serviceKey
     )
 
     const META_API_TOKEN = Deno.env.get('META_API_TOKEN')
@@ -31,22 +32,30 @@ serve(async (req) => {
 
     let scopedUserId: string | null = null
     const authHeader = req.headers.get('Authorization')
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      try {
-        const token = authHeader.replace('Bearer ', '').trim()
-        const { data: { user } } = await supabaseAdmin.auth.getUser(token)
-        if (user?.id) scopedUserId = user.id
-      } catch {
-        // Optional user scope fallback
-      }
-    }
+    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+    const isServiceCaller = Boolean(serviceKey && token && token === serviceKey)
 
-    if (!scopedUserId) {
+    if (!isServiceCaller) {
+      if (!token) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized: Missing session token' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+        )
+      }
+      const { data: { user }, error: userErr } = await supabaseAdmin.auth.getUser(token)
+      if (userErr || !user?.id) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized: Invalid session token' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+        )
+      }
+      scopedUserId = user.id
+    } else {
       try {
         const body = await req.json()
         if (body?.user_id) scopedUserId = String(body.user_id)
       } catch {
-        // Cron invocation without body syncs all active deployed accounts
+        // Service cron invocation without body syncs all active deployed accounts
       }
     }
 

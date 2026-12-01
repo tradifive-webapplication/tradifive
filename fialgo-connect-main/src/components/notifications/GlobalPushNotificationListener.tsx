@@ -379,7 +379,7 @@ export default function GlobalPushNotificationListener() {
                       senderUsername
                         ? {
                             label: "View Profile",
-                            onClick: () => navigate(`/profile/${senderUsername}`)
+                            onClick: () => navigate(`/user/${senderUsername}`)
                           }
                         : {
                             label: "View All",
@@ -490,7 +490,7 @@ export default function GlobalPushNotificationListener() {
                     username
                       ? {
                           label: "View Profile",
-                          onClick: () => navigate(`/profile/${username}`)
+                          onClick: () => navigate(`/user/${username}`)
                         }
                       : undefined
                   }

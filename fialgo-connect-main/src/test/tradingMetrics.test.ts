@@ -1,0 +1,91 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest';
+import {
+  computeOpenRiskPct,
+  computeTradingMetrics,
+  isClosedTrade,
+  isOpenPosition,
+  resolveTradeDirection,
+  sortTradesMostRecentClosedFirst,
+} from '@/lib/tradingMetrics';
+
+describe('tradingMetrics', () => {
+  it('distinguishes closed trades, open positions, pending orders, and discipline holds', () => {
+    const openTrade = { id: '1', symbol: 'XAUUSD', profit: 50, closed_at: null, is_pending: false };
+    const pendingOrder = { id: '2', symbol: 'EURUSD', profit: 0, closed_at: null, is_pending: true };
+    const noTradeHold = { id: '3', symbol: 'DISCIPLINE_HOLD', profit: 0, closed_at: '2026-12-01T12:00:00Z' };
+    const closedTrade = { id: '4', symbol: 'GBPUSD', profit: 120, closed_at: '2026-12-01T14:00:00Z' };
+
+    expect(isClosedTrade(openTrade)).toBe(false);
+    expect(isClosedTrade(pendingOrder)).toBe(false);
+    expect(isClosedTrade(noTradeHold)).toBe(false);
+    expect(isClosedTrade(closedTrade)).toBe(true);
+
+    expect(isOpenPosition(openTrade)).toBe(true);
+    expect(isOpenPosition(pendingOrder)).toBe(false);
+    expect(isOpenPosition(closedTrade)).toBe(false);
+  });
+
+  it('orders closed trades descending with open NULL trades pushed last', () => {
+    const trades = [
+      { id: 'open-1', closed_at: null, opened_at: '2026-12-02T10:00:00Z' },
+      { id: 'closed-old', closed_at: '2026-12-01T08:00:00Z' },
+      { id: 'closed-new', closed_at: '2026-12-01T16:00:00Z' },
+    ];
+    const sorted = sortTradesMostRecentClosedFirst(trades);
+    expect(sorted.map((t) => t.id)).toEqual(['closed-new', 'closed-old', 'open-1']);
+  });
+
+  it('computes win rate, breakevens, profit factor, and lastClosedTrade accurately', () => {
+    const sampleTrades = [
+      { id: 'open', symbol: 'NAS100', profit: 500, closed_at: null }, // excluded from closed metrics
+      { id: 'hold', symbol: 'DISCIPLINE_HOLD', profit: 0, closed_at: '2026-12-01T12:00:00Z' },
+      { id: 'even', symbol: 'XAUUSD', profit: 0, closed_at: '2026-12-01T11:00:00Z' },
+      { id: 'w1', symbol: 'EURUSD', profit: 300, closed_at: '2026-12-01T13:00:00Z' },
+      { id: 'w2', symbol: 'EURUSD', profit: 150, closed_at: '2026-12-01T15:00:00Z' },
+      { id: 'l1', symbol: 'GBPUSD', profit: -150, closed_at: '2026-12-01T14:00:00Z' },
+    ];
+
+    const m = computeTradingMetrics(sampleTrades);
+    expect(m.closedTrades).toHaveLength(4);
+    expect(m.openTrades).toHaveLength(1);
+    expect(m.totalWins).toBe(2);
+    expect(m.totalLosses).toBe(1);
+    expect(m.totalEvens).toBe(1);
+    expect(m.winRate).toBe(67); // 2 decisive wins / 3 decisive closed trades
+    expect(m.grossProfit).toBe(450);
+    expect(m.grossLoss).toBe(150);
+    expect(m.profitFactor).toBe(3);
+    expect(m.avgWin).toBe(225);
+    expect(m.avgLoss).toBe(150);
+    expect(m.avgWinLossRatio).toBe(1.5);
+    expect(m.lastClosedTrade?.id).toBe('w2');
+  });
+
+  it('returns null profitFactor when zero losing trades exist instead of fake numbers', () => {
+    const m = computeTradingMetrics([
+      { id: 'w1', symbol: 'XAUUSD', profit: 250, closed_at: '2026-12-01T10:00:00Z' },
+    ]);
+    expect(m.profitFactor).toBeNull();
+    expect(m.winRate).toBe(100);
+  });
+
+  it('computes open risk using stop_loss/sl and returns null when any open position lacks stop loss', () => {
+    expect(computeOpenRiskPct([])).toBe(0);
+    expect(
+      computeOpenRiskPct([
+        { open_price: 2000, stop_loss: 1980 }, // 1% distance
+        { entry_price: 100, sl: 98 }, // 2% distance
+      ])
+    ).toBe(3);
+    expect(
+      computeOpenRiskPct([{ open_price: 2000, stop_loss: null }])
+    ).toBeNull();
+  });
+
+  it('resolves direction consistently across trade_type, type, and direction fields', () => {
+    expect(resolveTradeDirection({ trade_type: 'sell' })).toBe('SELL');
+    expect(resolveTradeDirection({ type: 'buy' })).toBe('BUY');
+    expect(resolveTradeDirection({ direction: 'Short' })).toBe('SHORT');
+  });
+});

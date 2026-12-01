@@ -56,9 +56,10 @@ serve(async (req) => {
       .single();
 
     if (profileError || !adminProfile || !['ceo', 'hr_manager', 'super_admin'].includes(adminProfile.role)) {
-       // Proceed anyway if local/dev or if they are super admin, but ideally we block.
-       // We will just log a warning for now to prevent blocking valid local testing
-       console.warn("Caller role may not have explicit HR permissions:", adminProfile?.role);
+      return new Response(JSON.stringify({ error: "Forbidden: Insufficient HR/Admin privileges" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // 2. Parse request body

@@ -54,13 +54,24 @@ const ALLOWED_ORIGINS = [
   'http://localhost:3000',
 ];
 
+const VERCEL_PREVIEW_ORIGIN_REGEX =
+  /^https:\/\/fialgo-connect-[a-z0-9-]+(-nikils-projects-[a-z0-9]+)?\.vercel\.app$/i;
+const TRADIFIVE_SUBDOMAIN_REGEX = /^https:\/\/([a-z0-9-]+\.)?tradifive\.in$/i;
+const LOCAL_DEV_ORIGIN_REGEX = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
+
+export function isOriginAllowed(origin: string): boolean {
+  if (!origin || typeof origin !== 'string') return false;
+  const normalized = origin.trim();
+  if (ALLOWED_ORIGINS.includes(normalized)) return true;
+  if (TRADIFIVE_SUBDOMAIN_REGEX.test(normalized)) return true;
+  if (VERCEL_PREVIEW_ORIGIN_REGEX.test(normalized)) return true;
+  if (LOCAL_DEV_ORIGIN_REGEX.test(normalized)) return true;
+  return false;
+}
+
 export function applyCorsHeaders(req: any, res: any) {
   const origin = req?.headers?.origin || '';
-  const isAllowed =
-    ALLOWED_ORIGINS.includes(origin) ||
-    origin.startsWith('http://localhost:') ||
-    origin.endsWith('.vercel.app') ||
-    origin.endsWith('.tradifive.in');
+  const isAllowed = isOriginAllowed(origin);
 
   if (isAllowed && origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -109,60 +120,56 @@ export async function authenticateBearerUser(req: any) {
     return { user: null, token: '', error: 'Missing Authorization Bearer token' };
   }
 
-  // --- Fast-path: decode the Supabase JWT locally to avoid Supabase round-trip ---
-  // Supabase issues standard JWTs; we just need to verify expiry + extract sub (user id).
-  // This is resilient to env-var mismatches between frontend/backend Supabase configs.
   try {
     const parts = token.split('.');
-    if (parts.length !== 3) throw new Error('Malformed JWT');
+    if (parts.length !== 3) {
+      return { user: null, token: '', error: 'Invalid or expired authentication session' };
+    }
 
-    // Decode header + payload (base64url → JSON, compatible across all Node runtimes)
-    const normalizedB64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const pad = (s: string) => s + '='.repeat((4 - (s.length % 4)) % 4);
-    const payloadJson = Buffer.from(pad(normalizedB64), 'base64').toString('utf8');
-    const payload = JSON.parse(payloadJson) as {
-      sub?: string;
-      exp?: number;
-      email?: string;
-      role?: string;
-      aud?: string;
-      iss?: string;
-    };
+    const { admin, url, anonKey } = getSupabaseClients();
+    const viteUrl = (process.env.VITE_SUPABASE_URL || '').trim();
+    const viteAnonKey = (process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
 
-    if (!payload.sub) throw new Error('Missing sub claim in JWT');
+    let verifiedUser: any = null;
+    let resolvedUrl = url;
+    let resolvedAnonKey = anonKey;
 
-    // Reject expired tokens (exp is in seconds)
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (payload.exp && payload.exp < nowSec) {
+    if (admin) {
+      const { data, error } = await admin.auth.getUser(token);
+      if (!error && data?.user?.id) {
+        verifiedUser = data.user;
+      }
+    }
+
+    // Fallback only to configured VITE Supabase project when backend env differs
+    if (!verifiedUser && viteUrl && viteAnonKey && viteUrl !== url) {
+      const fallbackClient = createClient(viteUrl, viteAnonKey, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await fallbackClient.auth.getUser(token);
+      if (!error && data?.user?.id) {
+        verifiedUser = data.user;
+        resolvedUrl = viteUrl;
+        resolvedAnonKey = viteAnonKey;
+      }
+    }
+
+    if (!verifiedUser?.id) {
       return { user: null, token: '', error: 'Your session has expired. Please sign in again.' };
     }
 
-    // Build a minimal user object compatible with Supabase User type
-    const user = {
-      id: payload.sub,
-      email: payload.email || '',
-      role: payload.role || 'authenticated',
-      aud: payload.aud || 'authenticated',
-    } as any;
-
-    // Also build a Supabase client for DB writes (fulfillment)
-    const { url, anonKey } = getSupabaseClients();
-    const tokenUrl = payload.iss?.startsWith('http')
-      ? payload.iss.replace(/\/auth\/v1\/?$/, '')
-      : '';
-    const resolvedUrl = tokenUrl || url;
-
     let userClient: SupabaseClient | null = null;
-    if (resolvedUrl && anonKey) {
-      userClient = createClient(resolvedUrl, anonKey, {
+    if (resolvedUrl && resolvedAnonKey) {
+      userClient = createClient(resolvedUrl, resolvedAnonKey, {
         global: { headers: { Authorization: `Bearer ${token}` } },
         auth: { persistSession: false, autoRefreshToken: false },
       });
     }
 
-    return { user, token, userClient, error: null };
+    return { user: verifiedUser, token, userClient, error: null };
   } catch (jwtErr: any) {
-    console.error('[authenticateBearerUser] JWT decode error:', jwtErr?.message);
+    console.error('[authenticateBearerUser] Auth verification error:', jwtErr?.message);
     return { user: null, token: '', error: 'Invalid or expired authentication session' };
   }
 }

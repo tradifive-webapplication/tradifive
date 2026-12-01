@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
+import { sanitizeAuthReturnUrl } from '@/lib/sanitize';
 
 export default function AuthCallback() {
   const navigate = useNavigate();
@@ -15,7 +16,7 @@ export default function AuthCallback() {
     const search = window.location.search || '';
     const hash = window.location.hash || '';
     const urlParams = new URLSearchParams(search);
-    const returnTo = urlParams.get('return_to');
+    const safeReturnTo = sanitizeAuthReturnUrl(urlParams.get('return_to'), window.location.origin);
 
     // ─────────────────────────────────────────────────────────────
     // 0. PASSWORD RECOVERY REDIRECT
@@ -29,13 +30,14 @@ export default function AuthCallback() {
     // ─────────────────────────────────────────────────────────────
     // 1. MOBILE NATIVE APP BRIDGE (Expo Go or Standalone APK)
     // ─────────────────────────────────────────────────────────────
-    const isNativeSource = search.includes('source=mobileapp') || search.includes('mobileapp=true') || !!returnTo;
+    const isNativeReturnScheme = Boolean(safeReturnTo && /^(mobileapp|tradifive|exp):\/\//i.test(safeReturnTo));
+    const isNativeSource = search.includes('source=mobileapp') || search.includes('mobileapp=true') || isNativeReturnScheme;
 
     if (isNativeSource) {
       const code = urlParams.get('code');
       const error = urlParams.get('error') || urlParams.get('error_description');
 
-      let targetUrl = returnTo || 'mobileapp://auth-callback';
+      let targetUrl = isNativeReturnScheme && safeReturnTo ? safeReturnTo : 'mobileapp://auth-callback';
       const delimiter = targetUrl.includes('?') ? '&' : '?';
       const params: string[] = [];
       if (code) params.push(`code=${encodeURIComponent(code)}`);

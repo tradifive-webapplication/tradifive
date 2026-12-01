@@ -341,88 +341,72 @@ export default function Settings() {
    };
 
    const applyPlanChange = async (newPlan: 'starter' | 'pro' | 'elite', opts?: { reason?: 'cancel' | 'switch' }) => {
+      if (newPlan === 'elite') {
+         toast.error('Please complete Razorpay checkout to upgrade plans.');
+         return;
+      }
       setIsChangingPlan(true);
       try {
-         const { data: { user } } = await supabase.auth.getUser();
-         const monthlyPrice = getDiscountedMonthlyPrice(newPlan, billingInterval, appliedCoupon);
-         const chargedAmount = newPlan === 'starter' ? 0 : (billingInterval === 'annually' ? monthlyPrice * 12 : monthlyPrice);
+         const { data: { session } } = await supabase.auth.getSession();
+         if (!session?.access_token) {
+            throw new Error('Please sign in again before changing your plan.');
+         }
+
+         const resp = await fetch('/api/verify-payment', {
+            method: 'POST',
+            headers: {
+               'Content-Type': 'application/json',
+               Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({
+               action: opts?.reason === 'cancel' ? 'cancel' : 'downgrade',
+               targetPlan: newPlan,
+            }),
+         });
+         const result = await resp.json().catch(() => ({}));
+         if (!resp.ok || !result?.success) {
+            throw new Error(result?.error || 'Failed to change plan.');
+         }
+
+         const newMax = Number(result.creditsMax ?? (newPlan === 'pro' ? 50 : 5));
+         const newRemaining = Number(result.creditsRemaining ?? newMax);
          const nowIso = new Date().toISOString();
-         const periodEndIso = newPlan === 'starter'
-            ? null
-            : new Date(Date.now() + (billingInterval === 'annually' ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
 
-         if (user) {
-            const { error: profileError } = await supabase.from('profiles').update({
-               subscription_status: newPlan,
-               plan_type: newPlan,
-               is_pro: newPlan !== 'starter',
-               next_billing_at: periodEndIso,
-            }).eq('id', user.id);
-            if (profileError) throw profileError;
+         localStorage.setItem('tradifive_selected_plan', newPlan);
+         localStorage.setItem('tradifive_cached_plan', newPlan);
+         localStorage.setItem('tradifive_billing_interval', billingInterval);
+         localStorage.setItem(`tradifive_ai_credits_${session.user.id}`, String(newRemaining));
+         localStorage.setItem('tradifive_ai_credits_remaining', String(newRemaining));
+         localStorage.setItem('tradifive_ai_credits_max', String(newMax));
 
-            localStorage.setItem('tradifive_selected_plan', newPlan);
-            localStorage.setItem('tradifive_cached_plan', newPlan);
-            localStorage.setItem('tradifive_billing_interval', billingInterval);
-            const limits = { starter: 5, pro: 50, elite: 150, institutional: 1000 };
-            const newMax = limits[newPlan] || 5;
-            localStorage.setItem(`tradifive_ai_credits_${user.id}`, String(newMax));
-            localStorage.setItem('tradifive_ai_credits_remaining', String(newMax));
-            localStorage.setItem('tradifive_ai_credits_max', String(newMax));
-
-            const statusLabel = opts?.reason === 'cancel' ? 'canceled' : newPlan === 'starter' ? 'downgraded' : 'paid';
-            const paymentRef = `TF_${billingInterval.toUpperCase()}_${newPlan.toUpperCase()}${appliedCoupon ? `_${appliedCoupon.code}` : ''}`;
-            const historyPayload = {
-               user_id: user.id,
+         setBillingHistory((prev) => {
+            const entry = {
+               id: `srv_${Date.now()}`,
+               user_id: session.user.id,
                plan: newPlan,
-               amount: chargedAmount,
+               amount: 0,
                currency: 'INR',
-               status: statusLabel,
+               status: result.status || (opts?.reason === 'cancel' ? 'canceled' : 'downgraded'),
                period_start: nowIso,
-               period_end: periodEndIso,
-               stripe_payment_id: paymentRef,
+               period_end: null,
                created_at: nowIso,
             };
+            return [entry, ...prev];
+         });
 
-            try {
-               const { data: insertedRow } = await supabase
-                  .from('billing_history')
-                  .insert(historyPayload)
-                  .select('*')
-                  .maybeSingle();
-               setBillingHistory((prev) => {
-                  const nextList = [insertedRow || { id: `local_${Date.now()}`, ...historyPayload }, ...prev];
-                  try {
-                     localStorage.setItem(`tradifive_local_billing_history_${user.id}`, JSON.stringify(nextList.slice(0, 25)));
-                  } catch {
-                     // Ignore storage restrictions
-                  }
-                  return nextList;
-               });
-            } catch {
-               setBillingHistory((prev) => {
-                  const nextList = [{ id: `local_${Date.now()}`, ...historyPayload }, ...prev];
-                  try {
-                     localStorage.setItem(`tradifive_local_billing_history_${user.id}`, JSON.stringify(nextList.slice(0, 25)));
-                  } catch {
-                     // Ignore storage restrictions
-                  }
-                  return nextList;
-               });
-            }
-
-            setProfile((prev: any) => ({ ...prev, nextBillingAt: periodEndIso }));
-            window.dispatchEvent(new Event('tradifive_profile_update'));
-            window.dispatchEvent(new CustomEvent('tradifive_credits_updated', { detail: { creditsRemaining: newMax, creditsMax: newMax } }));
+         if (newPlan === 'starter') {
+            setProfile((prev: any) => ({ ...prev, nextBillingAt: null }));
          }
+         window.dispatchEvent(new Event('tradifive_profile_update'));
+         window.dispatchEvent(new CustomEvent('tradifive_credits_updated', { detail: { creditsRemaining: newRemaining, creditsMax: newMax } }));
+
          setActivePlan(newPlan);
          setSelectedPlan(newPlan);
          if (opts?.reason === 'cancel') {
             toast.success('Subscription canceled. You are now on the Free Plan.');
          } else {
-            toast.success(`Switched to ${newPlan === 'starter' ? 'Free Plan' : newPlan === 'pro' ? 'Pro Plan' : 'Elite Plan'}!`, {
-               description: appliedCoupon && newPlan !== 'starter'
-                  ? `${appliedCoupon.code} (${appliedCoupon.percentOff}% off) applied in real time.`
-                  : 'All features and limits updated immediately.',
+            toast.success(`Switched to ${newPlan === 'starter' ? 'Free Plan' : 'Pro Plan'}!`, {
+               description: 'Your subscription tier and daily credits have been updated.',
             });
          }
       } catch (err: any) {
@@ -443,20 +427,7 @@ export default function Settings() {
       } catch {
          // Ignore storage restrictions
       }
-      if (activePlan !== 'starter') {
-         const newNextBilling = new Date(Date.now() + (interval === 'annually' ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
-         setProfile((prev: any) => ({ ...prev, nextBillingAt: newNextBilling }));
-         try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (user) {
-               await supabase.from('profiles').update({ next_billing_at: newNextBilling }).eq('id', user.id);
-               window.dispatchEvent(new Event('tradifive_profile_update'));
-            }
-         } catch {
-            // Optional sync
-         }
-         toast.success(`Billing cycle switched to ${interval === 'annually' ? 'Annual (20% off)' : 'Monthly'}`);
-      }
+      toast.success(`Pricing preview switched to ${interval === 'annually' ? 'Annual (20% off)' : 'Monthly'}`);
    };
 
    const handleSubmitRefundRequest = async (e: React.FormEvent) => {

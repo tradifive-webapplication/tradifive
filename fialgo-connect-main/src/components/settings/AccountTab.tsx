@@ -14,6 +14,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { validatePassword } from '@/lib/sanitize';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -58,6 +59,7 @@ export default function AccountTab({
 
   // Password Update Modal State
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
@@ -223,8 +225,14 @@ export default function AccountTab({
 
   const handleDirectPasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
-      toast.error('Password must be at least 6 characters long.');
+    const needsCurrentPassword = !sessionInfo.provider || sessionInfo.provider === 'email';
+    if (needsCurrentPassword && email && !currentPassword) {
+      toast.error('Please enter your current password.');
+      return;
+    }
+    const pwdError = validatePassword(newPassword);
+    if (pwdError) {
+      toast.error(pwdError);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -234,10 +242,21 @@ export default function AccountTab({
 
     setIsUpdatingPassword(true);
     try {
+      if (needsCurrentPassword && email) {
+        const { error: reauthError } = await supabase.auth.signInWithPassword({
+          email,
+          password: currentPassword,
+        });
+        if (reauthError) {
+          toast.error('Current password is incorrect.');
+          return;
+        }
+      }
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) throw error;
       toast.success('Password updated successfully!');
       setIsPasswordModalOpen(false);
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     } catch (err: any) {
@@ -625,10 +644,24 @@ export default function AccountTab({
               <DialogHeader>
                 <DialogTitle className="text-[16px] font-bold text-slate-900 dark:text-white">Update Password</DialogTitle>
                 <DialogDescription className="text-[12px] text-slate-500 dark:text-neutral-400">
-                  Enter a new password of at least 6 characters.
+                  Use at least 8 characters with uppercase, lowercase, and a number.
                 </DialogDescription>
               </DialogHeader>
               <form onSubmit={handleDirectPasswordChange} className="space-y-4 py-1">
+                {(!sessionInfo.provider || sessionInfo.provider === 'email') && email && (
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-wider block mb-1.5">
+                      Current Password
+                    </label>
+                    <input
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="Enter current password"
+                      className="w-full px-3.5 py-2.5 rounded-xl text-[13px] bg-slate-50 dark:bg-[#202024] border border-slate-200/80 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-slate-900 dark:focus:border-white"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-wider block mb-1.5">
                     New Password

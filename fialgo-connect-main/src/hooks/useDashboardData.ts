@@ -5,6 +5,11 @@ import { createNotification } from '@/lib/notifications';
 import { useTrading } from '@/contexts/TradingContext';
 import { useMarket } from '@/contexts/MarketContext';
 import { syncMetaApiAccount } from '@/lib/metaapiSync';
+import {
+  computeOpenRiskPct,
+  computeTradingMetrics,
+  sortTradesMostRecentClosedFirst,
+} from '@/lib/tradingMetrics';
 
 export function useDashboardData() {
   const [todayProfit, setTodayProfit] = useState(0);
@@ -213,7 +218,7 @@ export function useDashboardData() {
           .from('trades')
           .select('*')
           .eq('user_id', user.id)
-          .order('closed_at', { ascending: false });
+          .order('closed_at', { ascending: false, nullsFirst: false });
 
         let uniqueTrades: any[] = [];
         if (tradesData && tradesData.length > 0) {
@@ -225,69 +230,43 @@ export function useDashboardData() {
               uniqueMap.set(key, t);
             }
           });
-          uniqueTrades = Array.from(uniqueMap.values());
+          uniqueTrades = sortTradesMostRecentClosedFirst(Array.from(uniqueMap.values()));
         } else {
           uniqueTrades = [];
         }
 
         if (uniqueTrades.length > 0) {
           setRecentTrades(uniqueTrades);
-          // Track the most recently closed trade for revenge-trade detection
-          setLastClosedTrade(uniqueTrades[0]);
-          const winners = uniqueTrades.filter(t => t.profit > 0);
-          const wr = uniqueTrades.length > 0 ? (winners.length / uniqueTrades.length) * 100 : 0;
-          setWinRate(Math.round(wr));
+          const metrics = computeTradingMetrics(uniqueTrades);
 
-          // Overall P&L across ALL trades
-          setTotalProfit(uniqueTrades.reduce((acc, t) => acc + (t.profit || 0), 0));
+          // Track the most recently closed trade for revenge-trade detection (excludes open NULL rows)
+          setLastClosedTrade(metrics.lastClosedTrade);
+          setWinRate(metrics.winRate);
+
+          // Overall P&L across closed + open trades
+          setTotalProfit(metrics.totalNetProfit);
 
           const startOfToday = new Date();
           startOfToday.setHours(0, 0, 0, 0);
-          const todays = uniqueTrades.filter(t => new Date(t.closed_at || t.created_at) >= startOfToday);
-          setTodayProfit(todays.reduce((acc, t) => acc + (t.profit || 0), 0));
+          const todays = uniqueTrades.filter(t => {
+            if (String(t?.symbol || '').toUpperCase() === 'DISCIPLINE_HOLD') return false;
+            return new Date(t.closed_at || t.opened_at || t.created_at) >= startOfToday;
+          });
+          setTodayProfit(todays.reduce((acc, t) => acc + Number(t.profit || 0), 0));
           setTradesToday(todays.length);
 
           // Calculate average discipline score from actual completed trades
-          const scoredTrades = uniqueTrades.filter(t => t.discipline_score !== null && t.discipline_score !== undefined);
+          const scoredTrades = metrics.closedTrades.filter(t => t.discipline_score !== null && t.discipline_score !== undefined);
           const avgScore = scoredTrades.length > 0
-            ? Math.round(scoredTrades.reduce((acc, t) => acc + (t.discipline_score || 0), 0) / scoredTrades.length)
+            ? Math.round(scoredTrades.reduce((acc, t) => acc + Number(t.discipline_score || 0), 0) / scoredTrades.length)
             : null;
           setAvgDisciplineScore(avgScore);
 
-          // Profit Factor Calculation
-          const grossProfit = uniqueTrades.filter(t => t.profit > 0).reduce((acc, t) => acc + t.profit, 0);
-          const grossLoss = Math.abs(uniqueTrades.filter(t => t.profit < 0).reduce((acc, t) => acc + t.profit, 0));
-          if (grossProfit === 0 && grossLoss === 0) {
-            setProfitFactor(null);
-          } else {
-            const pf = grossLoss > 0 ? (grossProfit / grossLoss) : (grossProfit > 0 ? 99.9 : 0);
-            setProfitFactor(Number(pf.toFixed(2)));
-          }
+          // Profit Factor Calculation (null if zero losses -> avoids fake 99.9 cap)
+          setProfitFactor(metrics.profitFactor);
 
-          // Open Risk Calculation (Mocking missing data with null if impossible to compute)
-          const openPositions = uniqueTrades.filter(t => !t.closed_at && !t.is_pending);
-          if (openPositions.length === 0) {
-            setOpenRiskPct(0);
-          } else {
-            // Attempt to calculate risk. If stop losses are missing, we can't accurately assess it
-            let hasValidSl = true;
-            let totalRiskSum = 0;
-            openPositions.forEach(t => {
-              if (!t.sl || !t.open_price) {
-                hasValidSl = false;
-              } else {
-                // Highly simplified mock calc: assuming forex pip values / account balance
-                // In production, this needs exact contract sizes.
-                const riskDiff = Math.abs(t.open_price - t.sl);
-                totalRiskSum += (riskDiff / t.open_price) * 100; // rough proxy
-              }
-            });
-            if (hasValidSl) {
-               setOpenRiskPct(Number(totalRiskSum.toFixed(2)));
-            } else {
-               setOpenRiskPct(null);
-            }
-          }
+          // Open Risk Calculation using actual stop_loss/sl and open_price/entry_price
+          setOpenRiskPct(computeOpenRiskPct(metrics.openTrades));
 
         } else {
           setRecentTrades([]);

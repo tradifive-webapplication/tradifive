@@ -71,30 +71,44 @@ serve(async (req) => {
     const stripe = new Stripe(stripeKey);
 
     const body = await req.json();
-    const { planId, price, name } = body;
+    const { planId, billingInterval } = body;
 
-    // Validate required fields
-    if (!planId || !price || !name) {
-      throw new Error('Missing required checkout parameters');
+    const PLAN_CATALOG: Record<string, { monthlyInr: number; annualInr: number; label: string }> = {
+      pro: { monthlyInr: 1399, annualInr: 1119 * 12, label: 'TradiFive Pro Plan' },
+      elite: { monthlyInr: 2799, annualInr: 2239 * 12, label: 'TradiFive Elite Plan' },
+    };
+
+    const normalizedPlan = String(planId || '').toLowerCase();
+    const catalogEntry = PLAN_CATALOG[normalizedPlan];
+    if (!catalogEntry) {
+      throw new Error('Invalid or unsupported checkout plan');
     }
+
+    const isAnnual = String(billingInterval || 'monthly').toLowerCase() === 'annually';
+    const serverPriceInr = isAnnual ? catalogEntry.annualInr : catalogEntry.monthlyInr;
 
     const authHeader = req.headers.get('Authorization');
-
-    let userId = "anonymous";
-    let userEmail = undefined;
-
-    if (authHeader) {
-      const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-      const supabaseKey = Deno.env.get('SUPABASE_ANON_KEY')!;
-      const supabase = createClient(supabaseUrl, supabaseKey, {
-        global: { headers: { Authorization: authHeader } },
-      })
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        userId = user.id;
-        userEmail = user.email;
-      }
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 401
+      });
     }
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const supabase = createClient(supabaseUrl, supabaseKey, {
+      global: { headers: { Authorization: authHeader } },
+    })
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) {
+      return new Response(JSON.stringify({ error: 'Invalid session' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 401
+      });
+    }
+    const userId = user.id;
+    const userEmail = user.email;
 
     // SECURITY: Only allow redirects back to our own origins
     const origin = req.headers.get('origin') || '';
@@ -107,16 +121,16 @@ serve(async (req) => {
           price_data: {
             currency: 'inr', 
             product_data: {
-              name: name || 'Tradifive Premium',
+              name: catalogEntry.label,
             },
-            unit_amount: Math.round(price * 100), 
-            recurring: { interval: 'month' },
+            unit_amount: Math.round(serverPriceInr * 100), 
+            recurring: { interval: isAnnual ? 'year' : 'month' },
           },
           quantity: 1,
         },
       ],
       mode: 'subscription',
-      success_url: `${safeOrigin}/settings?success=true&session_id={CHECKOUT_SESSION_ID}&plan=${planId}`,
+      success_url: `${safeOrigin}/settings?success=true&session_id={CHECKOUT_SESSION_ID}&plan=${normalizedPlan}`,
       cancel_url: `${safeOrigin}/settings?canceled=true`,
       client_reference_id: userId,
       customer_email: userEmail,

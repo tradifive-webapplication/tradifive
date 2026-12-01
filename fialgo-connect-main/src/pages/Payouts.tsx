@@ -67,9 +67,9 @@ export default function Payouts() {
                <h1 className="text-[32px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">Capital Center</h1>
                <p className="text-[14px] text-slate-400 font-bold uppercase tracking-tight mt-3">Fiscal Settlement // Profit disbursement & withdrawal protocols.</p>
             </div>
-            <div className="flex items-center gap-3 bg-blue-50/50 px-5 py-2.5 rounded-xl border border-blue-100/50">
-               <ShieldCheck size={16} className="text-slate-200" strokeWidth={2.5} />
-               <span className="text-[11px] font-bold text-white uppercase tracking-tight">Verified Entity</span>
+            <div className="flex items-center gap-3 bg-blue-50/80 dark:bg-blue-500/15 px-5 py-2.5 rounded-xl border border-blue-200/70 dark:border-blue-500/30">
+               <ShieldCheck size={16} className="text-blue-600 dark:text-blue-400" strokeWidth={2.5} />
+               <span className="text-[11px] font-bold text-slate-800 dark:text-white uppercase tracking-tight">Verified Entity</span>
             </div>
           </div>
 
@@ -121,7 +121,7 @@ export default function Payouts() {
                      <h3 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tighter uppercase leading-none">{payoutStats.nextPayout}</h3>
                    </div>
                    <div className="flex items-center gap-2 mt-8">
-                     <div className="px-4 py-2 bg-blue-50/50 text-white rounded-xl text-[10px] font-bold border border-blue-100 uppercase tracking-tight">
+                     <div className="px-4 py-2 bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 rounded-xl text-[10px] font-bold border border-blue-200 dark:border-blue-500/30 uppercase tracking-tight">
                        {payoutStats.daysRemaining} DAYS REMAINING
                      </div>
                    </div>
@@ -133,7 +133,7 @@ export default function Payouts() {
                 <div className="lg:col-span-2 space-y-8">
                     <div className="bg-white dark:bg-[#1E1E1E] rounded-[32px] p-10 border border-slate-100 dark:border-[#333333] shadow-sm">
                        <h3 className="text-[12px] font-bold text-slate-900 dark:text-white uppercase tracking-tight mb-10 flex items-center gap-3">
-                         <ArrowUpRight size={18} className="text-slate-200" strokeWidth={2.5} /> Initiate Settlement Request
+                         <ArrowUpRight size={18} className="text-slate-600 dark:text-slate-300" strokeWidth={2.5} /> Initiate Settlement Request
                        </h3>
                       <div className="space-y-6">
                         <div>
@@ -157,24 +157,24 @@ export default function Payouts() {
                               onClick={() => setSelectedMethod("Crypto Transfer")}
                               className={`flex flex-col items-center justify-center p-6 rounded-[24px] border-2 transition-all hover:scale-[1.02] active:scale-95 shadow-lg ${
                                 selectedMethod === "Crypto Transfer" 
-                                  ? "border-blue-500 bg-blue-50/30 shadow-blue-500/10" 
+                                  ? "border-blue-500 bg-blue-50 dark:bg-blue-500/15 shadow-blue-500/10" 
                                   : "border-slate-100 dark:border-[#333333] bg-slate-50 dark:bg-[#141414]"
                               }`}
                             >
-                              <CreditCard size={24} className={`${selectedMethod === "Crypto Transfer" ? "text-slate-200" : "text-slate-400"} mb-3`} strokeWidth={2} />
-                              <span className={`text-[11px] font-bold uppercase tracking-tight ${selectedMethod === "Crypto Transfer" ? "text-white" : "text-slate-500"}`}>Crypto Transfer</span>
+                              <CreditCard size={24} className={`${selectedMethod === "Crypto Transfer" ? "text-blue-600 dark:text-blue-400" : "text-slate-400"} mb-3`} strokeWidth={2} />
+                              <span className={`text-[11px] font-bold uppercase tracking-tight ${selectedMethod === "Crypto Transfer" ? "text-blue-900 dark:text-white" : "text-slate-500"}`}>Crypto Transfer</span>
                             </button>
                             <button 
                               type="button"
                               onClick={() => setSelectedMethod("Bank Wire")}
                               className={`flex flex-col items-center justify-center p-6 rounded-[24px] border-2 transition-all hover:scale-[1.02] active:scale-95 shadow-sm ${
                                 selectedMethod === "Bank Wire" 
-                                  ? "border-blue-500 bg-blue-50/30 shadow-blue-500/10" 
+                                  ? "border-blue-500 bg-blue-50 dark:bg-blue-500/15 shadow-blue-500/10" 
                                   : "border-slate-100 dark:border-[#333333] bg-slate-50 dark:bg-[#141414]"
                               }`}
                             >
-                              <TrendingUp size={24} className={`${selectedMethod === "Bank Wire" ? "text-slate-200" : "text-slate-400"} mb-3`} strokeWidth={2} />
-                              <span className={`text-[11px] font-bold uppercase tracking-tight ${selectedMethod === "Bank Wire" ? "text-white" : "text-slate-500"}`}>Bank Wire</span>
+                              <TrendingUp size={24} className={`${selectedMethod === "Bank Wire" ? "text-blue-600 dark:text-blue-400" : "text-slate-400"} mb-3`} strokeWidth={2} />
+                              <span className={`text-[11px] font-bold uppercase tracking-tight ${selectedMethod === "Bank Wire" ? "text-blue-900 dark:text-white" : "text-slate-500"}`}>Bank Wire</span>
                             </button>
                           </div>
                         </div>
@@ -203,11 +203,11 @@ export default function Payouts() {
                   <div className="bg-white dark:bg-[#1E1E1E] rounded-[32px] overflow-hidden border border-slate-100 dark:border-[#333333] shadow-sm h-full flex flex-col">
                     <div className="p-10 border-b border-slate-50 dark:border-white/5 flex items-center justify-between">
                       <h3 className="text-[12px] font-bold text-slate-900 dark:text-white uppercase tracking-tight flex items-center gap-3">
-                        <History size={18} className="text-slate-200" strokeWidth={2.5} /> Settlement Ledger
+                        <History size={18} className="text-slate-600 dark:text-slate-300" strokeWidth={2.5} /> Settlement Ledger
                       </h3>
                       <button 
-                        onClick={() => navigate("/transactions")}
-                        className="text-[11px] font-bold text-white uppercase tracking-tight flex items-center gap-2 hover:gap-3 transition-all"
+                        onClick={() => navigate("/competitions/transaction")}
+                        className="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-tight flex items-center gap-2 hover:gap-3 transition-all"
                       >
                         Full History <ArrowRight size={16} strokeWidth={2.5} />
                       </button>

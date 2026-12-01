@@ -235,6 +235,7 @@ const Dashboard = () => {
     accountMetrics,
     dailyXpEarned,
     tradesToday,
+    isLoading: isDashboardLoading,
     refetch,
   } = useDashboardData();
 
@@ -795,6 +796,7 @@ const Dashboard = () => {
               className="w-full max-w-[1500px] mx-auto px-3.5 sm:px-6 pt-2.5 sm:pt-3 pb-10 space-y-4 sm:space-y-5"
             >
             {/* ── 1.5. Tactile Quick-Start / Account Action Bar (Mobile keeps full bar; Desktop shows compact pill beside Share) ── */}
+            {!isDashboardLoading && (
             <motion.section
               variants={cardVariants}
               className={activeTrades.length > 0 ? "md:hidden" : ""}
@@ -917,6 +919,7 @@ const Dashboard = () => {
                 </div>
               )}
             </motion.section>
+            )}
 
             {/* Journal-style Edit Mode Hint Banner (Pro & Elite) */}
             <AnimatePresence>

@@ -28,6 +28,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useDashboardData } from "@/hooks/useDashboardData";
+import { computeTradingMetrics } from "@/lib/tradingMetrics";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJournalSettings, CURRENCIES, CurrencyCode } from "@/contexts/JournalSettingsContext";
 import { usePlan } from "@/hooks/usePlan";
@@ -436,44 +437,18 @@ export default function JournalMetrics({
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  const closedTrades = recentTrades.filter((t: any) => (!!t.closed_at || !!t.opened_at || !!t.created_at) && !t.is_pending);
-  const winningTrades = closedTrades.filter((t: any) => Number(t.profit || 0) > 0);
-  const losingTrades = closedTrades.filter((t: any) => Number(t.profit || 0) < 0);
-  const evenTrades = closedTrades.filter((t: any) => Number(t.profit || 0) === 0);
-
-  const totalWins = winningTrades.length;
-  const totalLosses = losingTrades.length;
-  const totalEvens = evenTrades.length;
-
-  const avgWin =
-    totalWins > 0
-      ? winningTrades.reduce((acc: number, t: any) => acc + Number(t.profit || 0), 0) /
-        totalWins
-      : 0;
-
-  const avgLoss =
-    totalLosses > 0
-      ? Math.abs(
-          losingTrades.reduce((acc: number, t: any) => acc + Number(t.profit || 0), 0) /
-            totalLosses
-        )
-      : 0;
-
-  const avgWinLossRatio = avgLoss > 0 ? Number((avgWin / avgLoss).toFixed(2)) : 0;
-
-  const grossProfit = winningTrades.reduce(
-    (acc: number, t: any) => acc + Number(t.profit || 0),
-    0
-  );
-  const grossLoss = Math.abs(
-    losingTrades.reduce((acc: number, t: any) => acc + Number(t.profit || 0), 0)
-  );
-  const profitFactor =
-    grossLoss > 0
-      ? Number((grossProfit / grossLoss).toFixed(2))
-      : grossProfit > 0
-      ? Number(grossProfit.toFixed(2))
-      : 0;
+  const {
+    closedTrades,
+    totalWins,
+    totalLosses,
+    totalEvens,
+    avgWin,
+    avgLoss,
+    avgWinLossRatio,
+    grossProfit,
+    profitFactor: computedProfitFactor,
+  } = computeTradingMetrics(recentTrades);
+  const profitFactor = computedProfitFactor ?? 0;
 
   const metrics: Record<string, React.ReactNode> = {
     pnl: isPageLoading ? (
@@ -712,14 +687,25 @@ export default function JournalMetrics({
         </div>
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-[20px] sm:text-[22px] font-bold text-slate-900 dark:text-white tracking-tight leading-none tabular-nums">
-            <AnimatedNumber
-              value={profitFactor > 0 ? profitFactor : 0}
-              duration={950}
-              delay={160}
-              format={(v) => v.toFixed(2)}
-            />
+            {computedProfitFactor === null && grossProfit > 0 ? (
+              <span>∞</span>
+            ) : (
+              <AnimatedNumber
+                value={profitFactor > 0 ? profitFactor : 0}
+                duration={950}
+                delay={160}
+                format={(v) => v.toFixed(2)}
+              />
+            )}
           </h3>
-          <CircularGauge value={profitFactor > 0 ? profitFactor : 0} colorOverride={profitFactor >= 1 ? profitColor : lossColor} />
+          <CircularGauge
+            value={computedProfitFactor === null && grossProfit > 0 ? 10 : profitFactor > 0 ? profitFactor : 0}
+            colorOverride={
+              (computedProfitFactor === null && grossProfit > 0) || profitFactor >= 1
+                ? profitColor
+                : lossColor
+            }
+          />
         </div>
       </>
     ),

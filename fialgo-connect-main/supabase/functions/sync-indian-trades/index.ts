@@ -123,10 +123,33 @@ serve(async (req) => {
   }
 
   try {
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+      serviceKey
     )
+
+    const authHeader = req.headers.get('Authorization') ?? '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const isServiceCaller = Boolean(serviceKey && bearerToken && bearerToken === serviceKey);
+    let authUserId: string | null = null;
+
+    if (!isServiceCaller) {
+      if (!bearerToken) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized: Missing authentication token' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+        );
+      }
+      const { data: { user }, error: authErr } = await supabaseAdmin.auth.getUser(bearerToken);
+      if (authErr || !user?.id) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized: Invalid session token' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+        );
+      }
+      authUserId = user.id;
+    }
 
     let action = 'sync';
     let body: any = {};
@@ -167,9 +190,9 @@ serve(async (req) => {
     // --- DHAN OAUTH ACTION: CONSUME CONSENT ---
     if (action === 'consume-consent') {
       const tokenId = body.tokenId;
-      const userId = body.userId;
+      const userId = authUserId || (isServiceCaller ? body.userId : null);
       if (!tokenId) throw new Error('Missing tokenId');
-      if (!userId) throw new Error('Missing userId');
+      if (!userId) throw new Error('Missing authenticated userId');
 
       // Dhan's endpoint for consuming consent is a GET request to consumeApp-consent
       const res = await fetch(`https://auth.dhan.co/app/consumeApp-consent?tokenId=${tokenId}`, {
@@ -220,12 +243,16 @@ serve(async (req) => {
     }
 
     // --- DEFAULT ACTION: SYNC TRADES ---
-    // Fetch active Dhan and Upstox connections
-    const { data: connections, error: connError } = await supabaseAdmin
+    // Fetch active Dhan and Upstox connections (scoped to authenticated user unless called by service cron)
+    let connQuery = supabaseAdmin
       .from('broker_connections')
       .select('*')
       .in('broker_name', ['dhan', 'upstox'])
       .eq('connection_status', 'active');
+    if (authUserId) {
+      connQuery = connQuery.eq('user_id', authUserId);
+    }
+    const { data: connections, error: connError } = await connQuery;
 
     if (connError) throw connError;
     if (!connections || connections.length === 0) {

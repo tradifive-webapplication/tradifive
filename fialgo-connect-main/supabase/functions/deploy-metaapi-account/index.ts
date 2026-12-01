@@ -22,11 +22,28 @@ serve(async (req) => {
       throw new Error('Missing required fields. Please ensure MT5 ID, Password, and Server are all filled out.');
     }
 
-    // 1. Initialize Supabase Admin
+    // 1. Initialize Supabase Admin and verify authenticated user BEFORE deploying MetaAPI account
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
+
+    const authHeader = req.headers.get('Authorization')
+    const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+    if (!bearerToken) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Missing authentication token' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+      )
+    }
+
+    const { data: { user: authUser }, error: authErr } = await supabaseAdmin.auth.getUser(bearerToken)
+    if (authErr || !authUser?.id) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Invalid session token' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 401 }
+      )
+    }
 
     let metaapiAccountId = manualAccountId;
 
@@ -128,23 +145,9 @@ serve(async (req) => {
       }
     }
 
-    // 5. Update the user's mt5_accounts record cleanly (multi-account safe, valid schema columns only)
-    const authHeader = req.headers.get('Authorization')
-    let targetUserId = body.userId || null
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      try {
-        const token = authHeader.replace('Bearer ', '')
-        const { data: { user } } = await supabaseAdmin.auth.getUser(token)
-        if (user) {
-          targetUserId = user.id
-        }
-      } catch (err) {
-        console.warn("Could not get user from auth token:", err)
-      }
-    }
-
-    if (targetUserId) {
+    // 5. Update the authenticated user's mt5_accounts record cleanly
+    const targetUserId = authUser.id;
+    {
       console.log("Saving to mt5_accounts for user:", targetUserId)
       const payload = {
         user_id: targetUserId,
@@ -171,8 +174,6 @@ serve(async (req) => {
       if (updateError) {
         console.warn("Save notice for mt5_accounts:", updateError)
       }
-    } else {
-      console.log("No authenticated user ID found; MetaApi account deployed:", metaapiAccountId)
     }
 
     return new Response(
@@ -186,8 +187,7 @@ serve(async (req) => {
     console.error("Critical Function Error:", error);
     return new Response(
       JSON.stringify({ 
-        error: error.message,
-        details: error.stack
+        error: error?.message || 'MetaApi deployment error',
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
     )

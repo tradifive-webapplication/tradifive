@@ -5,6 +5,7 @@ import {
   applyCorsHeaders,
   authenticateBearerUser,
   getSupabaseClients,
+  isOriginAllowed,
   sendJson,
 } from './_paymentCatalog.js';
 import {
@@ -64,13 +65,7 @@ function resolveSafeRedirectOrigin(req: any, provided?: string): string {
   for (const candidate of candidates) {
     try {
       const parsed = new URL(candidate);
-      if (
-        parsed.hostname === 'www.tradifive.in' ||
-        parsed.hostname === 'tradifive.in' ||
-        parsed.hostname.endsWith('.tradifive.in') ||
-        parsed.hostname.endsWith('.vercel.app') ||
-        parsed.hostname === 'localhost'
-      ) {
+      if (isOriginAllowed(parsed.origin)) {
         return parsed.origin;
       }
     } catch {

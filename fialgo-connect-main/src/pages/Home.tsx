@@ -1802,6 +1802,7 @@ export default function Home() {
                                                     <img
                                                         key={i}
                                                         src={url || "/default-avatar.svg"}
+                                                        alt={`Follower ${i + 1}`}
                                                         onError={(e) => {
                                                             e.currentTarget.src = "/default-avatar.svg";
                                                         }}

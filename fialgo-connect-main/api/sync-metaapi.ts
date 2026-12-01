@@ -215,19 +215,33 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
         const deals = dealsRes.ok && Array.isArray(dealsRes.data) ? dealsRes.data : [];
         const entryByPosition = new Map<string, any>();
+        const outCountByPosition = new Map<string, number>();
         for (const d of deals) {
           if (d.entryType === 'DEAL_ENTRY_IN' && d.positionId) {
             entryByPosition.set(String(d.positionId), d);
+          } else if (d.entryType === 'DEAL_ENTRY_OUT' && d.positionId) {
+            const pId = String(d.positionId);
+            outCountByPosition.set(pId, (outCountByPosition.get(pId) || 0) + 1);
           }
         }
 
+        const entryAppliedPositions = new Set<string>();
         for (const deal of deals) {
           if (deal.entryType !== 'DEAL_ENTRY_OUT') continue;
           const posId = deal.positionId ? String(deal.positionId) : '';
-          const ticket = String(deal.positionId || deal.id || '').trim();
-          if (!ticket || liveOpenTickets.has(ticket)) continue;
+          const dealId = deal.id ? String(deal.id) : '';
+          const isPartialOrStillOpen =
+            Boolean(posId) &&
+            (liveOpenTickets.has(posId) || (outCountByPosition.get(posId) || 0) > 1);
+          const ticket = isPartialOrStillOpen && dealId
+            ? `${posId}:${dealId}`
+            : String(posId || dealId).trim();
+          if (!ticket) continue;
 
           const entryDeal = posId ? entryByPosition.get(posId) : null;
+          const applyEntryFees = Boolean(entryDeal) && (!posId || !entryAppliedPositions.has(posId));
+          if (posId && applyEntryFees) entryAppliedPositions.add(posId);
+
           const isBuy = entryDeal
             ? String(entryDeal.type || '').toUpperCase().includes('BUY')
             : !String(deal.type || '').toUpperCase().includes('BUY');
@@ -235,8 +249,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             Number(deal.profit ?? 0) +
             Number(deal.commission ?? 0) +
             Number(deal.swap ?? 0) +
-            Number(entryDeal?.commission ?? 0) +
-            Number(entryDeal?.swap ?? 0);
+            (applyEntryFees ? Number(entryDeal?.commission ?? 0) + Number(entryDeal?.swap ?? 0) : 0);
 
           totalClosedSynced++;
           tradeRowsToUpsert.push({
@@ -252,8 +265,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             exit_price: deal.price ?? null,
             stop_loss: deal.stopLoss ?? entryDeal?.stopLoss ?? null,
             take_profit: deal.takeProfit ?? entryDeal?.takeProfit ?? null,
-            commission: Number((Number(deal.commission ?? 0) + Number(entryDeal?.commission ?? 0)).toFixed(2)),
-            swap: Number((Number(deal.swap ?? 0) + Number(entryDeal?.swap ?? 0)).toFixed(2)),
+            commission: Number(
+              (Number(deal.commission ?? 0) + (applyEntryFees ? Number(entryDeal?.commission ?? 0) : 0)).toFixed(2)
+            ),
+            swap: Number(
+              (Number(deal.swap ?? 0) + (applyEntryFees ? Number(entryDeal?.swap ?? 0) : 0)).toFixed(2)
+            ),
             opened_at: entryDeal?.time || deal.time,
             closed_at: deal.time,
             is_pending: false,
@@ -262,8 +279,8 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           });
         }
 
-        // 5. Close any previously open MetaAPI trades that disappeared from /positions
-        if (posOk) {
+        // 5. Close any previously open MetaAPI trades only when both /positions and /history-deals succeeded
+        if (posOk && dealsRes.ok) {
           const { data: prevOpenRows } = await dbClient
             .from('trades')
             .select('id, ticket')
@@ -337,11 +354,11 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
                 category: 'trade',
                 title: isClosed
                   ? `Trade Closed: ${latestTrade.symbol || 'MT5'}${pnlLabel}`
-                  : `New Position: ${latestTrade.symbol || 'MT5'} ${String(latestTrade.type || '').toUpperCase()}`,
+                  : `New Position: ${latestTrade.symbol || 'MT5'} ${String(latestTrade.trade_type || '').toUpperCase()}`,
                 message:
                   toInsert.length > 1
                     ? `${toInsert.length} new MT5 executions synced to your journal.`
-                    : `${String(latestTrade.type || 'Trade').toUpperCase()} ${latestTrade.lots ?? ''} lots on ${latestTrade.symbol || 'MT5'}${pnlLabel}.`,
+                    : `${String(latestTrade.trade_type || 'Trade').toUpperCase()} ${latestTrade.lot_size ?? ''} lots on ${latestTrade.symbol || 'MT5'}${pnlLabel}.`,
                 url: '/journal',
                 tag: `trade-${latestTrade.ticket || Date.now()}`,
               }).catch(() => {});

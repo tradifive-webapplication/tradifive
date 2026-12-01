@@ -17,6 +17,7 @@ import { AdminRoute } from "./components/AdminRoute";
 import FloatingHelpButton from "./components/FloatingHelpButton";
 import GlobalPushNotificationListener from "@/components/notifications/GlobalPushNotificationListener";
 import { PageLoader } from "./components/PageLoader";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { prefetchProtectedRoutes, prefetchPublicRoutes } from "@/utils/prefetchRoutes";
 
 // ── All pages are lazy-loaded to split the bundle into per-route chunks.
@@ -24,6 +25,8 @@ import { prefetchProtectedRoutes, prefetchPublicRoutes } from "@/utils/prefetchR
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
 ) {
+  const factorySource = factory.toString();
+  const routeKey = factorySource.slice(factorySource.indexOf('import(')).replace(/[^a-z0-9]/gi, '').slice(0, 48) || 'route';
   return lazy(async () => {
     try {
       return await factory();
@@ -34,7 +37,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
         error?.message?.includes('Loading chunk') ||
         error?.message?.includes('dynamically imported module');
 
-      const key = `chunk_retry_${factory.name || 'route'}`;
+      const key = `chunk_retry_${routeKey}`;
       const alreadyRetried = sessionStorage.getItem(key);
 
       if (isChunkError && !alreadyRetried) {
@@ -311,6 +314,7 @@ const App = () => {
             <GlobalPushNotificationListener />
             <WorkspaceProvider>
             <CustomCursor />
+            <ErrorBoundary>
             <Suspense fallback={<PageLoader fullScreen />}>
               <Routes>
                 {/* Public & Marketing Routes Wrapper with Animated Entrance */}
@@ -453,6 +457,7 @@ const App = () => {
                 <Route path="*" element={<PageTransition className="w-full min-h-screen flex flex-col"><NotFound /></PageTransition>} />
               </Routes>
             </Suspense>
+            </ErrorBoundary>
             <FloatingHelpButton />
             </WorkspaceProvider>
           </AppRouter>

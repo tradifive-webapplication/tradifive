@@ -24,14 +24,6 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 405, { success: false, error: 'Method not allowed. Only POST is supported.' });
   }
 
-  const key_id = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '').trim();
-  const key_secret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
-
-  if (!key_id || !key_secret) {
-    console.error('Razorpay credentials missing from server environment');
-    return sendJson(res, 500, { success: false, error: 'Razorpay secret not configured on server' });
-  }
-
   const auth = await authenticateBearerUser(req);
   if (!auth.user) {
     return sendJson(res, 401, {
@@ -48,6 +40,103 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       } catch {
         return sendJson(res, 400, { success: false, error: 'Invalid JSON body' });
       }
+    }
+
+    // Server-side downgrade / cancel handler (never permits unpaid upgrades)
+    if (body?.action === 'downgrade' || body?.action === 'cancel') {
+      const requestedPlan = String(body?.targetPlan || 'starter').toLowerCase();
+      if (!['starter', 'pro'].includes(requestedPlan)) {
+        return sendJson(res, 400, { success: false, error: 'Invalid target downgrade plan.' });
+      }
+
+      const { admin, hasServiceRole } = getSupabaseClients();
+      if (!admin || !hasServiceRole) {
+        return sendJson(res, 500, { success: false, error: 'Billing service role not configured on server.' });
+      }
+
+      const { data: currentProfile, error: profErr } = await admin
+        .from('profiles')
+        .select('subscription_status, plan_type, ai_credits_remaining')
+        .eq('id', auth.user.id)
+        .maybeSingle();
+
+      if (profErr) {
+        return sendJson(res, 500, { success: false, error: 'Unable to load current subscription status.' });
+      }
+
+      const rank = (p?: string | null) => {
+        const s = String(p || 'starter').toLowerCase();
+        if (s === 'elite' || s === 'advanced' || s === 'institutional') return 2;
+        if (s === 'pro' || s === 'intermediate') return 1;
+        return 0;
+      };
+
+      const currentPlan = currentProfile?.subscription_status || currentProfile?.plan_type || 'starter';
+      const currentRank = rank(currentPlan);
+      const targetRank = rank(requestedPlan);
+
+      if (body.action === 'downgrade' && targetRank >= currentRank) {
+        return sendJson(res, 403, {
+          success: false,
+          error: 'Plan upgrades require verified payment checkout.',
+        });
+      }
+
+      const limits: Record<string, number> = { starter: 5, pro: 50 };
+      const nextMax = limits[requestedPlan] ?? 5;
+      const nextRemaining = Math.min(
+        Math.max(0, Number(currentProfile?.ai_credits_remaining ?? nextMax)),
+        nextMax
+      );
+      const nowIso = new Date().toISOString();
+
+      const { error: updateErr } = await admin
+        .from('profiles')
+        .update({
+          subscription_status: requestedPlan,
+          plan_type: requestedPlan,
+          is_pro: requestedPlan !== 'starter',
+          next_billing_at: requestedPlan === 'starter' ? null : undefined,
+          ai_credits_max: nextMax,
+          ai_credits_remaining: nextRemaining,
+        })
+        .eq('id', auth.user.id);
+
+      if (updateErr) {
+        return sendJson(res, 500, { success: false, error: updateErr.message || 'Failed to update plan.' });
+      }
+
+      const statusLabel = body.action === 'cancel' ? 'canceled' : 'downgraded';
+      await admin
+        .from('billing_history')
+        .insert({
+          user_id: auth.user.id,
+          plan: requestedPlan,
+          amount: 0,
+          currency: 'INR',
+          status: statusLabel,
+          period_start: nowIso,
+          period_end: null,
+          stripe_payment_id: `TF_${statusLabel.toUpperCase()}_${requestedPlan.toUpperCase()}_${Date.now()}`,
+          created_at: nowIso,
+        })
+        .then(() => undefined, () => undefined);
+
+      return sendJson(res, 200, {
+        success: true,
+        plan: requestedPlan,
+        creditsMax: nextMax,
+        creditsRemaining: nextRemaining,
+        status: statusLabel,
+      });
+    }
+
+    const key_id = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '').trim();
+    const key_secret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+
+    if (!key_id || !key_secret) {
+      console.error('Razorpay credentials missing from server environment');
+      return sendJson(res, 500, { success: false, error: 'Razorpay secret not configured on server' });
     }
 
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = body || {};
@@ -90,21 +179,42 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     ]);
 
     const orderNotes = (order?.notes || {}) as Record<string, string>;
-    if (orderNotes.userId && orderNotes.userId !== auth.user.id) {
+    if (!orderNotes.userId || orderNotes.userId !== auth.user.id) {
       return sendJson(res, 403, {
         success: false,
         error: 'Payment order does not belong to the signed-in user.',
       });
     }
 
-    if (
-      !payment ||
-      payment.order_id !== razorpay_order_id ||
-      !['captured', 'authorized'].includes(String(payment.status))
-    ) {
+    if (!payment || payment.order_id !== razorpay_order_id) {
       return sendJson(res, 400, {
         success: false,
-        error: `Payment is not captured (status: ${payment?.status || 'unknown'}).`,
+        error: 'Payment does not match Razorpay order.',
+      });
+    }
+
+    let finalPaymentStatus = String(payment.status || '');
+    if (finalPaymentStatus === 'authorized') {
+      try {
+        const captured = await razorpay.payments.capture(
+          razorpay_payment_id,
+          Number(order.amount),
+          String(order.currency || 'INR')
+        );
+        finalPaymentStatus = String((captured as any)?.status || '');
+      } catch (capErr: any) {
+        console.error('Razorpay capture failed:', capErr?.message);
+        return sendJson(res, 400, {
+          success: false,
+          error: 'Payment was authorized but failed to capture.',
+        });
+      }
+    }
+
+    if (finalPaymentStatus !== 'captured') {
+      return sendJson(res, 400, {
+        success: false,
+        error: `Payment is not captured (status: ${finalPaymentStatus || 'unknown'}).`,
       });
     }
 

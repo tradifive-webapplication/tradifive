@@ -58,6 +58,7 @@ import {
   type RiskWidgetId,
 } from "@/components/dashboard/RiskGuardWidgets";
 import { supabase } from "@/lib/supabase";
+import { getSystemSettingId } from "@/lib/systemSettings";
 import { syncMetaApiAccount } from "@/lib/metaapiSync";
 import { Switch } from "@/components/ui/switch";
 
@@ -1068,7 +1069,7 @@ export default function RiskGuard() {
           })
           .eq("id", userId),
         (supabase.from("system_settings") as any).upsert({
-          id: `risk_guard_rules_${userId}`,
+          id: getSystemSettingId(`risk_guard_rules_${userId}`),
           value: {
             kill_switch_active: effectiveKillSwitch,
             no_averaging_down: noAveragingDown,
@@ -1137,7 +1138,7 @@ export default function RiskGuard() {
         const [{ data: settingsRow }, { data: profRow }] = await Promise.all([
           (supabase.from("system_settings") as any)
             .select("value")
-            .eq("id", `risk_guard_rules_${user.id}`)
+            .eq("id", getSystemSettingId(`risk_guard_rules_${user.id}`))
             .maybeSingle(),
           (supabase.from("profiles") as any)
             .select("is_locked_for_today, max_lot_size")
@@ -1357,14 +1358,16 @@ export default function RiskGuard() {
         const activeLotCap = maxLotActive ? maxLot : 0;
         await syncProfileLotCap(user.id, activeLotCap, true);
 
-        await (supabase.from("risk_breach_logs") as any)
-          .insert({
+        try {
+          await (supabase.from("risk_breach_logs") as any).insert({
             user_id: user.id,
             breach_type: "KILL_SWITCH_ACTIVATED",
             severity: "critical",
             resolved: false,
-          })
-          .catch(() => {});
+          });
+        } catch {
+          // Non-fatal audit log insert
+        }
 
         // Trigger MetaAPI discipline enforcer across all linked MT5 accounts
         try {

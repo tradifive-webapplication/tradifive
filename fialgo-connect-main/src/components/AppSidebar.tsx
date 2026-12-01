@@ -522,9 +522,9 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
   const [showAppearanceMenu, setShowAppearanceMenu] = useState(false);
 
   const [navSearchQuery, setNavSearchQuery] = useState("");
+  const proSnoozeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-
-
+  const location = useLocation();
   const navigate = useNavigate();
 
   const { activeMarket, setActiveMarket } = useMarket();
@@ -661,24 +661,22 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
   });
 
   const dismissProCard = () => {
-
     const snoozeUntil = Date.now() + 20 * 60 * 1000; // 20 minutes
-
     localStorage.setItem(PROMO_SNOOZE_KEY, snoozeUntil.toString());
-
     setHideProCard(true);
 
-    // Auto-show again after 20 min
-
-    setTimeout(() => {
-
+    if (proSnoozeTimerRef.current) clearTimeout(proSnoozeTimerRef.current);
+    proSnoozeTimerRef.current = setTimeout(() => {
       localStorage.removeItem(PROMO_SNOOZE_KEY);
-
       setHideProCard(false);
-
     }, 20 * 60 * 1000);
-
   };
+
+  useEffect(() => {
+    return () => {
+      if (proSnoozeTimerRef.current) clearTimeout(proSnoozeTimerRef.current);
+    };
+  }, []);
 
   const [isStatusOpen, setIsStatusOpen] = useState(false);
 
@@ -1165,21 +1163,9 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
 
     const syncStorage = () => {
-
       const isDark = document.documentElement.classList.contains("dark");
-
       setThemeState(isDark ? "dark" : "light");
-
-
-
-      const cachedType = localStorage.getItem("tradifive_cached_account_type");
-
-      if (cachedType) {
-
-        setUserAccountType(cachedType);
-
-      }
-
+      handleProfileUpdate();
     };
 
 
@@ -1535,7 +1521,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
     return (
 
       <button
-        key={item.label}
+        key={`${item.path}-${item.label}`}
         type="button"
 
         id={`tour-nav-${item.label.toLowerCase().replace(/[\s/]+/g, '-')}`}
@@ -2865,7 +2851,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
                           <span className="text-[14px] font-bold text-slate-800 dark:text-slate-200 truncate leading-tight font-sans">
 
-                            {getCleanedFullName(displayName || "Alex Mitchell")}
+                            {getCleanedFullName(displayName || "Trader")}
 
                           </span>
 
@@ -2894,7 +2880,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
                           </span>
                           <span className={`absolute inset-0 text-[12px] text-slate-450 dark:text-slate-400 font-semibold truncate transition-all duration-300 ease-out transform font-sans ${isHoveredProfile ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2.5 pointer-events-none"
                             }`}>
-                            @{username || "alextrades"}
+                            @{username || "trader"}
                           </span>
                         </div>
 
@@ -3022,7 +3008,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
                         <span className="font-sans text-[15.5px] font-bold text-slate-800 dark:text-white leading-tight tracking-tight truncate text-left">
 
-                          {getCleanedFullName(displayName || "Alex Mitchell")}
+                          {getCleanedFullName(displayName || "Trader")}
 
                         </span>
 
@@ -3046,7 +3032,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
                       <span className="font-sans text-[12.5px] text-slate-500 dark:text-slate-400 font-medium leading-none mt-1.5 text-left">
 
-                        @{username || "alextrades"}
+                        @{username || "trader"}
 
                       </span>
 
@@ -3078,7 +3064,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
 
-                      <IconlyUser set="curved" primaryColor="currentColor" size={17} stroke="bold" strokeWidth={2} className="text-slate-555 group-hover:text-slate-855 dark:group-hover:text-slate-200 transition-colors shrink-0" />
+                      <IconlyUser set="curved" primaryColor="currentColor" size={17} stroke="bold" strokeWidth={2} className="text-slate-500 group-hover:text-slate-800 dark:group-hover:text-slate-200 transition-colors shrink-0" />
 
                       <span className="text-[14px] font-semibold flex-1 text-left truncate font-sans">Profile</span>
 
@@ -3488,7 +3474,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
 
-                      <Setting set="curved" primaryColor="currentColor" size={17} stroke="bold" strokeWidth={2} className="text-slate-550 group-hover:text-slate-850 dark:group-hover:text-slate-200 transition-colors shrink-0" />
+                      <Setting set="curved" primaryColor="currentColor" size={17} stroke="bold" strokeWidth={2} className="text-slate-500 group-hover:text-slate-800 dark:group-hover:text-slate-200 transition-colors shrink-0" />
 
                       <span className="text-[14px] font-semibold flex-1 text-left truncate font-sans">Settings</span>
 
@@ -3512,13 +3498,13 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
                     onClick={handleLogoutClick}
 
-                    className="flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all hover:bg-red-50 focus:bg-red-50 dark:hover:bg-red-950/20 dark:focus:bg-red-950/20 outline-none text-slate-650 dark:text-slate-400 hover:text-red-650 dark:hover:text-red-400 group w-full"
+                    className="flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all hover:bg-red-50 focus:bg-red-50 dark:hover:bg-red-950/20 dark:focus:bg-red-950/20 outline-none text-slate-600 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 group w-full"
 
                   >
 
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
 
-                      <Logout set="curved" primaryColor="currentColor" size={17} stroke="bold" strokeWidth={2} className="text-slate-550 group-hover:text-red-550 transition-colors shrink-0" />
+                      <Logout set="curved" primaryColor="currentColor" size={17} stroke="bold" strokeWidth={2} className="text-slate-500 group-hover:text-red-500 transition-colors shrink-0" />
 
                       <span className="text-[14px] font-bold flex-1 text-left truncate font-sans">Logout</span>
 

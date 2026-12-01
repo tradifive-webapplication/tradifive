@@ -270,14 +270,14 @@ export default function RiskEngine() {
                     <div className="lg:col-span-2 bg-white dark:bg-[#1E1E1E] dark:bg-[#1E1E1E] rounded-[32px] border border-slate-100 dark:border-[#333333] dark:border-white/5 shadow-sm overflow-hidden p-6 space-y-6">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <div className="p-2 bg-blue-50 dark:bg-blue-500/10 rounded-xl text-white">
+                          <div className="p-2 bg-blue-50 dark:bg-blue-500/10 rounded-xl text-blue-600 dark:text-blue-400">
                             <TrendingUp size={16} />
                           </div>
                           <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-slate-400">Cumulative Net P&L</h3>
                         </div>
                         <div className="flex gap-2">
                           {['7D', '30D', 'ALL'].map(t => (
-                            <button key={t} className={`px-3 py-1 rounded-lg text-[10px] font-bold ${t === '30D' ? 'bg-slate-900 dark:bg-white dark:bg-[#1E1E1E] text-slate-900 dark:text-white dark:text-white' : 'text-slate-400 hover:text-slate-600'}`}>{t}</button>
+                            <button key={t} className={`px-3 py-1 rounded-lg text-[10px] font-bold ${t === '30D' ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900' : 'text-slate-400 hover:text-slate-600'}`}>{t}</button>
                           ))}
                         </div>
                       </div>

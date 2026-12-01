@@ -87,7 +87,7 @@ export default function AdminTrading() {
         }`}>
             <div className="flex items-start justify-between mb-8">
                 <div className="flex items-center gap-4">
-                    <div className={`p-4 rounded-2xl ${globalKillSwitch ? 'bg-rose-500 text-white' : 'bg-white text-white shadow-[0_0_20px_rgba(37,99,235,0.4)]'}`}>
+                    <div className={`p-4 rounded-2xl ${globalKillSwitch ? 'bg-rose-500 text-white' : 'bg-blue-600 text-white shadow-[0_0_20px_rgba(37,99,235,0.4)]'}`}>
                         {globalKillSwitch ? <ShieldOff size={32} /> : <Zap size={32} />}
                     </div>
                     <div>

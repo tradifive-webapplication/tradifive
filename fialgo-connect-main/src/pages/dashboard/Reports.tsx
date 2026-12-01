@@ -139,11 +139,15 @@ export const Reports: React.FC = () => {
   }, [effectiveTrades]);
 
   const buyCount = useMemo(() => {
-    return effectiveTrades.filter((t) => String(t?.type || "").toUpperCase().includes("BUY")).length;
+    return effectiveTrades.filter((t) =>
+      String(t?.trade_type ?? t?.type ?? t?.direction ?? "").toUpperCase().includes("BUY")
+    ).length;
   }, [effectiveTrades]);
 
   const sellCount = useMemo(() => {
-    return effectiveTrades.filter((t) => String(t?.type || "").toUpperCase().includes("SELL")).length;
+    return effectiveTrades.filter((t) =>
+      String(t?.trade_type ?? t?.type ?? t?.direction ?? "").toUpperCase().includes("SELL")
+    ).length;
   }, [effectiveTrades]);
 
   const totalTradesCount = effectiveTrades.length;
@@ -322,7 +326,7 @@ export const Reports: React.FC = () => {
       const rows = validTrades.map((t: any, idx: number) => [
         t?.ticket || t?.id || `TR-${1000 + idx}`,
         t?.symbol || "NAS100",
-        String(t?.type || "BUY").toUpperCase(),
+        String(t?.trade_type ?? t?.type ?? t?.direction ?? "BUY").toUpperCase(),
         t?.volume || t?.lot_size || 1.0,
         t?.open_time || t?.opened_at || "2026-11-22 09:30:00",
         t?.closed_at || "2026-11-22 11:45:00",

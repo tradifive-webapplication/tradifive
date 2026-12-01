@@ -5,8 +5,21 @@ import MetaApi from 'npm:metaapi.cloud-sdk';
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-metaapi-webhook-secret',
 };
+
+function getSystemSettingId(key: string): string {
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) {
+    return key;
+  }
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash << 5) - hash + key.charCodeAt(i);
+    hash |= 0;
+  }
+  const hex = Math.abs(hash).toString(16).padStart(8, '0');
+  return `00000000-0000-4000-8000-${hex.repeat(2).slice(0, 12)}`;
+}
 
 serve(async (req) => {
   // Handle CORS preflight requests
@@ -15,7 +28,7 @@ serve(async (req) => {
   }
 
   try {
-    // Parse the incoming JSON payload (Webhook from MetaApi)
+    // Parse the incoming JSON payload (Webhook from MetaApi or authenticated RiskGuard call)
     const payload = await req.json();
     const { accountId, ticketId } = payload;
 
@@ -31,6 +44,33 @@ serve(async (req) => {
     const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceRoleKey);
 
+    // Authenticate caller: either service-role/webhook secret OR signed-in user owning the account
+    const authHeader = req.headers.get('Authorization') ?? '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const webhookSecret = Deno.env.get('META_API_WEBHOOK_SECRET') ?? '';
+    const incomingSecret = req.headers.get('x-metaapi-webhook-secret') ?? '';
+
+    const isServiceCaller = Boolean(supabaseServiceRoleKey && bearer && bearer === supabaseServiceRoleKey);
+    const isWebhookSecretMatch = Boolean(webhookSecret && incomingSecret && incomingSecret === webhookSecret);
+    let authenticatedUserId: string | null = null;
+
+    if (!isServiceCaller && !isWebhookSecretMatch) {
+      if (!bearer) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized: Missing authentication' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(bearer);
+      if (userError || !user) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized: Invalid session token' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      authenticatedUserId = user.id;
+    }
+
     // Initialize MetaApi SDK
     const token = Deno.env.get('META_API_TOKEN');
     if (!token) {
@@ -39,7 +79,6 @@ serve(async (req) => {
     const metaApi = new MetaApi(token);
 
     // 1. Query the mt5_accounts table to find the associated user_id
-    // We use the accountId provided by MetaApi webhook
     const { data: accountData, error: accountError } = await supabaseAdmin
       .from('mt5_accounts')
       .select('user_id')
@@ -55,6 +94,12 @@ serve(async (req) => {
     }
 
     const userId = accountData.user_id;
+    if (authenticatedUserId && authenticatedUserId !== userId) {
+      return new Response(
+        JSON.stringify({ error: 'Forbidden: MT5 account does not belong to authenticated user.' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     // 2. Query the user's profile, Risk Guard config & extended rules
     const [{ data: profile, error: profileError }, { data: riskCfg }, { data: extRules }] = await Promise.all([
@@ -71,7 +116,7 @@ serve(async (req) => {
       supabaseAdmin
         .from('system_settings')
         .select('value')
-        .eq('id', `risk_guard_rules_${userId}`)
+        .eq('id', getSystemSettingId(`risk_guard_rules_${userId}`))
         .maybeSingle()
     ]);
 
@@ -447,8 +492,9 @@ serve(async (req) => {
             }),
             supabaseAdmin.from('risk_breach_logs').insert({
               user_id: userId,
-              rule_type: violationReason,
-              message: logMessage,
+              breach_type: violationReason,
+              severity: 'critical',
+              resolved: false,
             })
           ]);
 

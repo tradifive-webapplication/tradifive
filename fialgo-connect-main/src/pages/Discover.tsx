@@ -1766,11 +1766,13 @@ export default function Discover() {
                                                     const receiptText = `TRADIFIVE ALGO LICENSE CERTIFICATE\n===================================\nProduct: ${purchaseModalProduct.name}\nLicense Key: ${generatedLicenseKey}\nStatus: ACTIVE / PROVISIONED\nEntitlement: 1 Live MT5 Terminal + Unlimited Demo\nIssued To: ${user?.email || 'Registered User'}\nUTR / Ref: ${utrNumber || 'INSTANT_PROVISION'}\nIssued At: ${new Date().toLocaleString()}\nGateway: London LD4 Ultra-Low Latency\n===================================\nMT5 Installation: Copy .ex5 to MQL5/Experts folder, attach to XAUUSD chart, and paste Master License Key in EA inputs.`;
                                                     const element = document.createElement("a");
                                                     const file = new Blob([receiptText], { type: 'text/plain' });
-                                                    element.href = URL.createObjectURL(file);
+                                                    const blobUrl = URL.createObjectURL(file);
+                                                    element.href = blobUrl;
                                                     element.download = `TRADIFIVE_${purchaseModalProduct.name.replace(/\s+/g, '_')}_LICENSE.txt`;
                                                     document.body.appendChild(element);
                                                     element.click();
                                                     document.body.removeChild(element);
+                                                    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
                                                     toast.success("License Certificate downloaded!");
                                                 }}
                                                 className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-800 dark:text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
