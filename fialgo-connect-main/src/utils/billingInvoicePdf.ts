@@ -1,3 +1,5 @@
+import { getPlanIncludedFeatures } from "@/lib/planFeatures";
+
 export interface BillingInvoiceData {
   invoiceId: string;
   plan: "starter" | "pro" | "elite" | string;
@@ -19,51 +21,36 @@ export interface BillingInvoiceData {
   creditsPerDay?: number | null;
 }
 
-const PLAN_METADATA: Record<
-  string,
-  {
-    title: string;
-    creditsPerDay: number;
-    entitlements: string[];
-  }
-> = {
-  pro: {
-    title: "TradiFive Pro Plan",
-    creditsPerDay: 50,
-    entitlements: [
-      "1 Live MT5 Broker Sync Account (Auto-sync & Verified)",
-      "50 AI Coach Credits / Day (24h reset at 00:00 IST)",
-      "Revenge-Trade Shield, Loss Cooldown & Discipline Guard",
-      "Full Smart Journal, Chart Screenshots & PDF Exports",
-      "Unlimited Community Posts & Market Watchlist Pairs",
-    ],
-  },
-  elite: {
-    title: "TradiFive Elite Plan",
-    creditsPerDay: 150,
-    entitlements: [
-      "Up to 3 Live MT5 Broker Accounts (Multi-Account Sync)",
-      "150 AI Coach Credits / Day (Priority Reasoning)",
-      "Full Risk Guard (Strategy Kill-Switch & News Lock)",
-      "Instant WhatsApp, Telegram & Signal Channel Alerts",
-      "Creator Mode & Priority Institutional Desk Support",
-    ],
-  },
-  starter: {
-    title: "TradiFive Standard (Free) Plan",
-    creditsPerDay: 5,
-    entitlements: [
-      "Manual Trade Logging & CSV Statement Import",
-      "Core Trading Journal, Calendar & P&L Analytics",
-      "5 AI Coach Credits / Day",
-    ],
-  },
+const PLAN_TITLES: Record<string, string> = {
+  pro: "TradiFive Pro Plan",
+  elite: "TradiFive Elite Plan",
+  starter: "TradiFive Standard (Free) Plan",
 };
 
+async function loadTradiFiveLogoDataUrl(): Promise<string | null> {
+  if (typeof window === "undefined" || typeof fetch === "undefined") {
+    return null;
+  }
+  try {
+    const resp = await fetch("/tf-logo.png");
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () =>
+        resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
 function formatDateDisplay(value?: string | Date | null): string {
-  if (!value) return "—";
+  if (!value) return "--";
   const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "--";
   return d.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -87,10 +74,14 @@ function formatDateTimeDisplay(value?: string | Date | null): string {
   );
 }
 
-function computeBillingPeriodEnd(start?: string | Date | null, nextBilling?: string | Date | null, interval?: string): string {
+function computeBillingPeriodEnd(
+  start?: string | Date | null,
+  nextBilling?: string | Date | null,
+  interval?: string
+): string {
   if (nextBilling) return formatDateDisplay(nextBilling);
   const base = start ? new Date(start) : new Date();
-  if (Number.isNaN(base.getTime())) return "—";
+  if (Number.isNaN(base.getTime())) return "--";
   const end = new Date(base);
   if (interval === "annually") {
     end.setFullYear(end.getFullYear() + 1);
@@ -121,11 +112,15 @@ function formatInrAmount(amount: number): string {
 }
 
 /**
- * Generates an enterprise A4 Tax Invoice / Billing Receipt PDF via jsPDF
- * and returns the built document plus sanitized filename.
+ * Generates an A4 Billing Receipt / Tax Invoice PDF via jsPDF using the real
+ * TradiFive mark and exact pricing-card plan capabilities.
  */
 export async function createBillingInvoicePdfDocument(data: BillingInvoiceData) {
-  const { jsPDF } = await import("jspdf");
+  const [{ jsPDF }, logoDataUrl] = await Promise.all([
+    import("jspdf"),
+    loadTradiFiveLogoDataUrl(),
+  ]);
+
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",
@@ -139,7 +134,11 @@ export async function createBillingInvoicePdfDocument(data: BillingInvoiceData) 
   const contentWidth = pageWidth - marginX * 2;
 
   const normalizedPlan = String(data.plan || "starter").toLowerCase();
-  const planSpec = PLAN_METADATA[normalizedPlan] || PLAN_METADATA.starter;
+  const planTitle = PLAN_TITLES[normalizedPlan] || PLAN_TITLES.starter;
+  const includedFeatures = getPlanIncludedFeatures(normalizedPlan)
+    .filter((item): item is Extract<typeof item, { type: "feature" }> => item.type === "feature" && item.included)
+    .map((item) => item.text);
+
   const normalizedStatus = String(data.status || "paid").toUpperCase();
   const intervalLabel =
     data.billingInterval === "annually"
@@ -166,49 +165,43 @@ export async function createBillingInvoicePdfDocument(data: BillingInvoiceData) 
     : amountPaid;
   const discountAmount = Math.max(0, subtotalAmount - amountPaid);
 
-  // Top obsidian accent stripe + subtle royal blue sub-rule
-  doc.setFillColor(11, 15, 25);
-  doc.rect(0, 0, pageWidth, 4.5, "F");
-  doc.setFillColor(37, 99, 235);
-  doc.rect(0, 4.5, pageWidth, 1.0, "F");
+  // Subtle top rule
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, pageWidth, 3, "F");
 
-  // Brand emblem (left header)
-  let y = 16;
-  doc.setFillColor(11, 15, 25);
-  doc.roundedRect(marginX, y, 12, 12, 2.5, 2.5, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.text("T5", marginX + 6, y + 7.7, { align: "center" });
+  // Header: real TradiFive logo on left, invoice reference on right
+  let y = 15;
+  if (logoDataUrl) {
+    doc.addImage(logoDataUrl, "PNG", marginX, y, 11.5, 11.5);
+  }
+  const brandX = logoDataUrl ? marginX + 14.5 : marginX;
 
-  doc.setTextColor(11, 15, 25);
+  doc.setTextColor(15, 23, 42);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(17);
-  doc.text("TradiFive", marginX + 15.5, y + 5.2);
+  doc.text("TradiFive", brandX, y + 5);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(100, 116, 139);
-  doc.text("AI Trading Journal, Risk Intelligence & Broker Analytics", marginX + 15.5, y + 10);
-  doc.text("https://www.tradifive.in  |  billing@tradifive.in", marginX + 15.5, y + 14);
+  doc.text("Trading Journal, Risk Guard & Broker Analytics", brandX, y + 9.8);
+  doc.text("https://www.tradifive.in  |  support@tradifive.in", brandX, y + 13.8);
 
-  // Invoice heading & status pill (right header)
-  doc.setTextColor(11, 15, 25);
+  doc.setTextColor(15, 23, 42);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  doc.text("BILLING RECEIPT", pageWidth - marginX, y + 5, { align: "right" });
+  doc.setFontSize(15);
+  doc.text("INVOICE / RECEIPT", pageWidth - marginX, y + 5, { align: "right" });
 
   doc.setFont("courier", "bold");
   doc.setFontSize(9);
   doc.setTextColor(51, 65, 85);
-  doc.text(invoiceNumber, pageWidth - marginX, y + 10.2, { align: "right" });
+  doc.text(invoiceNumber, pageWidth - marginX, y + 10, { align: "right" });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Issued: ${issueDate}`, pageWidth - marginX, y + 14.5, { align: "right" });
+  doc.text(`Issued: ${issueDate}`, pageWidth - marginX, y + 14.2, { align: "right" });
 
-  // Status badge
   const isRefunded = normalizedStatus.includes("REFUND");
   const isPaidLike =
     !isRefunded &&
@@ -216,11 +209,7 @@ export async function createBillingInvoicePdfDocument(data: BillingInvoiceData) 
       normalizedStatus === "ACTIVE" ||
       normalizedStatus === "CAPTURED" ||
       amountPaid > 0);
-  const badgeText = isRefunded
-    ? "REFUNDED"
-    : isPaidLike
-    ? "PAID & VERIFIED"
-    : normalizedStatus;
+  const badgeText = isRefunded ? "REFUNDED" : isPaidLike ? "PAID" : normalizedStatus;
   const badgeBg: [number, number, number] = isRefunded
     ? [254, 243, 199]
     : isPaidLike
@@ -231,57 +220,54 @@ export async function createBillingInvoicePdfDocument(data: BillingInvoiceData) 
     : isPaidLike
     ? [4, 120, 87]
     : [71, 85, 105];
-  const badgeWidth = Math.max(30, doc.getTextWidth(badgeText) + 10);
+  const badgeWidth = Math.max(22, doc.getTextWidth(badgeText) + 9);
   doc.setFillColor(...badgeBg);
-  doc.roundedRect(pageWidth - marginX - badgeWidth, y + 17.5, badgeWidth, 6, 3, 3, "F");
+  doc.roundedRect(pageWidth - marginX - badgeWidth, y + 17, badgeWidth, 5.5, 2.5, 2.5, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7.5);
   doc.setTextColor(...badgeFg);
-  doc.text(badgeText, pageWidth - marginX - badgeWidth / 2, y + 21.5, { align: "center" });
+  doc.text(badgeText, pageWidth - marginX - badgeWidth / 2, y + 20.8, { align: "center" });
 
-  // Divider below header
-  y = 44;
+  y = 42;
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.35);
   doc.line(marginX, y, pageWidth - marginX, y);
 
   // Two-column From / Billed To cards
-  y = 50;
+  y = 48;
   const cardGap = 6;
   const halfWidth = (contentWidth - cardGap) / 2;
-  const cardHeight = 36;
+  const cardHeight = 34;
 
-  // Left Card: Service Provider
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(marginX, y, halfWidth, cardHeight, 2.5, 2.5, "FD");
+  doc.roundedRect(marginX, y, halfWidth, cardHeight, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.3);
   doc.setTextColor(100, 116, 139);
   doc.text("BILLED FROM", marginX + 4.5, y + 6);
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
+  doc.setFontSize(9.8);
   doc.setTextColor(15, 23, 42);
-  doc.text("TradiFive Platform", marginX + 4.5, y + 12);
+  doc.text("TradiFive", marginX + 4.5, y + 11.8);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.2);
+  doc.setFontSize(8.1);
   doc.setTextColor(71, 85, 105);
-  doc.text("Digital SaaS & Financial Analytics Services", marginX + 4.5, y + 17);
-  doc.text("Service Accounting Code (SAC): 998314", marginX + 4.5, y + 21.8);
-  doc.text("Support: support@tradifive.in", marginX + 4.5, y + 26.6);
-  doc.text("Web: https://www.tradifive.in", marginX + 4.5, y + 31.4);
+  doc.text("Trading Analytics & Journal SaaS", marginX + 4.5, y + 16.6);
+  doc.text("SAC Code: 998314 (Digital Services)", marginX + 4.5, y + 21.2);
+  doc.text("Billing Support: support@tradifive.in", marginX + 4.5, y + 25.8);
+  doc.text("Website: https://www.tradifive.in", marginX + 4.5, y + 30.4);
 
-  // Right Card: Customer Details
   const rightCardX = marginX + halfWidth + cardGap;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(rightCardX, y, halfWidth, cardHeight, 2.5, 2.5, "FD");
+  doc.roundedRect(rightCardX, y, halfWidth, cardHeight, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.3);
   doc.setTextColor(100, 116, 139);
   doc.text("BILLED TO", rightCardX + 4.5, y + 6);
 
@@ -289,30 +275,31 @@ export async function createBillingInvoicePdfDocument(data: BillingInvoiceData) 
     (data.customerName || "").trim() ||
     (data.customerUsername ? `@${data.customerUsername}` : "TradiFive Member");
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
+  doc.setFontSize(9.8);
   doc.setTextColor(15, 23, 42);
-  const nameLines = doc.splitTextToSize(displayName, halfWidth - 9);
-  doc.text(nameLines[0] || "TradiFive Member", rightCardX + 4.5, y + 12);
+  doc.text(doc.splitTextToSize(displayName, halfWidth - 9)[0] || "TradiFive Member", rightCardX + 4.5, y + 11.8);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.2);
+  doc.setFontSize(8.1);
   doc.setTextColor(71, 85, 105);
-  const handleLine = data.customerUsername ? `Handle: @${data.customerUsername.replace(/^@/, "")}` : "Account: Verified Member";
-  const emailLine = data.customerEmail ? `Email: ${data.customerEmail}` : "Email: Registered Account";
+  const handleLine = data.customerUsername
+    ? `Username: @${data.customerUsername.replace(/^@/, "")}`
+    : "Account: Registered Member";
+  const emailLine = data.customerEmail ? `Email: ${data.customerEmail}` : "Email: Account Email";
   const uidShort = data.customerUserId
     ? `Account ID: ${data.customerUserId.slice(0, 8)}...${data.customerUserId.slice(-4)}`
     : "Account ID: Verified";
-  doc.text(doc.splitTextToSize(handleLine, halfWidth - 9)[0], rightCardX + 4.5, y + 17);
-  doc.text(doc.splitTextToSize(emailLine, halfWidth - 9)[0], rightCardX + 4.5, y + 21.8);
-  doc.text(uidShort, rightCardX + 4.5, y + 26.6);
-  doc.text(`Currency: ${(data.currency || "INR").toUpperCase()}`, rightCardX + 4.5, y + 31.4);
+  doc.text(doc.splitTextToSize(handleLine, halfWidth - 9)[0], rightCardX + 4.5, y + 16.6);
+  doc.text(doc.splitTextToSize(emailLine, halfWidth - 9)[0], rightCardX + 4.5, y + 21.2);
+  doc.text(uidShort, rightCardX + 4.5, y + 25.8);
+  doc.text(`Currency: ${(data.currency || "INR").toUpperCase()}`, rightCardX + 4.5, y + 30.4);
 
-  // Payment & Gateway Metadata Strip (4 columns)
-  y = 92;
-  const metaHeight = 18;
+  // Payment metadata strip
+  y = 88;
+  const metaHeight = 17;
   doc.setFillColor(255, 255, 255);
   doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(marginX, y, contentWidth, metaHeight, 2.5, 2.5, "D");
+  doc.roundedRect(marginX, y, contentWidth, metaHeight, 2, 2, "D");
 
   const colW = contentWidth / 4;
   for (let i = 1; i < 4; i++) {
@@ -327,7 +314,7 @@ export async function createBillingInvoicePdfDocument(data: BillingInvoiceData) 
     },
     {
       label: "PAYMENT ID",
-      val: data.paymentId || "Not Applicable",
+      val: data.paymentId || "--",
       mono: Boolean(data.paymentId),
     },
     {
@@ -345,36 +332,35 @@ export async function createBillingInvoicePdfDocument(data: BillingInvoiceData) 
   metaCols.forEach((col, i) => {
     const cx = marginX + colW * i + 3.5;
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(6.8);
+    doc.setFontSize(6.6);
     doc.setTextColor(100, 116, 139);
-    doc.text(col.label, cx, y + 5.8);
+    doc.text(col.label, cx, y + 5.5);
 
     doc.setFont(col.mono ? "courier" : "helvetica", "bold");
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.6);
     doc.setTextColor(15, 23, 42);
     const wrapped = doc.splitTextToSize(col.val, colW - 6.5);
-    doc.text(wrapped[0] || "—", cx, y + 12.2);
+    doc.text(wrapped[0] || "--", cx, y + 11.8);
   });
 
-  // Itemized Line Items Table
-  y = 118;
-  const tableHeaderH = 9;
+  // Itemized Line Table with ALL Pricing Card Features
+  y = 112;
+  const tableHeaderH = 8.5;
   doc.setFillColor(15, 23, 42);
-  doc.roundedRect(marginX, y, contentWidth, tableHeaderH, 1.8, 1.8, "F");
+  doc.roundedRect(marginX, y, contentWidth, tableHeaderH, 1.5, 1.5, "F");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.8);
+  doc.setFontSize(7.6);
   doc.setTextColor(255, 255, 255);
-  doc.text("DESCRIPTION & ENTITLEMENT DETAILS", marginX + 4, y + 5.8);
-  doc.text("CYCLE", marginX + 106, y + 5.8);
-  doc.text("QTY", marginX + 132, y + 5.8, { align: "right" });
-  doc.text("UNIT PRICE", marginX + 157, y + 5.8, { align: "right" });
-  doc.text("AMOUNT", pageWidth - marginX - 4, y + 5.8, { align: "right" });
+  doc.text("DESCRIPTION & INCLUDED PLAN FEATURES", marginX + 4, y + 5.6);
+  doc.text("CYCLE", marginX + 106, y + 5.6);
+  doc.text("QTY", marginX + 132, y + 5.6, { align: "right" });
+  doc.text("UNIT PRICE", marginX + 157, y + 5.6, { align: "right" });
+  doc.text("AMOUNT", pageWidth - marginX - 4, y + 5.6, { align: "right" });
 
-  // Main Item Row
   const rowY = y + tableHeaderH;
-  const entitlementLines = planSpec.entitlements.slice(0, 5);
-  const rowHeight = 16 + entitlementLines.length * 4.4;
+  const featureLineHeight = 4.1;
+  const rowHeight = 16 + includedFeatures.length * featureLineHeight;
 
   doc.setFillColor(255, 255, 255);
   doc.setDrawColor(226, 232, 240);
@@ -383,124 +369,121 @@ export async function createBillingInvoicePdfDocument(data: BillingInvoiceData) 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(`${planSpec.title} - ${intervalLabel}`, marginX + 4, rowY + 7);
+  doc.text(`${planTitle} - ${intervalLabel}`, marginX + 4, rowY + 6.8);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.8);
+  doc.setFontSize(7.7);
   doc.setTextColor(71, 85, 105);
-  entitlementLines.forEach((line, idx) => {
-    doc.text(`- ${line}`, marginX + 5.5, rowY + 12.2 + idx * 4.4);
+  includedFeatures.forEach((line, idx) => {
+    const cleanText = line.replace(/·/g, "|");
+    const lineWrapped = doc.splitTextToSize(`- ${cleanText}`, 98);
+    doc.text(lineWrapped[0] || `- ${cleanText}`, marginX + 5, rowY + 12.2 + idx * featureLineHeight);
   });
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.2);
+  doc.setFontSize(8.1);
   doc.setTextColor(51, 65, 85);
   doc.text(
     data.billingInterval === "annually" ? "Annual" : normalizedPlan === "starter" ? "Free" : "Monthly",
     marginX + 106,
-    rowY + 7
+    rowY + 6.8
   );
-  doc.text("1", marginX + 132, rowY + 7, { align: "right" });
-  doc.text(formatInrAmount(subtotalAmount), marginX + 157, rowY + 7, { align: "right" });
+  doc.text("1", marginX + 132, rowY + 6.8, { align: "right" });
+  doc.text(formatInrAmount(subtotalAmount), marginX + 157, rowY + 6.8, { align: "right" });
 
   doc.setFont("helvetica", "bold");
   doc.setTextColor(15, 23, 42);
-  doc.text(formatInrAmount(subtotalAmount), pageWidth - marginX - 4, rowY + 7, { align: "right" });
+  doc.text(formatInrAmount(subtotalAmount), pageWidth - marginX - 4, rowY + 6.8, { align: "right" });
 
-  // Summary / Totals Block (right-aligned)
+  // Totals & Notes aligned cleanly below table
   let sumY = rowY + rowHeight + 8;
   const sumBoxW = 82;
   const sumBoxX = pageWidth - marginX - sumBoxW;
 
-  const drawSummaryRow = (label: string, val: string, bold = false, color?: [number, number, number]) => {
-    doc.setFont("helvetica", bold ? "bold" : "normal");
-    doc.setFontSize(bold ? 9.5 : 8.5);
-    doc.setTextColor(...(color || (bold ? [15, 23, 42] : [71, 85, 105])));
+  const drawSummaryRow = (label: string, val: string, color?: [number, number, number]) => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.4);
+    doc.setTextColor(...(color || [71, 85, 105]));
     doc.text(label, sumBoxX, sumY);
     doc.text(val, pageWidth - marginX, sumY, { align: "right" });
-    sumY += bold ? 6.5 : 5.4;
+    sumY += 5.2;
   };
 
   drawSummaryRow("Subtotal", formatInrAmount(subtotalAmount));
   if (hasCouponDiscount && discountAmount > 0) {
     drawSummaryRow(
-      `Promo (${String(data.couponCode).toUpperCase()} · ${data.discountPercent}% Off)`,
+      `Promo (${String(data.couponCode).toUpperCase()} - ${data.discountPercent}% Off)`,
       `- ${formatInrAmount(discountAmount)}`,
-      false,
       [5, 150, 105]
     );
   }
   drawSummaryRow("Taxes / GST", "INR 0.00 (Included)");
 
   doc.setDrawColor(203, 213, 225);
-  doc.line(sumBoxX, sumY - 1.5, pageWidth - marginX, sumY - 1.5);
+  doc.line(sumBoxX, sumY - 1.2, pageWidth - marginX, sumY - 1.2);
   sumY += 3;
 
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(15, 23, 42);
-  doc.roundedRect(sumBoxX - 3, sumY - 4.5, sumBoxW + 3, 11, 2, 2, "FD");
+  doc.roundedRect(sumBoxX - 3, sumY - 4.2, sumBoxW + 3, 10.5, 1.8, 1.8, "FD");
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(9.5);
+  doc.setFontSize(9.2);
   doc.setTextColor(15, 23, 42);
-  doc.text("TOTAL PAID", sumBoxX + 1, sumY + 2.3);
-  doc.setFontSize(10.5);
-  doc.text(formatInrAmount(amountPaid), pageWidth - marginX - 2, sumY + 2.3, { align: "right" });
+  doc.text("TOTAL PAID", sumBoxX + 1, sumY + 2.2);
+  doc.setFontSize(10.2);
+  doc.text(formatInrAmount(amountPaid), pageWidth - marginX - 2, sumY + 2.2, { align: "right" });
 
-  // Left-side Transaction Verification & Terms Card aligned next to Summary
   const noteY = rowY + rowHeight + 8;
   const noteW = contentWidth - sumBoxW - 10;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(marginX, noteY, noteW, 31, 2.5, 2.5, "FD");
+  doc.roundedRect(marginX, noteY, noteW, 30, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.8);
+  doc.setFontSize(7.6);
   doc.setTextColor(15, 23, 42);
-  doc.text("BILLING & VERIFICATION NOTES", marginX + 4, noteY + 6);
+  doc.text("BILLING & SUPPORT NOTES", marginX + 4, noteY + 5.8);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.6);
+  doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
   const notesText = [
     amountPaid > 0
-      ? `Payment settled in full via ${data.paymentMethod || "Razorpay"} and verified against server entitlement logs.`
-      : "Zero-value account tier transition recorded by TradiFive Billing.",
-    "Manage renewals, download future statements, or submit a refund request anytime in Settings -> Subscription.",
+      ? `Payment settled via ${data.paymentMethod || "Razorpay"} and verified against account entitlements.`
+      : "Zero-amount account tier update recorded by TradiFive Billing.",
+    "Manage renewals or request a refund anytime in Settings -> Subscription.",
     data.paymentId
-      ? `Quote Payment ID ${data.paymentId} if contacting support@tradifive.in.`
-      : "Contact support@tradifive.in for any billing or enterprise VAT/GST assistance.",
+      ? `Reference Payment ID ${data.paymentId} when contacting support@tradifive.in.`
+      : "Contact support@tradifive.in for billing or statement assistance.",
   ];
-  let ny = noteY + 11.2;
+  let ny = noteY + 10.8;
   for (const n of notesText) {
     const lines = doc.splitTextToSize(n, noteW - 8);
     doc.text(lines, marginX + 4, ny);
-    ny += lines.length * 3.6 + 1.2;
+    ny += lines.length * 3.5 + 1.1;
   }
 
   // Footer
-  const footerY = pageHeight - 16;
+  const footerY = pageHeight - 14;
   doc.setDrawColor(226, 232, 240);
   doc.line(marginX, footerY - 5, pageWidth - marginX, footerY - 5);
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.8);
+  doc.setFontSize(7.6);
   doc.setTextColor(15, 23, 42);
-  doc.text("TradiFive Billing & Compliance", marginX, footerY);
+  doc.text("TradiFive", marginX, footerY);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.4);
   doc.setTextColor(100, 116, 139);
   doc.text(
-    "This is a computer-generated receipt and does not require a physical signature.",
+    "Computer-generated billing receipt; no physical signature required.",
     marginX,
-    footerY + 4.2
+    footerY + 4
   );
-  doc.text(
-    `Document ${invoiceNumber}  |  Page 1 of 1`,
-    pageWidth - marginX,
-    footerY + 4.2,
-    { align: "right" }
-  );
+  doc.text(`Invoice ${invoiceNumber}  |  Page 1 of 1`, pageWidth - marginX, footerY + 4, {
+    align: "right",
+  });
 
   const safeFileSuffix = invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, "_");
   const filename = `TradiFive_Invoice_${safeFileSuffix}.pdf`;

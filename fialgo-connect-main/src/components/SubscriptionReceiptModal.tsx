@@ -1,16 +1,5 @@
 import React, { useState } from "react";
-import {
-  CheckCircle2,
-  Copy,
-  Check,
-  FileDown,
-  Loader2,
-  ShieldCheck,
-  Sparkles,
-  Calendar,
-  CreditCard,
-  ArrowRight,
-} from "lucide-react";
+import { Check, Copy, FileDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -18,6 +7,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { getPlanIncludedFeatures } from "@/lib/planFeatures";
 import { downloadBillingInvoicePdf } from "@/utils/billingInvoicePdf";
 
 export interface SubscriptionReceiptInfo {
@@ -58,7 +48,7 @@ export const SubscriptionReceiptModal: React.FC<SubscriptionReceiptModalProps> =
   const planName = isElite ? "Elite Plan" : "Pro Plan";
   const creditsPerDay = receipt.creditsMax || (isElite ? 150 : 50);
   const billingCycleLabel =
-    receipt.billingInterval === "annually" ? "Annual Subscription" : "Monthly Subscription";
+    receipt.billingInterval === "annually" ? "Annual" : "Monthly";
 
   const issuedAt = receipt.createdAt ? new Date(receipt.createdAt) : new Date();
   const nextRenewalDate = receipt.nextBillingAt
@@ -71,7 +61,7 @@ export const SubscriptionReceiptModal: React.FC<SubscriptionReceiptModalProps> =
       })();
 
   const formattedIssued = Number.isNaN(issuedAt.getTime())
-    ? "Verified Today"
+    ? "Today"
     : issuedAt.toLocaleString("en-IN", {
         day: "2-digit",
         month: "short",
@@ -97,25 +87,13 @@ export const SubscriptionReceiptModal: React.FC<SubscriptionReceiptModalProps> =
         })}`
       : null;
 
-  const subscriberLabel =
+  const subscriberName =
     customer?.name?.trim() ||
     (customer?.username ? `@${customer.username}` : null) ||
     customer?.email ||
     "TradiFive Member";
 
-  const entitlements = isElite
-    ? [
-        `${creditsPerDay} AI Coach credits/day`,
-        "Up to 3 Live MT5 accounts",
-        "Strategy Kill-Switch & News Lock",
-        "WhatsApp, Telegram & VIP Channels",
-      ]
-    : [
-        `${creditsPerDay} AI Coach credits/day`,
-        "1 Live MT5 broker sync",
-        "Revenge-Trade Shield & Cooldown",
-        "PDF Exports & Unlimited Posts",
-      ];
+  const planFeatures = getPlanIncludedFeatures(receipt.plan);
 
   const handleCopy = async (value: string, type: "payment" | "order") => {
     try {
@@ -142,7 +120,7 @@ export const SubscriptionReceiptModal: React.FC<SubscriptionReceiptModalProps> =
         nextBillingAt: nextRenewalDate,
         paymentId: receipt.paymentId || null,
         orderId: receipt.orderId || null,
-        paymentMethod: "Razorpay Secure Checkout",
+        paymentMethod: "Razorpay Checkout",
         couponCode: receipt.couponCode || null,
         discountPercent: receipt.discountPercent || null,
         customerName: customer?.name || null,
@@ -162,188 +140,180 @@ export const SubscriptionReceiptModal: React.FC<SubscriptionReceiptModalProps> =
 
   return (
     <Dialog open={Boolean(receipt)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[520px] p-0 overflow-hidden bg-white dark:bg-[#141418] border border-slate-200/80 dark:border-white/10 rounded-[24px] shadow-2xl">
-        {/* Top Architectural Verification Header */}
-        <div className="relative bg-[#0B0F19] text-white px-6 pt-6 pb-5 border-b border-white/10">
-          <div className="flex items-center justify-between gap-3 mb-4 pr-7">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-white text-[#0B0F19] font-black text-xs flex items-center justify-center tracking-tight">
-                T5
-              </div>
-              <div>
-                <div className="text-[11px] font-bold tracking-wider uppercase text-slate-300">
-                  TradiFive Billing
-                </div>
-                <div className="text-[11px] text-slate-400">{formattedIssued}</div>
-              </div>
+      <DialogContent className="sm:max-w-[520px] p-6 bg-white dark:bg-[#161618] border border-slate-200/80 dark:border-white/10 rounded-[22px] shadow-xl">
+        {/* Official TradiFive Logo Bar */}
+        <div className="flex items-center justify-between gap-3 pr-7 pb-4 border-b border-slate-100 dark:border-white/10">
+          <div className="flex items-center gap-2">
+            <img
+              src="/tf-logo.png"
+              alt="TradiFive"
+              className="w-6 h-6 object-contain shrink-0"
+            />
+            <img
+              src="/Tradifive_logo1.png"
+              alt="TradiFive"
+              className="h-4 w-auto object-contain dark:hidden"
+            />
+            <img
+              src="/Dark mode logo with white.png"
+              alt="TradiFive"
+              className="hidden dark:block h-4 w-auto object-contain"
+            />
+          </div>
+          <span className="text-xs font-medium text-slate-400 dark:text-neutral-500 tabular-nums">
+            {formattedIssued}
+          </span>
+        </div>
+
+        {/* Confirmation Header + Price */}
+        <div className="flex items-start justify-between gap-4 pt-1">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Check size={12} strokeWidth={2.75} />
+              </span>
+              <DialogTitle className="text-[18px] font-bold text-slate-900 dark:text-white tracking-tight">
+                {planName} active
+              </DialogTitle>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10.5px] font-bold uppercase tracking-wider">
-              <ShieldCheck size={12} />
-              Paid · Verified
-            </span>
+            <DialogDescription className="text-xs text-slate-500 dark:text-neutral-400 mt-1 leading-relaxed">
+              Your payment was verified by Razorpay and your subscription is now active.
+            </DialogDescription>
           </div>
 
-          <div className="flex items-end justify-between gap-4">
-            <div className="min-w-0">
-              <DialogTitle className="text-[21px] font-bold tracking-tight text-white leading-tight">
-                {planName} Activated
-              </DialogTitle>
-              <DialogDescription className="text-slate-300/85 text-xs leading-relaxed mt-1">
-                Razorpay payment settled &amp; entitlements unlocked immediately.
-              </DialogDescription>
-            </div>
-            {amountDisplay && (
-              <div className="text-right shrink-0">
-                <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
-                  Total Paid
-                </div>
-                <div className="text-2xl font-extrabold text-white tabular-nums tracking-tight">
-                  {amountDisplay}
-                </div>
+          {amountDisplay && (
+            <div className="text-right shrink-0">
+              <div className="text-xl font-bold text-slate-900 dark:text-white tabular-nums">
+                {amountDisplay}
               </div>
-            )}
+              <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                Paid · {billingCycleLabel}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Clean Hairline Receipt Rows */}
+        <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] px-4 divide-y divide-slate-200/70 dark:divide-white/[0.06] text-xs">
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <span className="text-slate-500 dark:text-neutral-400">Account</span>
+            <span className="font-medium text-slate-900 dark:text-white text-right truncate">
+              {subscriberName}
+              {customer?.email && subscriberName !== customer.email ? ` · ${customer.email}` : ""}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <span className="text-slate-500 dark:text-neutral-400">Plan &amp; billing</span>
+            <span className="font-semibold text-slate-900 dark:text-white">
+              {planName} · {billingCycleLabel}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <span className="text-slate-500 dark:text-neutral-400">Payment method</span>
+            <span className="font-medium text-slate-800 dark:text-neutral-200">
+              Razorpay Checkout
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <span className="text-slate-500 dark:text-neutral-400">Next renewal</span>
+            <span className="font-medium text-slate-900 dark:text-white tabular-nums">
+              {formattedRenewal}
+            </span>
+          </div>
+          {receipt.paymentId && (
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <span className="text-slate-500 dark:text-neutral-400">Payment ID</span>
+              <button
+                type="button"
+                onClick={() => handleCopy(receipt.paymentId!, "payment")}
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-slate-800 dark:text-neutral-200 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+              >
+                {receipt.paymentId}
+                {copiedKey === "payment" ? (
+                  <Check size={12} className="text-emerald-500" />
+                ) : (
+                  <Copy size={12} className="text-slate-400" />
+                )}
+              </button>
+            </div>
+          )}
+          {receipt.orderId && (
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <span className="text-slate-500 dark:text-neutral-400">Order ID</span>
+              <button
+                type="button"
+                onClick={() => handleCopy(receipt.orderId!, "order")}
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+              >
+                {receipt.orderId}
+                {copiedKey === "order" ? (
+                  <Check size={12} className="text-emerald-500" />
+                ) : (
+                  <Copy size={12} className="text-slate-400" />
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Full Pricing Card Features Included in This Plan */}
+        <div>
+          <div className="text-xs font-semibold text-slate-900 dark:text-white mb-2">
+            Included in {planName}
+          </div>
+          <div className="max-h-[190px] overflow-y-auto rounded-xl border border-slate-200/80 dark:border-white/10 px-4 py-3 space-y-2.5">
+            {planFeatures.map((item, idx) => {
+              if (item.type === "header") {
+                return (
+                  <div
+                    key={`hdr-${idx}-${item.text}`}
+                    className={`text-[11px] font-semibold text-slate-400 dark:text-neutral-500 ${
+                      idx > 0 ? "pt-1.5 border-t border-slate-100 dark:border-white/[0.06]" : ""
+                    }`}
+                  >
+                    {item.text}
+                  </div>
+                );
+              }
+              return (
+                <div
+                  key={`feat-${idx}-${item.text}`}
+                  className="flex items-start gap-2 text-xs text-slate-700 dark:text-neutral-200 leading-snug"
+                >
+                  <Check
+                    size={13.5}
+                    strokeWidth={2.4}
+                    className="text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0"
+                  />
+                  <span>{item.text}</span>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Receipt Body */}
-        <div className="p-6 space-y-4">
-          {/* Structured Transaction Ledger */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/75 dark:bg-white/[0.03] divide-y divide-slate-200/70 dark:divide-white/[0.07]">
-            <div className="grid grid-cols-2 gap-3 p-3.5 text-xs">
-              <div>
-                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                  Billed To
-                </div>
-                <div className="font-semibold text-slate-900 dark:text-white mt-0.5 truncate">
-                  {subscriberLabel}
-                </div>
-                {customer?.email && subscriberLabel !== customer.email && (
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {customer.email}
-                  </div>
-                )}
-              </div>
-              <div className="text-right">
-                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                  Subscription Tier
-                </div>
-                <div className="font-semibold text-slate-900 dark:text-white mt-0.5">
-                  {planName}
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {billingCycleLabel}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 p-3.5 text-xs">
-              <div className="flex items-start gap-2">
-                <CreditCard size={14} className="text-slate-400 mt-0.5 shrink-0" />
-                <div>
-                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                    Gateway
-                  </div>
-                  <div className="font-medium text-slate-800 dark:text-slate-200 mt-0.5">
-                    Razorpay Checkout
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-start justify-end gap-2 text-right">
-                <div>
-                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                    Next Renewal
-                  </div>
-                  <div className="font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                    {formattedRenewal}
-                  </div>
-                </div>
-                <Calendar size={14} className="text-slate-400 mt-0.5 shrink-0" />
-              </div>
-            </div>
-
-            {(receipt.paymentId || receipt.orderId) && (
-              <div className="p-3.5 space-y-2 text-xs">
-                {receipt.paymentId && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">Payment ID</span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(receipt.paymentId!, "payment")}
-                      className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white cursor-pointer"
-                    >
-                      {receipt.paymentId}
-                      {copiedKey === "payment" ? (
-                        <Check size={12} className="text-emerald-500" />
-                      ) : (
-                        <Copy size={12} className="text-slate-400" />
-                      )}
-                    </button>
-                  </div>
-                )}
-                {receipt.orderId && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">Order Reference</span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(receipt.orderId!, "order")}
-                      className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
-                    >
-                      {receipt.orderId}
-                      {copiedKey === "order" ? (
-                        <Check size={12} className="text-emerald-500" />
-                      ) : (
-                        <Copy size={12} className="text-slate-400" />
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
+        {/* Actions */}
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isDownloadingPdf}
+            className="sm:flex-1 h-10 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/[0.04] hover:bg-slate-50 dark:hover:bg-white/[0.08] text-slate-800 dark:text-white font-semibold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+          >
+            {isDownloadingPdf ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <FileDown size={14} />
             )}
-          </div>
-
-          {/* Unlocked Entitlements */}
-          <div>
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-              <Sparkles size={12} className="text-emerald-500" />
-              Unlocked on your account
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {entitlements.map((item) => (
-                <div
-                  key={item}
-                  className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] text-[11.5px] font-medium text-slate-700 dark:text-slate-200"
-                >
-                  <CheckCircle2 size={13.5} className="text-emerald-500 shrink-0" />
-                  <span className="truncate">{item}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Dual Actions: Download PDF Invoice + Continue */}
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={isDownloadingPdf}
-              className="sm:flex-1 h-10 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/[0.04] hover:bg-slate-50 dark:hover:bg-white/[0.08] text-slate-800 dark:text-white font-semibold text-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {isDownloadingPdf ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <FileDown size={14} />
-              )}
-              {isDownloadingPdf ? "Generating PDF..." : "Download PDF Invoice"}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="sm:flex-1 h-10 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity"
-            >
-              Continue to TradiFive
-              <ArrowRight size={14} />
-            </button>
-          </div>
+            {isDownloadingPdf ? "Generating PDF..." : "Download PDF Invoice"}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="sm:flex-1 h-10 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-xs inline-flex items-center justify-center cursor-pointer hover:opacity-90 transition-opacity"
+          >
+            Done
+          </button>
         </div>
       </DialogContent>
     </Dialog>
