@@ -29,6 +29,7 @@ import {
    readStoredCoupon,
    writeStoredCoupon,
    resolvePromoCode,
+   readSystemSetting,
    COUPON_CHANGE_EVENT,
    type AppliedCoupon,
 } from '@/lib/systemSettings';
@@ -268,11 +269,11 @@ export default function Settings() {
    const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
    
    // Billing & Coupon State
-   const BASE_PLAN_PRICES = {
+   const [BASE_PLAN_PRICES, setBasePlanPrices] = useState({
       starter: { monthly: 0, annually: 0 },
       pro: { monthly: 1399, annually: 1119 },
       elite: { monthly: 2799, annually: 2239 },
-   } as const;
+   });
 
    const [billingHistory, setBillingHistory] = useState<any[]>([]);
    const [loadingBilling, setLoadingBilling] = useState(true);
@@ -322,9 +323,34 @@ export default function Settings() {
    const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
    useEffect(() => {
+      let cancelled = false;
       const onCouponSync = () => setAppliedCoupon(readStoredCoupon());
       window.addEventListener(COUPON_CHANGE_EVENT, onCouponSync);
-      return () => window.removeEventListener(COUPON_CHANGE_EVENT, onCouponSync);
+
+      (async () => {
+         try {
+            const cfg = await readSystemSetting<any>('pricing_config');
+            if (cancelled || !cfg || typeof cfg !== 'object') return;
+            setBasePlanPrices((prev) => ({
+               ...prev,
+               pro: {
+                  monthly: Number(cfg.pro_monthly_inr) > 0 ? Number(cfg.pro_monthly_inr) : prev.pro.monthly,
+                  annually: Number(cfg.pro_annual_inr) > 0 ? Number(cfg.pro_annual_inr) : prev.pro.annually,
+               },
+               elite: {
+                  monthly: Number(cfg.elite_monthly_inr) > 0 ? Number(cfg.elite_monthly_inr) : prev.elite.monthly,
+                  annually: Number(cfg.elite_annual_inr) > 0 ? Number(cfg.elite_annual_inr) : prev.elite.annually,
+               },
+            }));
+         } catch {
+            // Default static pricing applies
+         }
+      })();
+
+      return () => {
+         cancelled = true;
+         window.removeEventListener(COUPON_CHANGE_EVENT, onCouponSync);
+      };
    }, []);
 
    const getDiscountedMonthlyPrice = (tier: 'starter' | 'pro' | 'elite', interval: 'monthly' | 'annually', coupon: AppliedCoupon | null) => {
