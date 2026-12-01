@@ -86,11 +86,13 @@ serve(async (req) => {
 
         console.log("Registering with MetaApi. Payload:", JSON.stringify({ ...registrationPayload, password: '***' }));
         
+        const txId = crypto.randomUUID().replace(/-/g, '').slice(0, 32);
         const registerResponse = await fetch(metaApiUrl, {
           method: 'POST',
           headers: {
             'auth-token': META_API_TOKEN,
-            'Content-Type': 'application/json'
+            'Content-Type': 'application/json',
+            'transaction-id': txId,
           },
           body: JSON.stringify(registrationPayload)
         });

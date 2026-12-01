@@ -8,6 +8,13 @@ export interface DeployMt5Payload {
   purpose?: string;
 }
 
+function createMetaApiTransactionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().replace(/-/g, '').slice(0, 32);
+  }
+  return Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+}
+
 /**
  * Connects & deploys an MT5 account via MetaAPI Cloud G2 (/api/deploy-metaapi primary,
  * with Supabase Edge Function fallback for Electron/offline builds).
@@ -17,24 +24,37 @@ export async function deployMetaApiAccount(payload: DeployMt5Payload) {
     data: { session },
   } = await supabase.auth.getSession();
 
+  const transactionId = createMetaApiTransactionId();
+
   if (session?.access_token && typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
     try {
-      const res = await fetch('/api/deploy-metaapi', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ ...payload, action: 'deploy' }),
-      });
+      for (let round = 0; round < 6; round++) {
+        const res = await fetch('/api/deploy-metaapi', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ ...payload, action: 'deploy', transactionId }),
+        });
 
-      if (res.status !== 404) {
+        if (res.status === 404) {
+          break;
+        }
+
         const data = await res.json().catch(() => ({}));
+        if (res.status === 202 || data?.pending) {
+          const waitMs = Math.min(6000, Math.max(2000, Number(data?.retryAfterMs || 3000)));
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
+        }
+
         if (!res.ok) {
           throw new Error(data?.error || 'Failed to deploy MT5 account.');
         }
         return data;
       }
+      throw new Error('MetaAPI terminal provisioning is still taking longer than expected. Please check again in 30 seconds.');
     } catch (err: any) {
       if (err?.message && !String(err.message).includes('Failed to fetch')) {
         throw err;

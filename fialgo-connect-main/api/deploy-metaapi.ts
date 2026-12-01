@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import crypto from 'crypto';
 import {
   applyCorsHeaders,
   authenticateBearerUser,
@@ -290,16 +291,46 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         reliability: 'regular',
       };
 
-      const regRes = await fetch(METAAPI_PROVISIONING_BASE, {
-        method: 'POST',
-        headers: {
-          'auth-token': metaApiToken,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(regPayload),
-      });
+      const rawTx = String(body?.transactionId || '').replace(/[^a-zA-Z0-9]/g, '');
+      const txId = rawTx.length === 32 ? rawTx : crypto.randomBytes(16).toString('hex');
 
-      const regData = await regRes.json().catch(() => ({}));
+      const startedAt = Date.now();
+      let regRes: Response;
+      let regData: any = {};
+
+      while (true) {
+        regRes = await fetch(METAAPI_PROVISIONING_BASE, {
+          method: 'POST',
+          headers: {
+            'auth-token': metaApiToken,
+            'Content-Type': 'application/json',
+            'transaction-id': txId,
+          },
+          body: JSON.stringify(regPayload),
+        });
+
+        regData = await regRes.json().catch(() => ({}));
+
+        if (regRes.status !== 202) {
+          break;
+        }
+
+        // MetaAPI returned 202 Accepted: poll with identical transaction-id within safe serverless budget
+        const retryAfterSec = Number(regRes.headers.get('retry-after') || 0);
+        const recMs = Number(regData?.recommendedRetryTime || 0);
+        const waitMs = Math.min(5000, Math.max(2000, recMs || (retryAfterSec ? retryAfterSec * 1000 : 3000)));
+
+        if (Date.now() - startedAt + waitMs > 18000) {
+          return sendJson(res, 202, {
+            pending: true,
+            transactionId: txId,
+            retryAfterMs: waitMs,
+            message: 'MetaAPI is provisioning your broker terminal. Continuing automatically...',
+          });
+        }
+
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
 
       if (!regRes.ok) {
         if (
@@ -321,6 +352,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             });
           }
         } else {
+          console.error('MetaAPI createAccount error:', regRes.status, regData);
           return sendJson(res, 400, {
             error: formatMetaApiError(
               { ...regData, status: regRes.status },
@@ -331,8 +363,11 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       } else {
         const resolvedId = regData?.id || regData?._id || regData?.accountId;
         if (!resolvedId || typeof resolvedId !== 'string') {
+          console.error('MetaAPI unexpected createAccount body:', regRes.status, regData);
           return sendJson(res, 502, {
-            error: 'MetaAPI returned an unexpected account response. Please try again.',
+            error:
+              regData?.message ||
+              `MetaAPI returned an unexpected response (HTTP ${regRes.status}). Please try again.`,
           });
         }
         metaapiAccountId = resolvedId;
