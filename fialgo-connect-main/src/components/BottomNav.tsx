@@ -4,12 +4,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import { triggerHaptic } from "@/utils/haptics";
 import { 
   Home, Category, Document, ShieldDone, Activity, Setting, 
-  Bookmark, TicketStar, Notification, User, Logout,
+  Bookmark, TicketStar, Notification, User,
   ChevronRight 
 } from "react-iconly";
 import { Sparkles, ArrowUp, X, MoreHorizontal, HelpCircle, Trophy, Lock } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/lib/supabase";
 
 export default function BottomNav() {
   const location = useLocation();
@@ -502,32 +501,6 @@ export default function BottomNav() {
                       <span>24/7 Desk</span>
                       <ChevronRight set="curved" primaryColor="currentColor" size={14} className="text-slate-400 dark:text-neutral-500" />
                     </div>
-                  </button>
-
-                  {/* Sign Out */}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      triggerHaptic("selection");
-                      setIsMoreOpen(false);
-                      try {
-                        sessionStorage.setItem("fialgo_logged_out", "true");
-                        localStorage.removeItem("tradifive_auth_ok_uid");
-                      } catch {}
-                      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-                      navigate("/login?logout=true");
-                    }}
-                    className="w-full flex items-center justify-between p-3.5 hover:bg-rose-50/60 dark:hover:bg-rose-500/10 active:bg-rose-100/50 transition-colors cursor-pointer text-left"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                        <Logout set="curved" stroke="bold" primaryColor="currentColor" size={18} />
-                      </div>
-                      <span className="text-[13.5px] font-semibold text-rose-600 dark:text-rose-400">
-                        Sign Out
-                      </span>
-                    </div>
-                    <ChevronRight set="curved" primaryColor="currentColor" size={14} className="text-rose-400" />
                   </button>
                 </div>
               </div>

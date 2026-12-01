@@ -275,7 +275,20 @@ export default function FloatingHelpButton() {
       });
   }, [user?.id]);
 
-  // 2. Fetch or load active ticket when opened or user identified
+  // Close Support Desk cleanly on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowAttachMenu(false);
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen]);
+
+  // 2. Fetch existing open ticket when opened or user identified (create lazily on first message)
   useEffect(() => {
     if (!user?.id) return;
 
@@ -290,25 +303,6 @@ export default function FloatingHelpButton() {
 
       if (data && data.length > 0) {
         setActiveTicket(data[0]);
-      } else if (isOpen) {
-        // Auto-create live chat session if window is opened and no active ticket exists
-        const { data: newTicket } = await supabase
-          .from("support_tickets")
-          .insert([
-            {
-              user_id: user.id,
-              subject: `Live Support (${new Date().toLocaleDateString([], { month: "short", day: "numeric" })})`,
-              description: `Live chat session initiated by user via floating widget.`,
-              status: "open",
-              priority: "high"
-            }
-          ])
-          .select()
-          .single();
-
-        if (newTicket) {
-          setActiveTicket(newTicket);
-        }
       }
     };
 
@@ -463,14 +457,45 @@ export default function FloatingHelpButton() {
     }, 1800);
   };
 
-  // 5. Send message
+  // 5. Send message (ensures a ticket exists lazily before inserting reply)
   const handleSendMessage = async (overrideText?: string) => {
     const textToSend = typeof overrideText === "string" ? overrideText : inputText;
     const attachmentsToSend = typeof overrideText === "string" ? [] : stagedAttachments;
-    if ((!textToSend.trim() && attachmentsToSend.length === 0) || !activeTicket) return;
+    if (!textToSend.trim() && attachmentsToSend.length === 0) return;
 
     setSendError(null);
     setIsSending(true);
+
+    let targetTicket = activeTicket;
+    if (!targetTicket || targetTicket.status === "resolved") {
+      if (!user?.id) {
+        setSendError("Please sign in to message Support Desk.");
+        setIsSending(false);
+        return;
+      }
+      const { data: newTicket, error: ticketErr } = await supabase
+        .from("support_tickets")
+        .insert([
+          {
+            user_id: user.id,
+            subject: `Live Support (${new Date().toLocaleDateString([], { month: "short", day: "numeric" })})`,
+            description: `Live chat session initiated by user via Support Desk.`,
+            status: "open",
+            priority: "high"
+          }
+        ])
+        .select()
+        .single();
+
+      if (ticketErr || !newTicket) {
+        setSendError("Could not start a support ticket. Please try again.");
+        setIsSending(false);
+        return;
+      }
+      targetTicket = newTicket;
+      setActiveTicket(newTicket);
+      setResolvedNotice(false);
+    }
 
     const serialized = serializeChatMessage(textToSend, attachmentsToSend);
     if (typeof overrideText !== "string") {
@@ -483,7 +508,7 @@ export default function FloatingHelpButton() {
       .from("ticket_replies")
       .insert([
         {
-          ticket_id: activeTicket.id,
+          ticket_id: targetTicket.id,
           admin_id: null,
           message: serialized
         }
@@ -493,6 +518,10 @@ export default function FloatingHelpButton() {
 
     if (error) {
       console.warn("Realtime insert error:", error);
+      if (typeof overrideText !== "string") {
+        setInputText(textToSend);
+        setStagedAttachments(attachmentsToSend);
+      }
       setSendError("Could not send your message. Please try again.");
     } else if (data) {
       setMessages((prev) => {

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Search, Plus, X, MoreHorizontal, Heart, MessageSquare, MessageCircle, MessageSquareText, MessageCircleMore, Share, Share2, Bookmark, UserPlus, UserCheck, Flame, ShieldCheck, TrendingUp, Layers, Eye, Repeat2, BarChart2, MapPin, Calendar, Globe, Sliders, PlayCircle, Play, Pause, CheckCircle2, Crown, Send, Volume2, VolumeX, Edit2, Trash2, AlertTriangle, Link2, Sparkles, ChevronRight } from "lucide-react";
+import { Search, Plus, X, MoreHorizontal, Heart, MessageSquare, MessageCircle, MessageSquareText, MessageCircleMore, Share, Share2, Bookmark, UserPlus, UserCheck, Flame, ShieldCheck, TrendingUp, Layers, Eye, Repeat2, BarChart2, MapPin, Calendar, Globe, Sliders, PlayCircle, Play, Pause, CheckCircle2, Crown, Send, Volume2, VolumeX, Edit2, Trash2, AlertTriangle, Link2, Sparkles, ChevronRight, User as UserIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
@@ -128,6 +128,20 @@ interface FeedCardProps {
     onVote?: (postId: string, updatedMediaUrl: string) => void;
     onImageClick?: (url: string) => void;
 }
+
+const formatCompactPostTime = (iso: string): string => {
+    const raw = formatDistanceToNow(new Date(iso), { addSuffix: false })
+        .replace(/^about\s+/, "")
+        .replace(/^over\s+/, "")
+        .replace(/^almost\s+/, "");
+    if (raw.includes("less than a minute")) return "now";
+    return raw
+        .replace(/\s+minutes?/, "m")
+        .replace(/\s+hours?/, "h")
+        .replace(/\s+days?/, "d")
+        .replace(/\s+months?/, "mo")
+        .replace(/\s+years?/, "y");
+};
 
 function FeedCard({
     feed,
@@ -629,7 +643,7 @@ function FeedCard({
     const hasVotedOrOwns = votedOption !== null || feed.user_id === currentUserId;
 
     return (
-        <div ref={cardRef} className="px-4 py-3.5 sm:px-5 sm:py-4 bg-white dark:bg-transparent border-b border-slate-200/85 dark:border-white/[0.09] transition-colors">
+        <div ref={cardRef} className="px-4 py-3.5 sm:px-5 sm:py-4 bg-white dark:bg-transparent border-b border-slate-200/85 dark:border-white/[0.09] hover:bg-slate-50/45 dark:hover:bg-white/[0.015] transition-colors">
             <div className="flex items-start gap-3">
                 {/* Left Column: Avatar */}
                 <UserHoverCard
@@ -665,27 +679,23 @@ function FeedCard({
                                 isFollowing={followedUsers[feed.user_id || ""]}
                                 onToggleFollow={onToggleFollow}
                             >
-                                <Link to={`/user/${targetProfileParam}`} className="hover:opacity-85 transition-opacity group/feedcard block min-w-0">
-                                    <p className="text-[15px] font-bold text-slate-900 dark:text-white leading-tight truncate group-hover/feedcard:text-blue-600 dark:group-hover/feedcard:text-blue-400 transition-colors">
+                                <Link to={`/user/${targetProfileParam}`} className="hover:opacity-85 transition-opacity group/feedcard flex items-baseline gap-1.5 min-w-0">
+                                    <p className="text-[14.5px] font-semibold text-slate-900 dark:text-white leading-tight truncate group-hover/feedcard:text-blue-600 dark:group-hover/feedcard:text-blue-400 transition-colors">
                                         {authorName}
                                     </p>
+                                    {feed.profiles?.username && (
+                                        <span className="text-[13px] text-slate-400 dark:text-zinc-500 font-normal truncate hidden sm:inline">
+                                            @{feed.profiles.username}
+                                        </span>
+                                    )}
                                 </Link>
                             </UserHoverCard>
                             {feed.created_at && (
-                                <span className="text-[13.5px] text-slate-400 dark:text-zinc-500 font-normal shrink-0">
-                                    · {formatDistanceToNow(new Date(feed.created_at), { addSuffix: false })
-                                        .replace("about ", "")
-                                        .replace("less than a minute ago", "now")
-                                        .replace(" minutes", "m")
-                                        .replace(" minute", "m")
-                                        .replace(" hours", "h")
-                                        .replace(" hour", "h")
-                                        .replace(" days", "d")
-                                        .replace(" day", "d")
-                                        .replace(" months", "mo")
-                                        .replace(" month", "mo")
-                                        .replace(" years", "y")
-                                        .replace(" year", "y")}
+                                <span
+                                    title={new Date(feed.created_at).toLocaleString()}
+                                    className="text-[13px] text-slate-400 dark:text-zinc-500 font-normal shrink-0"
+                                >
+                                    · {formatCompactPostTime(feed.created_at)}
                                 </span>
                             )}
                             {feed.profiles?.account_type === 'creator' && (
@@ -731,72 +741,85 @@ function FeedCard({
                             {/* Floating Actions Menu Dropdown */}
                             <div className="relative">
                                 <button
+                                    type="button"
+                                    aria-label="Post options"
                                     onClick={() => setShowDropdown(!showDropdown)}
-                                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800/60 cursor-pointer"
+                                    className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-white/[0.08] cursor-pointer"
                                 >
-                                    <MoreHorizontal size={19} />
+                                    <MoreHorizontal size={18} />
                                 </button>
                                 {showDropdown && (
                                     <>
-                                        <div className="fixed inset-0 z-10" onClick={() => setShowDropdown(false)} />
-                                        <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-white dark:bg-[#1C2031] border border-slate-250 dark:border-slate-850 shadow-xl z-20 py-1.5 text-left font-sans animate-in fade-in slide-in-from-top-1 duration-150">
+                                        <div className="fixed inset-0 z-40" onClick={() => setShowDropdown(false)} />
+                                        <div className="absolute right-0 mt-1.5 w-48 rounded-xl bg-popover text-popover-foreground ring-1 ring-border/70 shadow-[0_12px_36px_-12px_rgba(15,23,42,0.2)] dark:shadow-[0_12px_36px_-12px_rgba(0,0,0,0.65)] z-50 p-1.5 text-left font-sans animate-in fade-in zoom-in-95 duration-150">
                                             {feed.user_id !== currentUserId ? (
                                                 <button
+                                                    type="button"
                                                     onClick={() => {
                                                         setShowDropdown(false);
                                                         toast.success("Post reported successfully!");
                                                     }}
-                                                    className="w-full px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#252C42] hover:text-rose-500 text-left transition-colors flex items-center gap-2 group"
+                                                    className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 text-left transition-colors flex items-center gap-2.5"
                                                 >
-                                                    <AlertTriangle size={14} className="text-slate-400 group-hover:text-rose-500 transition-colors shrink-0" />
+                                                    <AlertTriangle size={14} className="shrink-0" />
                                                     <span>Report Post</span>
                                                 </button>
                                             ) : (
-                                                <>
-                                                    <button
-                                                        onClick={() => {
-                                                            setShowDropdown(false);
-                                                            if (onEdit) onEdit(feed);
-                                                        }}
-                                                        className="w-full px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#252C42] hover:text-blue-500 text-left transition-colors flex items-center gap-2 group"
-                                                    >
-                                                        <Edit2 size={14} className="text-slate-400 group-hover:text-blue-500 transition-colors shrink-0" />
-                                                        <span>Edit Post</span>
-                                                    </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            setShowDropdown(false);
-                                                            setShowDeleteConfirm(true);
-                                                        }}
-                                                        className="w-full px-4 py-2.5 text-xs font-bold text-rose-500 hover:bg-slate-50 dark:hover:bg-[#252C42] text-left transition-colors flex items-center gap-2 group"
-                                                    >
-                                                        <Trash2 size={14} className="text-rose-400 group-hover:text-rose-500 transition-colors shrink-0" />
-                                                        <span>Delete Post</span>
-                                                    </button>
-                                                </>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setShowDropdown(false);
+                                                        if (onEdit) onEdit(feed);
+                                                    }}
+                                                    className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
+                                                >
+                                                    <Edit2 size={14} className="text-muted-foreground shrink-0" />
+                                                    <span>Edit Post</span>
+                                                </button>
                                             )}
+
                                             <button
+                                                type="button"
                                                 onClick={() => {
                                                     setShowDropdown(false);
                                                     navigator.clipboard.writeText(window.location.origin + `/post/${feed.id}`);
                                                     toast.success("Post link copied!");
                                                 }}
-                                                className="w-full px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#252C42] hover:text-blue-500 text-left transition-colors flex items-center gap-2 group"
+                                                className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
                                             >
-                                                <Link2 size={14} className="text-slate-400 group-hover:text-blue-500 transition-colors shrink-0" />
+                                                <Link2 size={14} className="text-muted-foreground shrink-0" />
                                                 <span>Copy Post Link</span>
                                             </button>
+
                                             <button
+                                                type="button"
                                                 onClick={() => {
                                                     setShowDropdown(false);
-                                                    navigator.clipboard.writeText(window.location.origin + "/user/" + (feed.profiles?.username || ""));
+                                                    navigator.clipboard.writeText(window.location.origin + "/user/" + targetProfileParam);
                                                     toast.success("Profile link copied!");
                                                 }}
-                                                className="w-full px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#252C42] hover:text-blue-500 text-left transition-colors flex items-center gap-2 group"
+                                                className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-popover-foreground hover:bg-accent hover:text-accent-foreground text-left transition-colors flex items-center gap-2.5"
                                             >
-                                                <Link2 size={14} className="text-slate-400 group-hover:text-blue-500 transition-colors shrink-0" />
+                                                <UserIcon size={14} className="text-muted-foreground shrink-0" />
                                                 <span>Copy Profile Link</span>
                                             </button>
+
+                                            {feed.user_id === currentUserId && (
+                                                <>
+                                                    <div className="my-1 h-px bg-border/60" />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setShowDropdown(false);
+                                                            setShowDeleteConfirm(true);
+                                                        }}
+                                                        className="w-full px-3 py-2 rounded-lg text-[12.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-left transition-colors flex items-center gap-2.5"
+                                                    >
+                                                        <Trash2 size={14} className="shrink-0" />
+                                                        <span>Delete Post</span>
+                                                    </button>
+                                                </>
+                                            )}
                                         </div>
                                     </>
                                 )}
@@ -1145,7 +1168,7 @@ function FeedCard({
                         initialBookmarked={isBookmarked}
                         initialViews={localViewCount}
                         onLike={onLike}
-                        className="pt-2.5"
+                        className="pt-2 -ml-1.5"
                     />
                 </div>
             </div>
