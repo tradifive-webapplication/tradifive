@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { useHomeData, FeedPost } from "@/hooks/useHomeData";
 import { useMarket } from "@/contexts/MarketContext";
 import { usePlan } from "@/hooks/usePlan";
+import { checkDailyFeedPostLimit, getDailyPostLimitToastMessage } from "@/lib/postLimits";
 import CreatePostModal from "@/components/CreatePostModal";
 import FeedCard from "@/components/FeedCard";
 import HomeProfileCard from "@/components/HomeProfileCard";
@@ -884,22 +885,19 @@ export default function Home() {
         }
         setIsQuickPosting(true);
         try {
-            if (isStarter && Number.isFinite(dailyPostLimit)) {
-                const startOfDay = new Date();
-                startOfDay.setHours(0, 0, 0, 0);
-                const { count } = await supabase
-                    .from("social_posts")
-                    .select("id", { count: "exact", head: true })
-                    .eq("user_id", user.id)
-                    .gte("created_at", startOfDay.toISOString());
-                if ((count ?? 0) >= dailyPostLimit) {
-                    toast.error("Daily post limit reached (1/day)", {
-                        description: "Standard allows 1 post/day. Upgrade to Pro for unlimited posts.",
-                        action: { label: "Upgrade", onClick: () => navigate("/upgrade") },
-                    });
-                    setIsQuickPosting(false);
-                    return;
-                }
+            const { reached } = await checkDailyFeedPostLimit({
+                userId: user.id,
+                dailyPostLimit,
+                isStarter,
+            });
+            if (reached) {
+                const msg = getDailyPostLimitToastMessage();
+                toast.error(msg.title, {
+                    description: msg.description,
+                    action: { label: "Upgrade", onClick: () => navigate("/upgrade") },
+                });
+                setIsQuickPosting(false);
+                return;
             }
             const autoTags = Array.from(
                 new Set(Array.from(trimmed.matchAll(/#([A-Za-z0-9_]+)/g)).map((m) => m[1]))

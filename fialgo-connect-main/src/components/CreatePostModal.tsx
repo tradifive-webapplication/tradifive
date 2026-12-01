@@ -13,6 +13,8 @@ import { toast } from "sonner";
 import EmojiPicker from "emoji-picker-react";
 import { playSound } from "@/utils/soundEffects";
 import { usePlan } from "@/hooks/usePlan";
+import { checkDailyFeedPostLimit, getDailyPostLimitToastMessage } from "@/lib/postLimits";
+import { useNavigate } from "react-router-dom";
 
 interface CreatePostModalProps {
   isOpen: boolean;
@@ -83,6 +85,7 @@ export default function CreatePostModal({
   initialMediaType = null,
   variant = "modal"
 }: CreatePostModalProps) {
+  const navigate = useNavigate();
   const { dailyPostLimit, isStarter } = usePlan();
   // Base states
   const [heading, setHeading] = useState("");
@@ -642,23 +645,26 @@ export default function CreatePostModal({
       return;
     }
 
-    // Enforce daily post cap on Standard plan (1 post / day)
+    // Enforce daily post cap on Standard plan (1 feed post / day, excluding stories & other days)
     if (mode === "create" && isStarter && Number.isFinite(dailyPostLimit) && userId) {
-      try {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        const { count } = await supabase
-          .from("social_posts")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", userId)
-          .gte("created_at", startOfDay.toISOString());
-        if ((count ?? 0) >= dailyPostLimit) {
-          toast.error("Daily post limit reached (1/day)", {
-            description: "Standard allows 1 post/day. Upgrade to Pro for unlimited posts.",
-          });
-          return;
-        }
-      } catch {}
+      const targetPostDate =
+        isScheduled && scheduleDate && scheduleTime
+          ? new Date(`${scheduleDate}T${scheduleTime}`)
+          : new Date();
+      const { reached } = await checkDailyFeedPostLimit({
+        userId,
+        dailyPostLimit,
+        isStarter,
+        targetDate: targetPostDate,
+      });
+      if (reached) {
+        const msg = getDailyPostLimitToastMessage(targetPostDate);
+        toast.error(msg.title, {
+          description: msg.description,
+          action: { label: "Upgrade", onClick: () => { onClose(); navigate("/upgrade"); } },
+        });
+        return;
+      }
     }
 
     let finalPostType = "text";

@@ -66,7 +66,7 @@ export const PurchaseCreditsModal: React.FC<PurchaseCreditsModalProps> = ({
   creditsMax,
 }) => {
   const navigate = useNavigate();
-  const { isStarter, isPro, isElite, limits } = usePlan();
+  const { isStarter, isPro, isElite, aiCredits } = usePlan();
   const [purchasingPackId, setPurchasingPackId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export const PurchaseCreditsModal: React.FC<PurchaseCreditsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const planDailyQuota = limits.aiCreditsPerDay; // 5 Standard, 50 Pro, 150 Elite
+  const planDailyQuota = aiCredits || 5; // 5 Standard, 50 Pro, 150 Elite
   const planName = isElite ? "Elite" : isPro ? "Pro" : "Standard";
 
   // Guard against un-migrated RPC default of 10 on Standard while keeping booster packs intact
