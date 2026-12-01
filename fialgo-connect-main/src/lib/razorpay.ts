@@ -73,9 +73,20 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
   const loadingToast = toast.loading("Initializing secure payment session...");
 
   try {
-    const {
+    let {
       data: { session },
     } = await supabase.auth.getSession();
+
+    // Refresh automatically if token is missing or within 60s of expiry
+    if (
+      !session?.access_token ||
+      (session.expires_at && session.expires_at * 1000 < Date.now() + 60_000)
+    ) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      if (refreshed?.session?.access_token) {
+        session = refreshed.session;
+      }
+    }
 
     if (!session?.access_token) {
       throw new Error("Please sign in to complete a payment.");
@@ -94,20 +105,32 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
         ? "creator_pro"
         : "subscription");
 
-    const orderRes = await fetch("/api/create-order", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
-      body: JSON.stringify({
-        kind,
-        plan: options.plan || options.notes?.plan,
-        billingInterval: options.billingInterval || options.notes?.billingInterval || "monthly",
-        packId: options.packId,
-        couponCode: options.couponCode || options.notes?.couponCode,
-      }),
+    const requestBody = JSON.stringify({
+      kind,
+      plan: options.plan || options.notes?.plan,
+      billingInterval: options.billingInterval || options.notes?.billingInterval || "monthly",
+      packId: options.packId,
+      couponCode: options.couponCode || options.notes?.couponCode,
     });
+
+    const sendOrderReq = (token: string) =>
+      fetch("/api/create-order", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: requestBody,
+      });
+
+    let orderRes = await sendOrderReq(session.access_token);
+    if (orderRes.status === 401) {
+      const { data: retried } = await supabase.auth.refreshSession();
+      if (retried?.session?.access_token) {
+        session = retried.session;
+        orderRes = await sendOrderReq(session.access_token);
+      }
+    }
 
     const orderData = await orderRes.json();
 
@@ -150,23 +173,41 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
       }) => {
         const verifyToast = toast.loading("Verifying payment security signature...");
         try {
-          const {
+          let {
             data: { session: latestSession },
           } = await supabase.auth.getSession();
+          if (
+            !latestSession?.access_token ||
+            (latestSession.expires_at && latestSession.expires_at * 1000 < Date.now() + 60_000)
+          ) {
+            const { data: refreshedVerify } = await supabase.auth.refreshSession();
+            if (refreshedVerify?.session?.access_token) {
+              latestSession = refreshedVerify.session;
+            }
+          }
           const authToken = latestSession?.access_token || session.access_token;
 
-          const verifyRes = await fetch("/api/verify-payment", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${authToken}`,
-            },
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            }),
-          });
+          const sendVerifyReq = (token: string) =>
+            fetch("/api/verify-payment", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+
+          let verifyRes = await sendVerifyReq(authToken);
+          if (verifyRes.status === 401) {
+            const { data: retriedVerify } = await supabase.auth.refreshSession();
+            if (retriedVerify?.session?.access_token) {
+              verifyRes = await sendVerifyReq(retriedVerify.session.access_token);
+            }
+          }
 
           const verifyData = await verifyRes.json();
 

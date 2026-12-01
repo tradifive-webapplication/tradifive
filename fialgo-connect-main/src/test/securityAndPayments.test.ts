@@ -7,6 +7,7 @@ import {
   extractJwtProjectRef,
   extractUrlProjectRef,
   fulfillVerifiedPayment,
+  getSupabaseClients,
   isOriginAllowed,
 } from '../../api/_paymentCatalog';
 
@@ -137,6 +138,34 @@ describe('Security, Redirect & Payment Catalog Audits', () => {
           notes: { kind: 'subscription', plan: 'pro', billingInterval: 'monthly' },
         })
       ).rejects.toThrow(/Subscription update did not persist/);
+    });
+
+    it('rejects opaque SUPABASE_SECRET_KEY belonging to a mismatched legacy SUPABASE_URL', () => {
+      const prevEnv = {
+        VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL,
+        VITE_SUPABASE_PUBLISHABLE_KEY: process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        SUPABASE_URL: process.env.SUPABASE_URL,
+        SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+        SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+        SUPABASE_LIVE_SERVICE_ROLE_KEY: process.env.SUPABASE_LIVE_SERVICE_ROLE_KEY,
+        VITE_SUPABASE_SERVICE_ROLE_KEY: process.env.VITE_SUPABASE_SERVICE_ROLE_KEY,
+      };
+      try {
+        process.env.VITE_SUPABASE_URL = 'https://hcgylvdvlandtiuudefu.supabase.co';
+        process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_live_key';
+        process.env.SUPABASE_URL = 'https://rylwyxhupwpwsdbvuoej.supabase.co';
+        delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+        delete process.env.SUPABASE_LIVE_SERVICE_ROLE_KEY;
+        delete process.env.VITE_SUPABASE_SERVICE_ROLE_KEY;
+        process.env.SUPABASE_SECRET_KEY = 'sb_secret_stale_legacy_project';
+
+        const clients = getSupabaseClients();
+        expect(clients.url).toBe('https://hcgylvdvlandtiuudefu.supabase.co');
+        expect(clients.anonKey).toBe('sb_publishable_live_key');
+        expect(clients.hasServiceRole).toBe(false);
+      } finally {
+        Object.assign(process.env, prevEnv);
+      }
     });
   });
 });

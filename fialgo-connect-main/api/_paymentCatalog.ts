@@ -127,11 +127,16 @@ export function getSupabaseClients() {
   const url = viteUrl || envUrl;
 
   const urlRef = extractUrlProjectRef(url);
+  const envUrlRef = extractUrlProjectRef(envUrl);
+  const isEnvUrlSameProject =
+    Boolean(urlRef && envUrlRef && urlRef === envUrlRef) ||
+    (!viteUrl && Boolean(envUrl));
 
   const anonCandidates = [
     process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-    process.env.SUPABASE_ANON_KEY,
-    process.env.SUPABASE_PUBLISHABLE_KEY,
+    ...(isEnvUrlSameProject
+      ? [process.env.SUPABASE_ANON_KEY, process.env.SUPABASE_PUBLISHABLE_KEY]
+      : []),
   ]
     .map((k) => (k || '').trim())
     .filter(Boolean);
@@ -142,20 +147,27 @@ export function getSupabaseClients() {
       return !ref || !urlRef || ref === urlRef;
     }) || anonCandidates[0] || '';
 
+  const liveSvc = (process.env.SUPABASE_LIVE_SERVICE_ROLE_KEY || '').trim();
+  const viteSvc = (process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const serviceCandidates = [
-    process.env.SUPABASE_LIVE_SERVICE_ROLE_KEY,
-    process.env.VITE_SUPABASE_SERVICE_ROLE_KEY,
+    liveSvc,
+    viteSvc,
     process.env.SUPABASE_SERVICE_ROLE_KEY,
-    process.env.SUPABASE_SECRET_KEY,
+    ...(isEnvUrlSameProject ? [process.env.SUPABASE_SECRET_KEY] : []),
   ]
     .map((k) => (k || '').trim())
     .filter(Boolean);
 
-  // Use a service role key ONLY if it belongs to the resolved project ref (or is an opaque secret)
+  // Only accept a service role key whose JWT ref matches `urlRef`,
+  // OR an explicit/opaque secret scoped to the same project URL.
   const matchingServiceRole =
     serviceCandidates.find((k) => {
       const ref = extractJwtProjectRef(k);
-      return !ref || !urlRef || ref === urlRef;
+      if (ref && urlRef) return ref === urlRef;
+      if (!ref) {
+        return k === liveSvc || k === viteSvc || isEnvUrlSameProject;
+      }
+      return false;
     }) || '';
 
   if (!url || !matchingAnon) {
@@ -187,22 +199,35 @@ export async function authenticateBearerUser(req: any) {
       return { user: null, token: '', error: 'Invalid or expired authentication session' };
     }
 
-    const { admin, url, anonKey } = getSupabaseClients();
+    const { admin, url, anonKey, hasServiceRole } = getSupabaseClients();
     const viteUrl = (process.env.VITE_SUPABASE_URL || '').trim();
     const viteAnonKey = (process.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
 
     let verifiedUser: any = null;
-    let resolvedUrl = url;
-    let resolvedAnonKey = anonKey;
+    const resolvedUrl = url;
+    const resolvedAnonKey = anonKey;
 
-    if (admin) {
+    // Primary check: verify JWT signature & session with the public publishable/anon client for `url`
+    if (url && anonKey) {
+      const verifierClient = createClient(url, anonKey, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data, error } = await verifierClient.auth.getUser(token);
+      if (!error && data?.user?.id) {
+        verifiedUser = data.user;
+      }
+    }
+
+    // Secondary check via verified admin client if needed
+    if (!verifiedUser && admin && hasServiceRole) {
       const { data, error } = await admin.auth.getUser(token);
       if (!error && data?.user?.id) {
         verifiedUser = data.user;
       }
     }
 
-    // Fallback only to configured VITE Supabase project when backend env differs
+    // Legacy fallback if VITE_SUPABASE_* differed from primary url
     if (!verifiedUser && viteUrl && viteAnonKey && viteUrl !== url) {
       const fallbackClient = createClient(viteUrl, viteAnonKey, {
         global: { headers: { Authorization: `Bearer ${token}` } },
@@ -211,8 +236,6 @@ export async function authenticateBearerUser(req: any) {
       const { data, error } = await fallbackClient.auth.getUser(token);
       if (!error && data?.user?.id) {
         verifiedUser = data.user;
-        resolvedUrl = viteUrl;
-        resolvedAnonKey = viteAnonKey;
       }
     }
 

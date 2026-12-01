@@ -4,6 +4,7 @@ import {
   applyCorsHeaders,
   authenticateBearerUser,
   computeServerOrderQuote,
+  extractUrlProjectRef,
   getSupabaseClients,
   sendJson,
   type CheckoutKind,
@@ -48,7 +49,15 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     }
 
     const kind = (body?.kind || 'subscription') as CheckoutKind;
-    const { admin } = getSupabaseClients();
+    const { admin, url, hasServiceRole } = getSupabaseClients();
+
+    // Prevent taking live payments unless the server can write paid entitlements via Service Role
+    if (!hasServiceRole && key_id.startsWith('rzp_live_')) {
+      const ref = extractUrlProjectRef(url) || 'live Supabase project';
+      return sendJson(res, 503, {
+        error: `Billing fulfillment key missing: set SUPABASE_SERVICE_ROLE_KEY for ${ref} in Vercel / .env.local before accepting live payments.`,
+      });
+    }
 
     const quote = await computeServerOrderQuote(admin, {
       kind,
