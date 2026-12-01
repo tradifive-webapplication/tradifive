@@ -96,21 +96,82 @@ export function sendJson(res: any, status: number, data: any) {
   return res.end(JSON.stringify(data));
 }
 
-export function getSupabaseClients() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const anonKey =
-    process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+export function extractUrlProjectRef(supabaseUrl: string): string {
+  try {
+    const host = new URL(supabaseUrl).hostname;
+    const match = host.match(/^([a-z0-9-]+)\.supabase\.co$/i);
+    return match ? match[1] : '';
+  } catch {
+    return '';
+  }
+}
 
-  if (!url || !anonKey) {
-    return { admin: null as SupabaseClient | null, url: '', anonKey: '' };
+export function extractJwtProjectRef(token: string): string {
+  try {
+    const parts = (token || '').split('.');
+    if (parts.length !== 3) return '';
+    const norm = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = norm + '='.repeat((4 - (norm.length % 4)) % 4);
+    const payload = JSON.parse(Buffer.from(pad, 'base64').toString('utf8'));
+    return typeof payload?.ref === 'string' ? payload.ref : '';
+  } catch {
+    return '';
+  }
+}
+
+export function getSupabaseClients() {
+  // Always prefer the live frontend project URL (VITE_SUPABASE_URL) so backend fulfillment
+  // never writes to a stale legacy SUPABASE_URL from an older project integration.
+  const viteUrl = (process.env.VITE_SUPABASE_URL || '').trim();
+  const envUrl = (process.env.SUPABASE_URL || '').trim();
+  const url = viteUrl || envUrl;
+
+  const urlRef = extractUrlProjectRef(url);
+
+  const anonCandidates = [
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    process.env.SUPABASE_ANON_KEY,
+    process.env.SUPABASE_PUBLISHABLE_KEY,
+  ]
+    .map((k) => (k || '').trim())
+    .filter(Boolean);
+
+  const matchingAnon =
+    anonCandidates.find((k) => {
+      const ref = extractJwtProjectRef(k);
+      return !ref || !urlRef || ref === urlRef;
+    }) || anonCandidates[0] || '';
+
+  const serviceCandidates = [
+    process.env.SUPABASE_LIVE_SERVICE_ROLE_KEY,
+    process.env.VITE_SUPABASE_SERVICE_ROLE_KEY,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    process.env.SUPABASE_SECRET_KEY,
+  ]
+    .map((k) => (k || '').trim())
+    .filter(Boolean);
+
+  // Use a service role key ONLY if it belongs to the resolved project ref (or is an opaque secret)
+  const matchingServiceRole =
+    serviceCandidates.find((k) => {
+      const ref = extractJwtProjectRef(k);
+      return !ref || !urlRef || ref === urlRef;
+    }) || '';
+
+  if (!url || !matchingAnon) {
+    return { admin: null as SupabaseClient | null, url: '', anonKey: '', hasServiceRole: false };
   }
 
-  const admin = createClient(url, serviceRoleKey || anonKey, {
+  const admin = createClient(url, matchingServiceRole || matchingAnon, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  return { admin, url, anonKey, hasServiceRole: Boolean(serviceRoleKey) };
+  return {
+    admin,
+    url,
+    anonKey: matchingAnon,
+    hasServiceRole: Boolean(matchingServiceRole),
+  };
 }
 
 export async function authenticateBearerUser(req: any) {
@@ -328,19 +389,46 @@ export async function fulfillVerifiedPayment(opts: {
 }) {
   const { client, userId, paymentId, orderId, amountInr, notes } = opts;
 
-  // Idempotency guard: never apply the same Razorpay payment twice
+  const kind = (notes.kind || 'subscription') as CheckoutKind;
+  const nowIso = new Date().toISOString();
+
+  // Idempotency & repair guard: never create duplicate billing_history rows,
+  // AND verify that profiles actually reflects the paid entitlement (repair if out of sync).
   const { data: existing } = await client
     .from('billing_history')
-    .select('id')
+    .select('id, period_end')
     .eq('stripe_payment_id', paymentId)
     .maybeSingle();
 
   if (existing) {
-    return { alreadyProcessed: true };
-  }
+    const { data: existingProf } = await client
+      .from('profiles')
+      .select('subscription_status, plan_type, is_pro, next_billing_at, ai_credits_remaining, ai_credits_max, creator_verified')
+      .eq('id', userId)
+      .maybeSingle();
 
-  const kind = (notes.kind || 'subscription') as CheckoutKind;
-  const nowIso = new Date().toISOString();
+    const expectedSub = notes.plan === 'elite' ? 'elite' : 'pro';
+    const isAlreadySynced =
+      kind === 'subscription'
+        ? (existingProf as any)?.subscription_status === expectedSub
+        : kind === 'creator_pro'
+          ? Boolean((existingProf as any)?.creator_verified)
+          : true;
+
+    if (isAlreadySynced) {
+      return {
+        alreadyProcessed: true,
+        kind,
+        plan: (existingProf as any)?.subscription_status || expectedSub,
+        paymentId,
+        orderId,
+        amountInr,
+        nextBillingAt: (existingProf as any)?.next_billing_at || (existing as any)?.period_end || null,
+        creditsRemaining: (existingProf as any)?.ai_credits_remaining,
+        creditsMax: (existingProf as any)?.ai_credits_max,
+      };
+    }
+  }
 
   if (kind === 'credits') {
     const packId = notes.packId as CreditPackId;
@@ -424,7 +512,7 @@ export async function fulfillVerifiedPayment(opts: {
   const catalog = await resolveSubscriptionCatalog(client);
   const planCredits = catalog[plan].credits;
 
-  const { error: profErr } = await client
+  const { data: updatedProf, error: profErr } = await client
     .from('profiles')
     .update({
       subscription_status: plan,
@@ -434,30 +522,42 @@ export async function fulfillVerifiedPayment(opts: {
       ai_credits_remaining: planCredits,
       ai_credits_max: planCredits,
     })
-    .eq('id', userId);
+    .eq('id', userId)
+    .select('id, subscription_status, plan_type, is_pro, next_billing_at, ai_credits_remaining, ai_credits_max')
+    .maybeSingle();
 
   if (profErr) throw profErr;
+  if (!updatedProf || (updatedProf as any).subscription_status !== plan) {
+    throw new Error(
+      `Subscription update did not persist (${(updatedProf as any)?.subscription_status || 'no row matched'}). Ensure SUPABASE_SERVICE_ROLE_KEY in environment variables belongs to your live Supabase project.`
+    );
+  }
 
-  await client.from('billing_history').insert({
-    user_id: userId,
-    plan,
-    amount: amountInr,
-    currency: 'INR',
-    status: 'paid',
-    stripe_payment_id: paymentId,
-    period_start: nowIso,
-    period_end: periodEndIso,
-    created_at: nowIso,
-  });
+  if (!existing) {
+    await client.from('billing_history').insert({
+      user_id: userId,
+      plan,
+      amount: amountInr,
+      currency: 'INR',
+      status: 'paid',
+      stripe_payment_id: paymentId,
+      period_start: nowIso,
+      period_end: periodEndIso,
+      created_at: nowIso,
+    });
+  }
 
   return {
     alreadyProcessed: false,
+    repaired: Boolean(existing),
     kind: 'subscription',
     plan,
     billingInterval: interval,
     nextBillingAt: periodEndIso,
     creditsRemaining: planCredits,
     creditsMax: planCredits,
+    paymentId,
+    amountInr,
     orderId,
   };
 }

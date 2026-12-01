@@ -206,7 +206,9 @@ export default function FloatingAICoach({
         try {
           const parsed = JSON.parse(trimmed);
           msg = String(parsed?.message || parsed?.error || msg);
-        } catch {}
+        } catch {
+          // Ignore invalid JSON error payload
+        }
       }
       const lower = msg.toLowerCase();
       if (lower.includes('credit') || lower.includes('402') || lower.includes('exhausted') || lower.includes('used all')) {
@@ -361,9 +363,9 @@ export default function FloatingAICoach({
             <QuotaBanner
               used={usedCredits}
               limit={maxCredits}
-              unit="messages"
+              unit="AI credits"
               resetsIn={resetsIn}
-              upgradeLabel="Upgrade"
+              upgradeLabel="Upgrade Plan"
               onUpgrade={() => {
                 onClose();
                 navigate('/upgrade');

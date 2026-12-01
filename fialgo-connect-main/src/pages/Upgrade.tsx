@@ -99,16 +99,15 @@ export default function Upgrade() {
           email: user.email || undefined,
           name: user.user_metadata?.full_name || user.user_metadata?.name || undefined,
         },
-        onSuccess: async () => {
+        onSuccess: async (res) => {
           setSubscription(targetPlan as any, 'real');
-          toast.success(`${planLabel} Plan activated!`, {
-            description:
-              targetPlan === 'elite'
-                ? 'Go to Settings -> Creator Account to configure Creator tools.'
-                : 'Your new plan is active.',
-          });
+          toast.success(`${planLabel} Plan payment verified & activated!`);
           setProcessingPlan(null);
-          navigate(targetPlan === 'elite' ? '/settings?tab=creator' : '/settings?tab=subscription');
+          const qp = new URLSearchParams({ tab: 'subscription', upgraded: targetPlan });
+          if (res?.razorpay_payment_id) qp.set('payment_id', res.razorpay_payment_id);
+          if (res?.razorpay_order_id) qp.set('order_id', res.razorpay_order_id);
+          if (res?.fulfillment?.amountInr) qp.set('amount', String(res.fulfillment.amountInr));
+          navigate(`/settings?${qp.toString()}`);
         },
         onError: () => {
           setProcessingPlan(null);

@@ -131,6 +131,84 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       });
     }
 
+    if (body?.action === 'reconcile_recent') {
+      const key_id = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '').trim();
+      const key_secret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+      if (!key_id || !key_secret) {
+        return sendJson(res, 500, { success: false, error: 'Razorpay credentials not configured on server' });
+      }
+
+      const razorpay = new Razorpay({ key_id, key_secret });
+      const thirtyDaysAgoSec = Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60;
+      const pays = await razorpay.payments.all({ count: 30, from: thirtyDaysAgoSec });
+
+      let matchedPayment: any = null;
+      let matchedOrder: any = null;
+
+      for (const p of pays?.items || []) {
+        if (!p || !['captured', 'authorized'].includes(String(p.status))) continue;
+        const pNotes = (p.notes || {}) as Record<string, string>;
+        if (pNotes.userId === auth.user.id && p.order_id) {
+          const ord = await razorpay.orders.fetch(p.order_id).catch(() => null);
+          const oNotes = (ord?.notes || {}) as Record<string, string>;
+          if (oNotes.userId === auth.user.id) {
+            matchedPayment = p;
+            matchedOrder = ord;
+            break;
+          }
+        } else if (!pNotes.userId && p.order_id) {
+          const ord = await razorpay.orders.fetch(p.order_id).catch(() => null);
+          const oNotes = (ord?.notes || {}) as Record<string, string>;
+          if (oNotes.userId === auth.user.id) {
+            matchedPayment = p;
+            matchedOrder = ord;
+            break;
+          }
+        }
+      }
+
+      if (!matchedPayment || !matchedOrder) {
+        return sendJson(res, 404, {
+          success: false,
+          error: 'No captured Razorpay payment found for your account in the last 30 days.',
+        });
+      }
+
+      if (String(matchedPayment.status) === 'authorized') {
+        const cap = await razorpay.payments.capture(
+          matchedPayment.id,
+          Number(matchedOrder.amount),
+          String(matchedOrder.currency || 'INR')
+        );
+        if (String((cap as any)?.status) !== 'captured') {
+          return sendJson(res, 400, { success: false, error: 'Authorized payment could not be captured.' });
+        }
+      }
+
+      const { admin, hasServiceRole } = getSupabaseClients();
+      const dbClient = (hasServiceRole && admin) ? admin : (auth.userClient || admin);
+      if (!dbClient) {
+        return sendJson(res, 500, { success: false, error: 'Database configuration missing on server' });
+      }
+
+      const fulfillment = await fulfillVerifiedPayment({
+        client: dbClient,
+        userId: auth.user.id,
+        paymentId: matchedPayment.id,
+        orderId: matchedOrder.id,
+        amountInr: Math.round(Number(matchedPayment.amount) / 100),
+        notes: (matchedOrder.notes || matchedPayment.notes || {}) as Record<string, string>,
+      });
+
+      return sendJson(res, 200, {
+        success: true,
+        message: 'Verified purchase synchronized and activated.',
+        order_id: matchedOrder.id,
+        payment_id: matchedPayment.id,
+        fulfillment,
+      });
+    }
+
     const key_id = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '').trim();
     const key_secret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
 

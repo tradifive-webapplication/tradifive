@@ -37,6 +37,7 @@ import {
   type AssistantState,
   BranchPickerPrimitive,
   ComposerPrimitive,
+  ErrorPrimitive,
   groupPartByType,
   MessagePrimitive,
   SuggestionPrimitive,
@@ -719,9 +720,9 @@ const MessageError: FC = () => {
           <QuotaBanner
             used={details.creditsMax}
             limit={details.creditsMax}
-            unit="messages"
+            unit="AI credits"
             resetsIn={formatDistanceToNowStrict(getNextISTMidnight())}
-            upgradeLabel="Upgrade"
+            upgradeLabel="Upgrade Plan"
             onUpgrade={() => window.location.assign("/upgrade")}
             className="max-w-sm"
           />
@@ -758,9 +759,20 @@ const MessageError: FC = () => {
 };
 
 const AssistantQuotaNotice: FC = () => {
-  const parts = useAuiState((s) => s.message.parts);
+  const parts = useAuiState((s) => {
+    const msg = s.message as { content?: unknown; parts?: unknown } | undefined;
+    if (Array.isArray(msg?.content)) return msg.content;
+    if (Array.isArray(msg?.parts)) return msg.parts;
+    return [];
+  });
   const fullText = parts
-    .filter((p): p is { type: "text"; text: string } => p.type === "text" && typeof p.text === "string")
+    .filter(
+      (p): p is { type: "text"; text: string } =>
+        Boolean(p) &&
+        typeof p === "object" &&
+        (p as { type?: unknown }).type === "text" &&
+        typeof (p as { text?: unknown }).text === "string",
+    )
     .map((p) => p.text)
     .join("");
   const meta = parseQuotaLimitText(fullText);
@@ -771,9 +783,9 @@ const AssistantQuotaNotice: FC = () => {
       <QuotaBanner
         used={meta.limit}
         limit={meta.limit}
-        unit="messages"
+        unit="AI credits"
         resetsIn={formatDistanceToNowStrict(getNextISTMidnight())}
-        upgradeLabel="Upgrade"
+        upgradeLabel="Upgrade Plan"
         onUpgrade={() => window.location.assign("/upgrade")}
         className="max-w-sm"
       />

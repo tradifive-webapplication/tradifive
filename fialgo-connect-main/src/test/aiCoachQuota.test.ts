@@ -30,7 +30,8 @@ describe('aiCoachQuotaStream', () => {
     expect(onQuotaBlocked).toHaveBeenCalledWith(5);
 
     const bodyText = await response.text();
-    expect(bodyText).toContain('Daily AI Coach limit reached (5/5 messages used)');
+    expect(bodyText).toContain('Daily AI Coach Credits Finished (5/5 used)');
+    expect(bodyText).toContain('uses **1 daily AI credit**');
     expect(bodyText).toContain('<!--TRADIFIVE_QUOTA_LIMIT:5-->');
   });
 });

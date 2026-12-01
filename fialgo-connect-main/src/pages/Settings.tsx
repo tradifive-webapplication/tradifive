@@ -233,6 +233,22 @@ export default function Settings() {
       if (planParam && ['starter', 'pro', 'elite'].includes(planParam)) {
          setSelectedPlan(planParam);
       }
+
+      const upgradedParam = searchParams.get('upgraded');
+      if (upgradedParam && (upgradedParam === 'pro' || upgradedParam === 'elite')) {
+         const amtNum = Number(searchParams.get('amount') || 0);
+         const pid = searchParams.get('payment_id') || '';
+         const oid = searchParams.get('order_id') || '';
+         const creditsCap = upgradedParam === 'elite' ? 150 : 50;
+         setPaymentReceipt({
+            plan: upgradedParam,
+            amountInr: Number.isFinite(amtNum) && amtNum > 0 ? amtNum : undefined,
+            paymentId: pid || undefined,
+            orderId: oid || undefined,
+            creditsMax: creditsCap,
+         });
+         navigate('/settings?tab=subscription', { replace: true });
+      }
    }, [searchParams, navigate]);
    const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
    const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -274,6 +290,15 @@ export default function Settings() {
    const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
    const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(() => readStoredCoupon());
    const [showRefundModal, setShowRefundModal] = useState(false);
+   const [paymentReceipt, setPaymentReceipt] = useState<{
+      plan: 'pro' | 'elite';
+      amountInr?: number;
+      paymentId?: string;
+      orderId?: string;
+      creditsMax?: number;
+      nextBillingAt?: string;
+   } | null>(null);
+   const [isReconcilingPayment, setIsReconcilingPayment] = useState(false);
    const [refundReason, setRefundReason] = useState<'accidental_charge' | 'not_using' | 'billing_issue' | 'switching_plan' | 'other'>('accidental_charge');
    const [refundNotes, setRefundNotes] = useState('');
    const [isSubmittingRefund, setIsSubmittingRefund] = useState(false);
@@ -510,6 +535,26 @@ export default function Settings() {
          localStorage.setItem('tradifive_ai_credits_remaining', String(newMax));
          localStorage.setItem('tradifive_ai_credits_max', String(newMax));
 
+         try {
+            const existingRaw = localStorage.getItem(`prof_cache_data_${user.id}`) || localStorage.getItem('prof_cache_data');
+            if (existingRaw) {
+               const parsedCache = JSON.parse(existingRaw);
+               const updatedCache = {
+                  ...parsedCache,
+                  subscription_status: newPlan,
+                  plan_type: newPlan,
+                  is_pro: true,
+                  next_billing_at: nextBilling,
+                  ai_credits_remaining: newMax,
+                  ai_credits_max: newMax,
+               };
+               localStorage.setItem('prof_cache_data', JSON.stringify(updatedCache));
+               localStorage.setItem(`prof_cache_data_${user.id}`, JSON.stringify(updatedCache));
+            }
+         } catch {
+            // Ignore cache update errors
+         }
+
          const { data: latestHistory } = await supabase
             .from('billing_history')
             .select('*')
@@ -519,7 +564,7 @@ export default function Settings() {
          if (latestHistory) {
             setBillingHistory(latestHistory);
          }
-         setProfile((prev: any) => ({ ...prev, nextBillingAt: nextBilling }));
+         setProfile((prev: any) => ({ ...prev, nextBillingAt: nextBilling, subscription_status: newPlan }));
          window.dispatchEvent(new Event('tradifive_profile_update'));
          window.dispatchEvent(
             new CustomEvent('tradifive_credits_updated', {
@@ -529,11 +574,53 @@ export default function Settings() {
       }
       setActivePlan(newPlan);
       setSelectedPlan(newPlan);
-      toast.success(`Switched to ${newPlan === 'pro' ? 'Pro Plan' : 'Elite Plan'}!`, {
-         description: appliedCoupon
-            ? `${appliedCoupon.code} (${appliedCoupon.percentOff}% off) verified on checkout.`
-            : 'All features and limits updated.',
+      setPaymentReceipt({
+         plan: newPlan,
+         amountInr: typeof fulfillment?.amountInr === 'number' ? fulfillment.amountInr : undefined,
+         paymentId: fulfillment?.paymentId,
+         orderId: fulfillment?.orderId,
+         creditsMax: newMax,
+         nextBillingAt: nextBilling,
       });
+      toast.success(`Payment verified · ${newPlan === 'pro' ? 'Pro Plan' : 'Elite Plan'} Activated!`, {
+         description: appliedCoupon
+            ? `${appliedCoupon.code} (${appliedCoupon.percentOff}% off) applied and verified.`
+            : 'All paid features and daily AI credits are now live.',
+      });
+   };
+
+   const handleReconcileRecentPayment = async () => {
+      setIsReconcilingPayment(true);
+      const loadingId = toast.loading('Checking Razorpay for recent verified payments...');
+      try {
+         const { data: { session } } = await supabase.auth.getSession();
+         if (!session?.access_token) {
+            throw new Error('Please sign in again to verify your purchase.');
+         }
+         const resp = await fetch('/api/verify-payment', {
+            method: 'POST',
+            headers: {
+               'Content-Type': 'application/json',
+               Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({ action: 'reconcile_recent' }),
+         });
+         const data = await resp.json().catch(() => ({}));
+         if (!resp.ok || !data?.success) {
+            throw new Error(data?.error || 'Could not find an unactivated captured payment.');
+         }
+         toast.dismiss(loadingId);
+         const fulfilledPlan: 'pro' | 'elite' = data?.fulfillment?.plan === 'elite' ? 'elite' : 'pro';
+         await syncVerifiedPaidUpgradeState(fulfilledPlan, {
+            ...(data?.fulfillment || {}),
+            paymentId: data?.payment_id || data?.fulfillment?.paymentId,
+            orderId: data?.order_id || data?.fulfillment?.orderId,
+         });
+      } catch (err: any) {
+         toast.error(err?.message || 'Unable to verify recent payment.', { id: loadingId });
+      } finally {
+         setIsReconcilingPayment(false);
+      }
    };
 
    const handleSettingsUpgrade = async (plan: 'starter' | 'pro' | 'elite') => {
@@ -4093,14 +4180,36 @@ export default function Settings() {
                   </div>
                </div>
 
-               <div className="pt-2 border-t border-slate-100 dark:border-white/5 text-[11.5px] text-slate-500 flex items-center gap-1.5">
-                  <ArrowUpRight size={13} className="text-slate-400" /> Switch, upgrade, downgrade, or cancel below
+               <div className="pt-2 border-t border-slate-100 dark:border-white/5 text-[11.5px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                     <ArrowUpRight size={13} className="text-slate-400" /> Switch, upgrade, downgrade, or cancel below
+                  </span>
+                  <button
+                     type="button"
+                     onClick={handleReconcileRecentPayment}
+                     disabled={isReconcilingPayment}
+                     className="inline-flex items-center gap-1.5 font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                     <RefreshCw size={12} className={isReconcilingPayment ? 'animate-spin' : ''} />
+                     {isReconcilingPayment ? 'Verifying...' : 'Already paid? Verify purchase'}
+                  </button>
                </div>
             </div>
 
             {/* Card 3: Payments / Invoices */}
             <div className="bg-white dark:bg-[#1B1B20] rounded-[22px] border border-slate-200/80 dark:border-white/[0.08] p-5 sm:p-6 shadow-[0_2px_14px_rgba(15,23,42,0.04)] dark:shadow-none">
-               <div className="text-xs font-bold text-slate-900 dark:text-white mb-3">Payments</div>
+               <div className="flex items-center justify-between mb-3">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">Payments</div>
+                  <button
+                     type="button"
+                     onClick={handleReconcileRecentPayment}
+                     disabled={isReconcilingPayment}
+                     className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                     <RefreshCw size={11} className={isReconcilingPayment ? 'animate-spin' : ''} />
+                     {isReconcilingPayment ? 'Syncing...' : 'Sync payment'}
+                  </button>
+               </div>
                {billingHistory && billingHistory.length > 0 ? (
                   <div className="space-y-2">
                      {billingHistory.map((inv: any, idx: number) => (
@@ -4769,6 +4878,72 @@ export default function Settings() {
                  className="tactile-rose-pill h-9 px-5 rounded-full font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
                >
                  {isChangingPlan ? 'Canceling...' : 'Confirm Cancellation'}
+               </button>
+             </DialogFooter>
+           </DialogContent>
+         </Dialog>
+
+         {/* Verified Payment Confirmation Modal */}
+         <Dialog open={Boolean(paymentReceipt)} onOpenChange={(open) => !open && setPaymentReceipt(null)}>
+           <DialogContent className="sm:max-w-[440px] bg-white dark:bg-[#1B1B20] border border-slate-200/80 dark:border-white/10 rounded-[24px] p-7">
+             <DialogHeader>
+               <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2">
+                 <CheckCircle size={24} />
+               </div>
+               <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">
+                 Payment Confirmed · {paymentReceipt?.plan === 'elite' ? 'Elite Plan' : 'Pro Plan'} Active
+               </DialogTitle>
+               <DialogDescription className="text-slate-500 dark:text-slate-400 text-[13px] leading-relaxed mt-1">
+                 Your payment has been verified with Razorpay and your subscription is now active on your TradiFive account.
+               </DialogDescription>
+             </DialogHeader>
+             {paymentReceipt && (
+               <div className="mt-2 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/10 p-4 space-y-2 text-xs">
+                 <div className="flex items-center justify-between">
+                   <span className="text-slate-500 dark:text-neutral-400">Active Plan</span>
+                   <span className="font-bold text-slate-900 dark:text-white">
+                     {paymentReceipt.plan === 'elite' ? 'Elite Plan' : 'Pro Plan'}
+                   </span>
+                 </div>
+                 {typeof paymentReceipt.amountInr === 'number' && paymentReceipt.amountInr > 0 && (
+                   <div className="flex items-center justify-between">
+                     <span className="text-slate-500 dark:text-neutral-400">Amount Paid</span>
+                     <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                       ₹{paymentReceipt.amountInr.toLocaleString('en-IN')}
+                     </span>
+                   </div>
+                 )}
+                 <div className="flex items-center justify-between">
+                   <span className="text-slate-500 dark:text-neutral-400">Daily AI Credits</span>
+                   <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                     {paymentReceipt.creditsMax || (paymentReceipt.plan === 'elite' ? 150 : 50)} credits / day
+                   </span>
+                 </div>
+                 {paymentReceipt.paymentId && (
+                   <div className="flex items-center justify-between gap-3">
+                     <span className="text-slate-500 dark:text-neutral-400">Payment ID</span>
+                     <span className="font-mono text-[11px] text-slate-700 dark:text-neutral-300 truncate">
+                       {paymentReceipt.paymentId}
+                     </span>
+                   </div>
+                 )}
+                 {paymentReceipt.nextBillingAt && (
+                   <div className="flex items-center justify-between">
+                     <span className="text-slate-500 dark:text-neutral-400">Next Renewal</span>
+                     <span className="font-semibold text-slate-800 dark:text-neutral-200">
+                       {new Date(paymentReceipt.nextBillingAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                     </span>
+                   </div>
+                 )}
+               </div>
+             )}
+             <DialogFooter className="mt-5">
+               <button
+                 type="button"
+                 onClick={() => setPaymentReceipt(null)}
+                 className="w-full h-10 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs cursor-pointer hover:opacity-90 transition-opacity"
+               >
+                 Done · Continue to TradiFive
                </button>
              </DialogFooter>
            </DialogContent>

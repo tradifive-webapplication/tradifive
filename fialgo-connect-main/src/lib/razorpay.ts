@@ -174,18 +174,26 @@ export const initiateRazorpayCheckout = async (options: RazorpayCheckoutOptions)
             throw new Error(verifyData.error || "Payment verification failed: Signature mismatch");
           }
 
-          const fulfillment = verifyData.fulfillment || {};
+          const fulfillment = {
+            ...(verifyData.fulfillment || {}),
+            paymentId: verifyData.fulfillment?.paymentId || verifyData.payment_id || response.razorpay_payment_id,
+            orderId: verifyData.fulfillment?.orderId || verifyData.order_id || response.razorpay_order_id,
+          };
           if (fulfillment.plan) {
             try {
               localStorage.setItem("tradifive_selected_plan", fulfillment.plan);
               localStorage.setItem("tradifive_cached_plan", fulfillment.plan);
-            } catch {}
+            } catch {
+              // Ignore storage restrictions
+            }
           }
           if (typeof fulfillment.creditsRemaining === "number") {
             try {
               localStorage.setItem("tradifive_ai_credits_remaining", String(fulfillment.creditsRemaining));
               localStorage.setItem("tradifive_ai_credits_max", String(fulfillment.creditsMax));
-            } catch {}
+            } catch {
+              // Ignore storage restrictions
+            }
             window.dispatchEvent(
               new CustomEvent("tradifive_credits_updated", {
                 detail: {

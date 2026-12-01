@@ -1816,9 +1816,9 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
           <QuotaBanner
             used={Math.max(0, maxCredits - creditsLeft)}
             limit={maxCredits}
-            unit="messages"
+            unit="AI credits"
             resetsIn={formatDistanceToNowStrict(getNextISTMidnight())}
-            upgradeLabel="Upgrade"
+            upgradeLabel="Upgrade Plan"
             onUpgrade={() => navigate("/upgrade")}
             className="max-w-none"
           />
@@ -2042,9 +2042,9 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
                 <QuotaBanner
                   used={Math.max(0, maxCredits - creditsLeft)}
                   limit={maxCredits}
-                  unit="messages"
+                  unit="AI credits"
                   resetsIn={formatDistanceToNowStrict(getNextISTMidnight())}
-                  upgradeLabel="Upgrade"
+                  upgradeLabel="Upgrade Plan"
                   onUpgrade={() => navigate("/upgrade")}
                   className="max-w-none"
                 />

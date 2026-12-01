@@ -23,11 +23,12 @@ export function buildQuotaLimitMarkdown(limit: number): string {
   const safeLimit = limit > 0 ? limit : 5;
   const resetsIn = formatDistanceToNowStrict(getNextISTMidnight());
   return [
-    `**Daily AI Coach limit reached (${safeLimit}/${safeLimit} messages used)**`,
+    `**Daily AI Coach Credits Finished (${safeLimit}/${safeLimit} used)**`,
     "",
-    `You've used all **${safeLimit}** daily AI Coach messages included in your current plan for today. Your credits automatically reset at **00:00 IST** (in **${resetsIn}**).`,
+    `Each question or audit you send to AI Coach uses **1 daily AI credit**. Your current plan includes **${safeLimit} AI credits per day**, and all **${safeLimit}** credits for today have been used.`,
     "",
-    `To continue chatting right now, upgrade to **Pro (50 messages/day + live MT5 audit)** or **Elite (150 messages/day + Weekly AI PDF Review)**.`,
+    `- **Free automatic reset:** Your **${safeLimit} daily credits** reset every night at **00:00 IST** (in **${resetsIn}**).`,
+    `- **Need more right now?** Upgrade to **Pro (50 credits/day + live MT5 audit)** or **Elite (150 credits/day + Weekly AI PDF Review)** using the **Upgrade Plan** button below.`,
     `${QUOTA_MARKER_PREFIX}${safeLimit}-->`,
   ].join("\n");
 }

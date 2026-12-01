@@ -4,6 +4,9 @@ import { sanitizeAuthReturnUrl, validatePassword } from '@/lib/sanitize';
 import {
   authenticateBearerUser,
   computeServerOrderQuote,
+  extractJwtProjectRef,
+  extractUrlProjectRef,
+  fulfillVerifiedPayment,
   isOriginAllowed,
 } from '../../api/_paymentCatalog';
 
@@ -94,6 +97,46 @@ describe('Security, Redirect & Payment Catalog Audits', () => {
       });
       expect(creditPack.amountInr).toBe(249);
       expect(creditPack.credits).toBe(200);
+    });
+
+    it('detects Supabase project refs cleanly and rejects silent 0-row profile fulfillment', async () => {
+      expect(extractUrlProjectRef('https://hcgylvdvlandtiuudefu.supabase.co')).toBe('hcgylvdvlandtiuudefu');
+      const fakeSvcJwt =
+        Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url') +
+        '.' +
+        Buffer.from(JSON.stringify({ ref: 'rylwyxhupwpwsdbvuoej', role: 'service_role' })).toString('base64url') +
+        '.sig';
+      expect(extractJwtProjectRef(fakeSvcJwt)).toBe('rylwyxhupwpwsdbvuoej');
+
+      // Simulate silent 0-row / blocked RLS update (data: null, error: null)
+      const silentFailClient: any = {
+        from: (table: string) => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: null }),
+            }),
+          }),
+          update: () => ({
+            eq: () => ({
+              select: () => ({
+                maybeSingle: async () => ({ data: null, error: null }),
+              }),
+            }),
+          }),
+          insert: async () => ({ data: null, error: null }),
+        }),
+      };
+
+      await expect(
+        fulfillVerifiedPayment({
+          client: silentFailClient,
+          userId: '475bf8b5-8aa4-4d43-a5d9-7d37f46ac35f',
+          paymentId: 'pay_test123',
+          orderId: 'order_test123',
+          amountInr: 1189,
+          notes: { kind: 'subscription', plan: 'pro', billingInterval: 'monthly' },
+        })
+      ).rejects.toThrow(/Subscription update did not persist/);
     });
   });
 });
