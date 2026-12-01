@@ -1,20 +1,20 @@
 "use client";
 
 import { BotIcon, ChevronDownIcon, HistoryIcon, PlusIcon } from "lucide-react";
-
 import {
   type ComponentPropsWithoutRef,
   type FC,
   type ReactNode,
   forwardRef,
+  useCallback,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
-  AssistantModalPrimitive,
   ThreadListPrimitive,
   useAuiEvent,
   useAuiState,
@@ -27,6 +27,7 @@ import {
   ThreadListSearch,
 } from "@/components/assistant-ui/elements/thread-list.aui";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
+import { cn } from "@/lib/utils";
 import { type ModalView, useModalSize } from "../utils/modal-size";
 
 export interface AssistantModalProps {
@@ -44,63 +45,103 @@ export const AssistantModal: FC<AssistantModalProps> = ({
   subtitle,
   extraHeaderActions,
 }) => {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = open ?? internalOpen;
   const [view, setView] = useState<ModalView>("thread");
   const contentRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const { size, reset, handleProps } = useModalSize(contentRef);
   const thread = useMemo(() => <Thread />, []);
 
-  useAuiEvent("thread.runStart", () => setView("thread"));
-
-  return (
-    <AssistantModalPrimitive.Root
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (nextOpen) setView("thread");
-        onOpenChange?.(nextOpen);
-      }}
-    >
-      <AssistantModalPrimitive.Anchor
-        className={
-          anchorClassName ??
-          "aui-root aui-modal-anchor fixed end-4 bottom-4 size-11 z-[9998]"
-        }
-      >
-        <AssistantModalPrimitive.Trigger asChild>
-          <AssistantModalButton />
-        </AssistantModalPrimitive.Trigger>
-      </AssistantModalPrimitive.Anchor>
-      <AssistantModalPrimitive.Content
-        ref={contentRef}
-        sideOffset={16}
-        aria-labelledby={titleId}
-        style={size ?? undefined}
-        className="group/modal aui-root aui-modal-content bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-bottom-2 [&[data-state=open]_.aui-thread-viewport-footer]:animate-in [&[data-state=open]_.aui-thread-viewport-footer]:fade-in-0 [&[data-state=open]_.aui-thread-viewport-footer]:slide-in-from-bottom-2 [&[data-state=open]_.aui-thread-viewport-footer]:fill-mode-backwards [&_.aui-thread-viewport-footer]:bg-popover ring-foreground/10 z-[9999] flex h-[500px] max-h-[var(--radix-popover-content-available-height,calc(100vh-7rem))] w-[400px] max-w-[calc(100vw-2rem)] origin-[var(--radix-popover-content-transform-origin)] flex-col overflow-clip overscroll-contain rounded-xl p-0 antialiased shadow-[0_16px_48px_-24px_rgb(0_0_0/0.25)] ring-1 transition-none ease-[cubic-bezier(0.32,0.72,0,1)] outline-none data-[state=closed]:duration-200 data-[state=open]:duration-300 motion-reduce:animate-none dark:shadow-[0_16px_48px_-24px_rgb(0_0_0/0.6)] [&_.aui-thread-root]:bg-inherit motion-reduce:[&_.aui-thread-viewport-footer]:animate-none [&_[data-slot=aui\_thread-viewport]]:[scrollbar-gutter:stable_both-edges] [&[data-state=open]_.aui-thread-viewport-footer]:delay-100 [&[data-state=open]_.aui-thread-viewport-footer]:duration-300 [&[data-state=open]_.aui-thread-viewport-footer]:ease-[cubic-bezier(0.32,0.72,0,1)]"
-      >
-        <AssistantModalResizeHandle {...handleProps} onDoubleClick={reset} />
-        <AssistantModalHeader
-          titleId={titleId}
-          view={view}
-          onViewChange={setView}
-          subtitle={subtitle}
-          extraHeaderActions={extraHeaderActions}
-        />
-        <div className="aui-modal-body relative min-h-0 flex-1">
-          <div
-            ref={(node) => {
-              if (node) node.inert = view === "list";
-            }}
-            className="aui-modal-thread h-full"
-          >
-            {thread}
-          </div>
-          {view === "list" && (
-            <AssistantModalThreadList onSelect={() => setView("thread")} />
-          )}
-        </div>
-      </AssistantModalPrimitive.Content>
-    </AssistantModalPrimitive.Root>
+  const setOpen = useCallback(
+    (nextOpen: boolean) => {
+      if (open === undefined) setInternalOpen(nextOpen);
+      if (nextOpen) setView("thread");
+      onOpenChange?.(nextOpen);
+    },
+    [onOpenChange, open],
   );
+
+  useAuiEvent("thread.runStart", () => {
+    setView("thread");
+    if (!isOpen) setOpen(true);
+  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, setOpen]);
+
+  const modalPortal =
+    typeof document !== "undefined"
+      ? createPortal(
+          <>
+            {/* Bottom-right floating trigger button */}
+            <div
+              className={
+                anchorClassName ??
+                "aui-root aui-modal-anchor fixed right-4 bottom-20 sm:bottom-4 size-11 z-[9998]"
+              }
+            >
+              <AssistantModalButton
+                data-state={isOpen ? "open" : "closed"}
+                onClick={() => setOpen(!isOpen)}
+              />
+            </div>
+
+            {/* Bottom-right Mini AI Coach modal directly anchored to viewport (zero Popper transform) */}
+            {isOpen && (
+              <div
+                ref={contentRef}
+                role="dialog"
+                aria-modal="false"
+                aria-labelledby={titleId}
+                data-state="open"
+                style={size ?? undefined}
+                className={cn(
+                  "group/modal aui-root aui-mini-coach aui-modal-content bg-popover text-popover-foreground ring-foreground/10",
+                  "fixed right-4 bottom-[8.75rem] sm:bottom-[4.75rem] z-[9999]",
+                  "animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-200",
+                  "flex h-[500px] max-h-[calc(100vh-7rem)] w-[400px] max-w-[calc(100vw-2rem)] origin-bottom-right flex-col overflow-clip overscroll-contain rounded-xl p-0 antialiased ring-1 outline-none",
+                  "shadow-[0_16px_48px_-24px_rgb(0_0_0/0.25)] dark:shadow-[0_16px_48px_-24px_rgb(0_0_0/0.6)]",
+                  "[&_.aui-thread-root]:bg-inherit [&_.aui-thread-viewport-footer]:bg-popover",
+                )}
+              >
+                <AssistantModalResizeHandle {...handleProps} onDoubleClick={reset} />
+                <AssistantModalHeader
+                  titleId={titleId}
+                  view={view}
+                  onViewChange={setView}
+                  subtitle={subtitle}
+                  extraHeaderActions={extraHeaderActions}
+                />
+                <div className="aui-modal-body relative min-h-0 flex-1">
+                  <div
+                    ref={(node) => {
+                      if (node) node.inert = view === "list";
+                    }}
+                    className="aui-modal-thread h-full"
+                  >
+                    {thread}
+                  </div>
+                  {view === "list" && (
+                    <AssistantModalThreadList onSelect={() => setView("thread")} />
+                  )}
+                </div>
+              </div>
+            )}
+          </>,
+          document.body,
+        )
+      : null;
+
+  return modalPortal;
 };
 
 const AssistantModalHeader: FC<{
@@ -209,12 +250,15 @@ const AssistantModalResizeHandle: FC<ComponentPropsWithoutRef<"button">> = (
   );
 };
 
-type AssistantModalButtonProps = { "data-state"?: "open" | "closed" };
+type AssistantModalButtonProps = {
+  "data-state"?: "open" | "closed";
+  onClick?: () => void;
+};
 
 const AssistantModalButton = forwardRef<
   HTMLButtonElement,
   AssistantModalButtonProps
->(({ "data-state": state, ...rest }, ref) => {
+>(({ "data-state": state, onClick, ...rest }, ref) => {
   const tooltip = state === "open" ? "Close Assistant" : "Open Assistant";
 
   return (
@@ -222,6 +266,7 @@ const AssistantModalButton = forwardRef<
       variant="ghost"
       tooltip={tooltip}
       side="left"
+      onClick={onClick}
       {...rest}
       className="aui-modal-button bg-background text-foreground border-border/60 hover:border-border hover:bg-background size-full rounded-full border transition-[border-color,scale] duration-150 ease-out active:scale-95 motion-reduce:transition-none"
       ref={ref}

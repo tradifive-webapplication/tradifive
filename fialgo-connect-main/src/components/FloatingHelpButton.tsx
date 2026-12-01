@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence, useMotionValue, animate } from "framer-motion";
-import { AssistantModalPrimitive } from "@assistant-ui/react";
 import {
   MessageSquare,
   X,
@@ -678,32 +678,39 @@ export default function FloatingHelpButton() {
         style={{ display: "none" }}
       />
 
-      {/* Support Desk Modal styled identically to Mini AI Coach, backed by Human Support */}
-      <AssistantModalPrimitive.Root open={isOpen} onOpenChange={(next) => { setShowAttachMenu(false); setIsOpen(next); }}>
-        <AssistantModalPrimitive.Anchor
-          className={`aui-root fixed right-4 bottom-4 size-11 z-[9998] transition-opacity duration-150 ${
-            isOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
-          }`}
-        >
-          <AssistantModalPrimitive.Trigger
-            aria-label="Toggle Support Desk"
-            className="flex size-full cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background text-foreground shadow-lg transition-[border-color,transform] duration-150 ease-out hover:border-border active:scale-95"
-          >
-            <ChevronDown className="size-5" />
-          </AssistantModalPrimitive.Trigger>
-        </AssistantModalPrimitive.Anchor>
+      {/* Support Desk Modal anchored strictly to bottom-right via Portal (zero Popper offset) */}
+      {typeof document !== "undefined" &&
+        isOpen &&
+        createPortal(
+          <>
+            <div className="aui-root fixed right-4 bottom-20 sm:bottom-4 size-11 z-[9998]">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAttachMenu(false);
+                  setIsOpen(false);
+                }}
+                aria-label="Close Support Desk"
+                className="flex size-full cursor-pointer items-center justify-center rounded-full border border-border/60 bg-background text-foreground shadow-lg transition-[border-color,transform] duration-150 ease-out hover:border-border active:scale-95"
+              >
+                <ChevronDown className="size-5" />
+              </button>
+            </div>
 
-        <AssistantModalPrimitive.Content
-          side="top"
-          align="end"
-          sideOffset={16}
-          className={cn(
-            "group/modal aui-root aui-mini-coach aui-support-modal-content bg-popover text-popover-foreground ring-foreground/10 z-[9999] flex flex-col overflow-clip overscroll-contain rounded-xl p-0 antialiased ring-1 shadow-[0_16px_48px_-24px_rgb(0_0_0/0.25)] dark:shadow-[0_16px_48px_-24px_rgb(0_0_0/0.6)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-bottom-2 data-[state=closed]:duration-200 data-[state=open]:duration-300",
-            isBig
-              ? "h-[min(740px,calc(100vh-7rem))] w-[min(640px,calc(100vw-2rem))]"
-              : "h-[500px] max-h-[calc(100vh-7rem)] w-[400px] max-w-[calc(100vw-2rem)]"
-          )}
-        >
+            <div
+              role="dialog"
+              aria-modal="false"
+              aria-label="Support Desk"
+              className={cn(
+                "group/modal aui-root aui-mini-coach aui-support-modal-content bg-popover text-popover-foreground ring-foreground/10",
+                "fixed right-4 bottom-[8.75rem] sm:bottom-[4.75rem] z-[9999]",
+                "animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-200",
+                "flex flex-col overflow-clip overscroll-contain rounded-xl p-0 antialiased ring-1 shadow-[0_16px_48px_-24px_rgb(0_0_0/0.25)] dark:shadow-[0_16px_48px_-24px_rgb(0_0_0/0.6)] outline-none",
+                isBig
+                  ? "h-[min(740px,calc(100vh-7rem))] w-[min(640px,calc(100vw-2rem))]"
+                  : "h-[500px] max-h-[calc(100vh-7rem)] w-[400px] max-w-[calc(100vw-2rem)]"
+              )}
+            >
           {/* Header (matching AssistantModalHeader) */}
           <div className="border-foreground/10 flex h-11 shrink-0 items-center gap-2 border-b ps-3.5 pe-2">
             <div className="min-w-0 flex-1">
@@ -1134,8 +1141,10 @@ export default function FloatingHelpButton() {
               </>
             );
           })()}
-        </AssistantModalPrimitive.Content>
-      </AssistantModalPrimitive.Root>
+            </div>
+          </>,
+          document.body
+        )}
 
       {/* Lightbox Preview Modal */}
       <AnimatePresence>
