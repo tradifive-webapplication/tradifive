@@ -97,7 +97,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       contents: safeContents,
       generationConfig: {
         temperature: 0.7,
-        maxOutputTokens: planTier === 'elite' ? 2048 : planTier === 'pro' ? 1200 : 900,
+        maxOutputTokens: planTier === 'elite' ? 750 : planTier === 'pro' ? 550 : 420,
       },
     };
 

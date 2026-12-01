@@ -106,7 +106,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   const google = createGoogleGenerativeAI({ apiKey: geminiApiKey });
   const instructions = String(systemInstruction || system || '').trim() || undefined;
   const maxOutputTokens =
-    creditCheck.planTier === 'elite' ? 2048 : creditCheck.planTier === 'pro' ? 1200 : 900;
+    creditCheck.planTier === 'elite' ? 750 : creditCheck.planTier === 'pro' ? 550 : 420;
   const safeFrontendTools = tools && typeof tools === 'object' ? frontendTools(tools) : undefined;
   const modelMessages = await convertToModelMessages(messages, {
     ...(safeFrontendTools ? { tools: safeFrontendTools } : {}),

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef, type FC } from 'react';
 import { Maximize2 } from 'lucide-react';
+import { formatDistanceToNowStrict } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import {
   AssistantRuntimeProvider,
@@ -12,6 +13,7 @@ import { AssistantChatTransport, useChatRuntime } from '@assistant-ui/ai-sdk';
 import { lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from 'ai';
 import { toast } from 'sonner';
 import { AssistantModal } from '@/components/assistant-ui/elements/assistant-modal.aui';
+import { QuotaBanner, getNextISTMidnight } from '@/components/assistant-ui/elements/quota-banner';
 import { TooltipIconButton } from '@/components/assistant-ui/elements/tooltip-icon-button';
 import { useAICoachData, type Message } from '@/hooks/useAICoachData';
 import { useDashboardData } from '@/hooks/useDashboardData';
@@ -79,6 +81,7 @@ export default function FloatingAICoach({
   const [userBio, setUserBio] = useState('');
   const [miniAutoPrompt, setMiniAutoPrompt] = useState<string | null>(null);
   const [miniMessages, setMiniMessages] = useState<Message[]>([]);
+  const [showQuotaBanner, setShowQuotaBanner] = useState(false);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -168,6 +171,7 @@ export default function FloatingAICoach({
       userBio,
       appWalkthrough: APP_WALKTHROUGH_CONTENT,
       contextData,
+      compact: true,
     });
   }, [
     activePlanTier,
@@ -318,18 +322,43 @@ export default function FloatingAICoach({
     [suggestionItems]
   );
 
-  if (!isOpen) return null;
+  const usedCredits = Math.max(0, maxCredits - creditsLeft);
+  const isQuotaLowOrEmpty =
+    maxCredits > 0 && (creditsLeft <= 0 || usedCredits / maxCredits >= 0.9);
+  const resetsIn = formatDistanceToNowStrict(getNextISTMidnight());
 
   return (
     <AssistantRuntimeProvider runtime={runtime} config={auiConfig}>
-      <MiniAutoSender prompt={miniAutoPrompt} onConsumed={() => setMiniAutoPrompt(null)} />
+      <MiniAutoSender
+        prompt={isOpen ? miniAutoPrompt : null}
+        onConsumed={() => setMiniAutoPrompt(null)}
+      />
       <AssistantModal
         open={isOpen}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) onClose();
         }}
-        anchorClassName="aui-root aui-modal-anchor fixed end-4 bottom-20 sm:bottom-4 size-11 z-[9998]"
+        anchorClassName={`aui-root aui-modal-anchor fixed right-4 bottom-20 sm:bottom-4 size-11 z-[9998] transition-opacity duration-150 ${
+          isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
         subtitle={`${activePersona} · ${creditsLeft} / ${maxCredits} credits`}
+        onSubtitleClick={() => setShowQuotaBanner((prev) => !prev)}
+        banner={
+          showQuotaBanner || isQuotaLowOrEmpty ? (
+            <QuotaBanner
+              used={usedCredits}
+              limit={maxCredits}
+              unit="messages"
+              resetsIn={resetsIn}
+              upgradeLabel="Upgrade"
+              onUpgrade={() => {
+                onClose();
+                navigate('/upgrade');
+              }}
+              className="max-w-none"
+            />
+          ) : undefined
+        }
         extraHeaderActions={
           <TooltipIconButton
             tooltip="Expand to AI Coach"

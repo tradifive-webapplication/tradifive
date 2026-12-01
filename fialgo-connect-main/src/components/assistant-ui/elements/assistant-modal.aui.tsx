@@ -35,6 +35,8 @@ export interface AssistantModalProps {
   onOpenChange?: (open: boolean) => void;
   anchorClassName?: string;
   subtitle?: string;
+  onSubtitleClick?: () => void;
+  banner?: ReactNode;
   extraHeaderActions?: ReactNode;
 }
 
@@ -43,6 +45,8 @@ export const AssistantModal: FC<AssistantModalProps> = ({
   onOpenChange,
   anchorClassName,
   subtitle,
+  onSubtitleClick,
+  banner,
   extraHeaderActions,
 }) => {
   const [internalOpen, setInternalOpen] = useState(false);
@@ -119,8 +123,14 @@ export const AssistantModal: FC<AssistantModalProps> = ({
                   view={view}
                   onViewChange={setView}
                   subtitle={subtitle}
+                  onSubtitleClick={onSubtitleClick}
                   extraHeaderActions={extraHeaderActions}
                 />
+                {banner && view !== "list" && (
+                  <div className="border-foreground/10 shrink-0 border-b px-3 py-2">
+                    {banner}
+                  </div>
+                )}
                 <div className="aui-modal-body relative min-h-0 flex-1">
                   <div
                     ref={(node) => {
@@ -149,8 +159,9 @@ const AssistantModalHeader: FC<{
   view: ModalView;
   onViewChange: (view: ModalView) => void;
   subtitle?: string;
+  onSubtitleClick?: () => void;
   extraHeaderActions?: ReactNode;
-}> = ({ titleId, view, onViewChange, subtitle, extraHeaderActions }) => {
+}> = ({ titleId, view, onViewChange, subtitle, onSubtitleClick, extraHeaderActions }) => {
   const title = useAuiState((s) => s.threadListItem.title);
   const hasThreads = useAuiState((s) => s.threads.threadIds.length > 0);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -181,9 +192,19 @@ const AssistantModalHeader: FC<{
           {view === "list" ? "Threads" : title || "New Chat"}
         </h2>
         {subtitle && view !== "list" && (
-          <p className="truncate text-[10.5px] leading-tight text-muted-foreground tabular-nums">
-            {subtitle}
-          </p>
+          onSubtitleClick ? (
+            <button
+              type="button"
+              onClick={onSubtitleClick}
+              className="block max-w-full truncate text-left text-[10.5px] leading-tight text-muted-foreground tabular-nums hover:text-foreground transition-colors"
+            >
+              {subtitle}
+            </button>
+          ) : (
+            <p className="truncate text-[10.5px] leading-tight text-muted-foreground tabular-nums">
+              {subtitle}
+            </p>
+          )
         )}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">

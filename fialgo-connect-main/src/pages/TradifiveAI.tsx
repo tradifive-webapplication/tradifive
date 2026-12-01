@@ -64,7 +64,9 @@ import { APP_WALKTHROUGH_CONTENT } from "@/utils/WalkthroughData";
 import { useMarket } from "@/contexts/MarketContext";
 import { downloadWeeklyAiReviewPdf } from "@/utils/weeklyAiPdf";
 import { useAui } from "@assistant-ui/react";
+import { formatDistanceToNowStrict } from "date-fns";
 import Assistant, { type AssistantSeedMessage } from "@/assistant";
+import { QuotaBanner, getNextISTMidnight } from "@/components/assistant-ui/elements/quota-banner";
 import { buildCoachSystemInstruction, normalizeGeminiContents, requestCoachCompletion } from "@/utils/aiCoachPrompt";
 
 interface Message {
@@ -1801,8 +1803,19 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
         )}
       </div>
 
-      {/* MT5 / Broker Bridge Card (Sidebar Footer) */}
-      <div className="p-3.5 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02] shrink-0">
+      {/* Quota Banner & MT5 / Broker Bridge Card (Sidebar Footer) */}
+      <div className="p-3.5 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.02] shrink-0 space-y-3">
+        {!collapsed && (
+          <QuotaBanner
+            used={Math.max(0, maxCredits - creditsLeft)}
+            limit={maxCredits}
+            unit="messages"
+            resetsIn={formatDistanceToNowStrict(getNextISTMidnight())}
+            upgradeLabel="Upgrade"
+            onUpgrade={() => navigate("/upgrade")}
+            className="max-w-none"
+          />
+        )}
         {!collapsed ? (
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 px-0.5">
