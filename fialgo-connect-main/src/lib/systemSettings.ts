@@ -15,6 +15,7 @@ export const SYSTEM_SETTING_IDS: Record<string, string> = {
   landing_announcements: "00000000-0000-4000-8000-000000000003",
   pricing_config: "00000000-0000-4000-8000-000000000004",
   seasonal_theme: "00000000-0000-4000-8000-000000000005",
+  changelog_releases: "00000000-0000-4000-8000-000000000006",
 };
 
 /**

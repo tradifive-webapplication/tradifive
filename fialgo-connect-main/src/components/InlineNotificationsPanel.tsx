@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Loader2, CheckCircle2 } from "lucide-react";
+import { Loader2, CheckCircle2, Sparkles } from "lucide-react";
 import {
   Search as IconlySearch,
   Filter as IconlyFilter,
@@ -8,6 +8,8 @@ import {
 } from "react-iconly";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { WhatsNewFeed } from "./WhatsNewModal";
+import { DEFAULT_CHANGELOG_RELEASES, fetchChangelogReleases, hasUnseenChangelog } from "@/lib/changelog";
 
 interface InlineNotificationsPanelProps {
   userId?: string;
@@ -42,7 +44,9 @@ export default function InlineNotificationsPanel({
   const [actorProfiles, setActorProfiles] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterMode, setFilterMode] = useState<"all" | "unread">("all");
+  const [filterMode, setFilterMode] = useState<"all" | "unread" | "whats_new">("all");
+  const [releases, setReleases] = useState(DEFAULT_CHANGELOG_RELEASES);
+  const [hasUnseenReleases, setHasUnseenReleases] = useState(() => hasUnseenChangelog());
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [mutedIds, setMutedIds] = useState<string[]>(() => {
     try {
@@ -116,6 +120,13 @@ export default function InlineNotificationsPanel({
 
   useEffect(() => {
     fetchAll();
+    fetchChangelogReleases().then((list) => {
+      setReleases(list);
+      setHasUnseenReleases(hasUnseenChangelog(list));
+    });
+    const onSeen = () => setHasUnseenReleases(false);
+    window.addEventListener("tradifive:changelog-seen", onSeen);
+    return () => window.removeEventListener("tradifive:changelog-seen", onSeen);
   }, [userId]);
 
   const formatShortDate = (dateStr?: string | null) => {
@@ -338,8 +349,39 @@ export default function InlineNotificationsPanel({
         />
       </div>
 
-      {/* Notifications List */}
-      {loading ? (
+      {/* Mode Switch Pills: All | Unread | What's New */}
+      <div className="flex items-center gap-1.5 mb-3 overflow-x-auto no-scrollbar">
+        {[
+          { id: "all" as const, label: "All" },
+          { id: "unread" as const, label: "Unread" },
+          { id: "whats_new" as const, label: "What's New", dot: hasUnseenReleases },
+        ].map((tab) => {
+          const active = filterMode === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilterMode(tab.id)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                active
+                  ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                  : "bg-slate-100/90 text-slate-600 hover:text-slate-900 dark:bg-white/[0.06] dark:text-zinc-300 dark:hover:text-white"
+              }`}
+            >
+              {tab.id === "whats_new" && <Sparkles size={12} />}
+              <span>{tab.label}</span>
+              {"dot" in tab && tab.dot && (
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Notifications List / What's New Feed */}
+      {filterMode === "whats_new" ? (
+        <WhatsNewFeed entries={releases} compact />
+      ) : loading ? (
         <div className="flex items-center justify-center py-14">
           <Loader2 size={22} className="animate-spin text-slate-400" />
         </div>

@@ -1,6 +1,20 @@
 import { useState, useEffect } from "react";
-import { Megaphone, Users, Target, Send, History, AlertTriangle, Info, ShieldAlert, Loader2 } from "lucide-react";
+import { Megaphone, Users, Target, Send, History, AlertTriangle, Info, ShieldAlert, Loader2, Sparkles, Trash2, Plus } from "lucide-react";
 import { supabase } from "../lib/supabase";
+
+const CHANGELOG_SETTING_ID = "00000000-0000-4000-8000-000000000006";
+
+interface AdminChangelogEntry {
+  id: string;
+  version: string;
+  title: string;
+  summary: string;
+  date: string;
+  category: "feature" | "improved" | "fix";
+  highlights: string[];
+  linkLabel?: string;
+  linkTo?: string;
+}
 
 export default function NotificationsBroadcasterPage() {
   const [title, setTitle] = useState("");
@@ -12,9 +26,101 @@ export default function NotificationsBroadcasterPage() {
   const [loading, setLoading] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
 
+  // Changelog / What's New Publisher state
+  const [releases, setReleases] = useState<AdminChangelogEntry[]>([]);
+  const [releasesLoading, setReleasesLoading] = useState(true);
+  const [savingRelease, setSavingRelease] = useState(false);
+  const [clVersion, setClVersion] = useState("v2.4.1");
+  const [clCategory, setClCategory] = useState<"feature" | "improved" | "fix">("feature");
+  const [clTitle, setClTitle] = useState("");
+  const [clSummary, setClSummary] = useState("");
+  const [clHighlightsText, setClHighlightsText] = useState("");
+  const [clLinkTo, setClLinkTo] = useState("");
+  const [clLinkLabel, setClLinkLabel] = useState("");
+
   useEffect(() => {
     fetchHistory();
+    fetchReleases();
   }, []);
+
+  const fetchReleases = async () => {
+    setReleasesLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("system_settings")
+        .select("value")
+        .eq("id", CHANGELOG_SETTING_ID)
+        .maybeSingle();
+      if (!error && Array.isArray(data?.value)) {
+        setReleases(data.value as AdminChangelogEntry[]);
+      }
+    } catch (err) {
+      console.error("Failed to fetch changelog releases:", err);
+    } finally {
+      setReleasesLoading(false);
+    }
+  };
+
+  const persistReleases = async (next: AdminChangelogEntry[]) => {
+    const { error } = await supabase.from("system_settings").upsert(
+      {
+        id: CHANGELOG_SETTING_ID,
+        value: next,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+    if (error) throw error;
+    setReleases(next);
+  };
+
+  const handlePublishRelease = async () => {
+    const cleanTitle = clTitle.trim();
+    const cleanSummary = clSummary.trim();
+    if (!cleanTitle || !cleanSummary) {
+      alert("Please enter a release title and summary.");
+      return;
+    }
+    setSavingRelease(true);
+    try {
+      const highlights = clHighlightsText
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const entry: AdminChangelogEntry = {
+        id: `rel-${Date.now()}`,
+        version: clVersion.trim() || "Update",
+        title: cleanTitle,
+        summary: cleanSummary,
+        date: new Date().toISOString().slice(0, 10),
+        category: clCategory,
+        highlights,
+        ...(clLinkTo.trim() ? { linkTo: clLinkTo.trim(), linkLabel: clLinkLabel.trim() || "Open in App" } : {}),
+      };
+      await persistReleases([entry, ...releases]);
+      setClTitle("");
+      setClSummary("");
+      setClHighlightsText("");
+      setClLinkTo("");
+      setClLinkLabel("");
+      alert("Published to public /changelog and in-app What's New feed!");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to publish changelog release.");
+    } finally {
+      setSavingRelease(false);
+    }
+  };
+
+  const handleDeleteRelease = async (id: string) => {
+    if (!confirm("Remove this custom release from the Changelog?")) return;
+    try {
+      await persistReleases(releases.filter((r) => r.id !== id));
+    } catch (err) {
+      console.error(err);
+      alert("Failed to delete changelog release.");
+    }
+  };
 
   const fetchHistory = async () => {
     try {
@@ -190,6 +296,187 @@ export default function NotificationsBroadcasterPage() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Changelog & In-App What's New Publisher */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="col-span-1 lg:col-span-2 bg-[#1E1E1E] border border-white/5 rounded-xl p-4 sm:p-6 flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-4 sm:mb-6 border-b border-white/5 pb-3 sm:pb-4">
+            <div className="flex items-center gap-2">
+              <Sparkles size={16} className="text-emerald-400" />
+              <h2 className="text-[12px] font-bold text-white uppercase tracking-widest">
+                Publish Changelog / What's New
+              </h2>
+            </div>
+            <span className="text-[10px] text-neutral-500 font-mono">
+              Syncs to /changelog &amp; In-App Feed
+            </span>
+          </div>
+
+          <div className="space-y-4 flex-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-2">
+                  Version
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. v2.5"
+                  value={clVersion}
+                  onChange={(e) => setClVersion(e.target.value)}
+                  className="w-full bg-[#121212] border border-white/5 rounded-lg px-3.5 py-2.5 text-[13px] text-white focus:outline-none focus:border-emerald-500/50"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-2">
+                  Category
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { val: "feature" as const, label: "New Feature" },
+                    { val: "improved" as const, label: "Improved" },
+                    { val: "fix" as const, label: "Fix" },
+                  ].map((c) => (
+                    <button
+                      key={c.val}
+                      type="button"
+                      onClick={() => setClCategory(c.val)}
+                      className={`px-3 py-2.5 border rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${
+                        clCategory === c.val
+                          ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                          : "bg-[#121212] border-white/5 text-neutral-500 hover:bg-white/5"
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-2">
+                Release Title
+              </label>
+              <input
+                type="text"
+                placeholder="e.g., WhatsApp Risk Alerts & Faster Sync"
+                value={clTitle}
+                onChange={(e) => setClTitle(e.target.value)}
+                className="w-full bg-[#121212] border border-white/5 rounded-lg px-3.5 py-2.5 text-[13px] text-white focus:outline-none focus:border-emerald-500/50"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-2">
+                Summary
+              </label>
+              <textarea
+                placeholder="One-paragraph overview of what shipped and why traders will love it..."
+                value={clSummary}
+                onChange={(e) => setClSummary(e.target.value)}
+                className="w-full h-[90px] bg-[#121212] border border-white/5 rounded-lg px-3.5 py-2.5 text-[13px] text-white focus:outline-none focus:border-emerald-500/50 resize-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-2">
+                Highlights (One bullet per line)
+              </label>
+              <textarea
+                placeholder={"Instant alert notifications\nCleaner mobile layout\nZero extra latency"}
+                value={clHighlightsText}
+                onChange={(e) => setClHighlightsText(e.target.value)}
+                className="w-full h-[90px] bg-[#121212] border border-white/5 rounded-lg px-3.5 py-2.5 text-[13px] text-white focus:outline-none focus:border-emerald-500/50 resize-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-2">
+                  CTA Route (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. /ai-coach"
+                  value={clLinkTo}
+                  onChange={(e) => setClLinkTo(e.target.value)}
+                  className="w-full bg-[#121212] border border-white/5 rounded-lg px-3.5 py-2.5 text-[13px] text-white focus:outline-none focus:border-emerald-500/50"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-2">
+                  CTA Label (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Open AI Coach"
+                  value={clLinkLabel}
+                  onChange={(e) => setClLinkLabel(e.target.value)}
+                  className="w-full bg-[#121212] border border-white/5 rounded-lg px-3.5 py-2.5 text-[13px] text-white focus:outline-none focus:border-emerald-500/50"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-4 sm:pt-6 mt-4 border-t border-white/5 flex justify-end">
+            <button
+              type="button"
+              onClick={handlePublishRelease}
+              disabled={savingRelease}
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-emerald-500 hover:bg-emerald-600 text-black font-bold rounded-lg transition-colors text-[11px] uppercase tracking-widest disabled:opacity-50"
+            >
+              {savingRelease ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+              Publish Release
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-6 flex flex-col">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">
+              Custom Published Releases
+            </h2>
+            <span className="text-[10px] font-mono text-neutral-500">{releases.length}</span>
+          </div>
+
+          <div className="space-y-2.5 overflow-auto custom-scrollbar max-h-[420px]">
+            {releasesLoading ? (
+              <Loader2 size={16} className="text-emerald-400 animate-spin mx-auto mt-6" />
+            ) : releases.length === 0 ? (
+              <p className="text-[11px] text-neutral-500 leading-relaxed">
+                No custom entries published yet. Built-in defaults stay visible until you publish custom releases here.
+              </p>
+            ) : (
+              releases.map((rel) => (
+                <div
+                  key={rel.id}
+                  className="bg-black/50 border border-white/5 rounded-lg p-3 flex items-start justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 text-white">
+                        {rel.version}
+                      </span>
+                      <span className="text-[10px] text-neutral-500 uppercase">{rel.category}</span>
+                    </div>
+                    <p className="text-[12px] font-bold text-white mt-1 truncate">{rel.title}</p>
+                    <p className="text-[10px] text-neutral-500 mt-0.5">{rel.date}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRelease(rel.id)}
+                    className="p-1.5 text-neutral-500 hover:text-rose-400 transition-colors shrink-0"
+                    title="Delete release"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

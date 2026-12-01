@@ -25,6 +25,7 @@ const COLS: { title: string; links: FooterLink[] }[] = [
     title: "Access & Support",
     links: [
       { label: "Download Apps", href: "/download" },
+      { label: "Changelog & Updates", href: "/changelog" },
       { label: "Pricing Plans", href: "/#pricing", sectionId: "pricing" },
       { label: "Contact & Support", href: "/contact" },
       { label: "Sign In", href: "/login" },

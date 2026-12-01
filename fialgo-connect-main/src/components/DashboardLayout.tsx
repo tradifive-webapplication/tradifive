@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { PageTransition } from "./PageTransition";
-import { Search, Bell, Clock, ChevronLeft, Sparkles, AlertTriangle, XCircle, ShieldAlert, Timer, X, Bot, Menu, Monitor, Zap, Gauge, Plus, Star } from "lucide-react";
+import { Search, Bell, Clock, ChevronLeft, Sparkles, AlertTriangle, XCircle, ShieldAlert, Timer, X, Bot, Menu, Monitor, Zap, Gauge, Plus, Star, Megaphone } from "lucide-react";
 import AppSidebar from "./AppSidebar";
 import FloatingAICoach from "./FloatingAICoach";
 import { PurchaseCreditsModal } from "./PurchaseCreditsModal";
@@ -19,6 +19,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import FiAlgoLayout from "./FiAlgoLayout";
 import { getGamificationState } from "@/utils/gamification";
+import { WhatsNewModal } from "./WhatsNewModal";
+import { fetchChangelogReleases, hasUnseenChangelog } from "@/lib/changelog";
 
 interface Breadcrumb {
   label: string;
@@ -50,6 +52,8 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
   const [showFlash, setShowFlash] = useState(false);
   const [alertKey, setAlertKey] = useState(0);
   const [isAIOpen, setIsAIOpen] = useState(false);
+  const [isWhatsNewOpen, setIsWhatsNewOpen] = useState(false);
+  const [hasUnseenUpdates, setHasUnseenUpdates] = useState(() => hasUnseenChangelog());
   const [isPurchaseCreditsOpen, setIsPurchaseCreditsOpen] = useState(false);
   const [initialCoachMessage, setInitialCoachMessage] = useState<{ text: string; autoSend?: boolean; postContext?: any } | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -98,6 +102,15 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
     };
     window.addEventListener("open-floating-ai-coach", handleOpenFloatingAI);
     return () => window.removeEventListener("open-floating-ai-coach", handleOpenFloatingAI);
+  }, []);
+
+  useEffect(() => {
+    fetchChangelogReleases().then((list) => {
+      setHasUnseenUpdates(hasUnseenChangelog(list));
+    });
+    const onSeen = () => setHasUnseenUpdates(false);
+    window.addEventListener("tradifive:changelog-seen", onSeen);
+    return () => window.removeEventListener("tradifive:changelog-seen", onSeen);
   }, []);
 
 
@@ -766,6 +779,20 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                   </button>
                 </div>
                 
+                {/* Desktop What's New Trigger */}
+                <button
+                  type="button"
+                  onClick={() => setIsWhatsNewOpen(true)}
+                  title="What's New & Changelog"
+                  aria-label="What's New"
+                  className="hidden sm:inline-flex relative items-center justify-center w-9 h-9 rounded-full bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:border-slate-300 dark:hover:border-white/20 text-slate-700 dark:text-slate-200 transition-all cursor-pointer select-none"
+                >
+                  <Megaphone size={15} strokeWidth={2.1} />
+                  {hasUnseenUpdates && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-[#18181B]" />
+                  )}
+                </button>
+
                 {/* AI Coach Top-Right Button — toggles mini FloatingAICoach (hidden when already on /ai-coach) */}
                 {!location.pathname.startsWith('/ai-coach') && (
                   <button
@@ -912,6 +939,12 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
               onClose={() => setIsPurchaseCreditsOpen(false)}
               creditsRemaining={aiCreditsRemaining !== null ? aiCreditsRemaining : 5}
               creditsMax={aiCreditsMax}
+            />
+
+            {/* What's New & Product Releases Modal */}
+            <WhatsNewModal
+              open={isWhatsNewOpen}
+              onOpenChange={setIsWhatsNewOpen}
             />
           </main>
         </div>

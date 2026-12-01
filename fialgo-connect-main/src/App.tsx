@@ -51,6 +51,7 @@ const Landing = lazyWithRetry(() => import("./pages/Landing"));
 const ContactPublic = lazy(() => import("./pages/ContactPublic"));
 const DownloadAppPublic = lazy(() => import("./pages/DownloadAppPublic"));
 const Login = lazyWithRetry(() => import("./pages/Login"));
+const Changelog = lazyWithRetry(() => import("./pages/Changelog"));
 const AuthCallback = lazyWithRetry(() => import("./pages/AuthCallback"));
 const Dashboard = lazyWithRetry(() => import("./pages/Dashboard"));
 const Portfolio = lazyWithRetry(() => import("./pages/dashboard/Portfolio"));
@@ -316,6 +317,8 @@ const App = () => {
                 <Route element={<PublicRouteLayout />}>
                   <Route path="/" element={isElectron ? <Navigate to="/home" replace /> : <Landing />} />
                   <Route path="/download" element={<DownloadAppPublic />} />
+                  <Route path="/changelog" element={<Changelog />} />
+                  <Route path="/updates" element={<Navigate to="/changelog" replace />} />
                   <Route path="/privacy-policy" element={<PrivacyPolicyPublic />} />
                   <Route path="/privacy" element={<PrivacyPolicyPublic />} />
                   <Route path="/terms-of-service" element={<TermsOfServicePublic />} />

@@ -1943,14 +1943,26 @@ function Hero({
                       <p className="text-[12.5px] text-slate-600 leading-relaxed">
                         {item.description}
                       </p>
-                      <button
-                        type="button"
-                        onClick={viewPricingFromModal}
-                        className="mt-1 w-full h-9 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                      >
-                        <ArrowRight size={12} />
-                        <span>View Plans &amp; Pricing</span>
-                      </button>
+                      <div className="mt-1 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={viewPricingFromModal}
+                          className="flex-1 h-9 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <ArrowRight size={12} />
+                          <span>View Plans &amp; Pricing</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowUpdatesModal(false);
+                            navigate("/changelog");
+                          }}
+                          className="h-9 px-3.5 rounded-full bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                        >
+                          Changelog
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

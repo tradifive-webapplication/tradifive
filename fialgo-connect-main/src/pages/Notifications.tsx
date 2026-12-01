@@ -33,20 +33,27 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import CommunityHeaderBar from "@/components/CommunityHeaderBar";
 import InlineNotificationsPanel from "@/components/InlineNotificationsPanel";
+import { WhatsNewFeed } from "@/components/WhatsNewModal";
+import { DEFAULT_CHANGELOG_RELEASES, fetchChangelogReleases, hasUnseenChangelog } from "@/lib/changelog";
 
 export default function Notifications() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const isMobile = useIsMobile();
   const [mobileUnreadCount, setMobileUnreadCount] = useState(0);
   const [followRequests, setFollowRequests] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("ALL");
+  const [filter, setFilter] = useState(() =>
+    searchParams.get("tab") === "whats-new" ? "WHATS_NEW" : "ALL"
+  );
+  const [releases, setReleases] = useState(DEFAULT_CHANGELOG_RELEASES);
+  const [hasUnseenReleases, setHasUnseenReleases] = useState(() => hasUnseenChangelog());
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -56,6 +63,16 @@ export default function Notifications() {
 
   useEffect(() => {
     fetchNotifications();
+    fetchChangelogReleases().then((list) => {
+      setReleases(list);
+      setHasUnseenReleases(hasUnseenChangelog(list));
+    });
+  }, []);
+
+  useEffect(() => {
+    const onSeen = () => setHasUnseenReleases(false);
+    window.addEventListener("tradifive:changelog-seen", onSeen);
+    return () => window.removeEventListener("tradifive:changelog-seen", onSeen);
   }, []);
 
   const fetchNotifications = async () => {
@@ -582,6 +599,7 @@ export default function Notifications() {
   const FILTER_TABS = [
     { id: "ALL", label: "All Alerts", count: notifications.length },
     { id: "UNREAD", label: "Unread", count: unreadCount },
+    { id: "WHATS_NEW", label: "What's New", count: releases.length, dot: hasUnseenReleases },
     { id: "TRADE", label: "Trading & Risk", count: tradeCount },
     { id: "SOCIAL", label: "Community", count: socialCount },
     { id: "SYSTEM", label: "System", count: systemCount },
@@ -942,6 +960,9 @@ export default function Notifications() {
                   }`}
                 >
                   <span>{t.label}</span>
+                  {"dot" in t && t.dot && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" />
+                  )}
                   <span className="text-[10px] tabular-nums font-mono opacity-70">
                     {t.count}
                   </span>
@@ -1027,8 +1048,12 @@ export default function Notifications() {
           </div>
         )}
 
-        {/* ── Main Notifications List ── */}
-        {loading ? (
+        {/* ── Main Notifications List / What's New Feed ── */}
+        {filter === "WHATS_NEW" ? (
+          <div className="pt-1">
+            <WhatsNewFeed entries={releases} />
+          </div>
+        ) : loading ? (
           <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#151518] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
             {Array(3).fill(0).map((_, i) => (
               <div key={i} className="h-16 bg-slate-50/50 dark:bg-white/[0.02] animate-pulse" />
