@@ -1358,7 +1358,7 @@ export default function Settings() {
 
          const [profileRes, tradesRes, journalsRes, riskRes] = await Promise.all([
             supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
-            supabase.from('trades').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
+            supabase.from('trades').select('*').eq('user_id', user.id).order('closed_at', { ascending: false }),
             supabase.from('journal_entries').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
             supabase.from('user_risk_configs').select('*').eq('user_id', user.id).maybeSingle(),
          ]);
@@ -1414,7 +1414,7 @@ export default function Settings() {
             .from('trades')
             .select('*')
             .eq('user_id', user.id)
-            .order('created_at', { ascending: false });
+            .order('closed_at', { ascending: false, nullsFirst: false });
 
          if (error) throw error;
 

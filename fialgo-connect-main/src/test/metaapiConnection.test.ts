@@ -101,4 +101,21 @@ describe("MetaAPI connection, Cloud G2 cost controls & Vercel limits", () => {
       else process.env.META_API_TOKEN = prevTok;
     }
   });
+
+  it("avoids invalid schema columns, deduplicates concurrent syncs, and cleans duplicate tickets", () => {
+    const syncApiSrc = fs.readFileSync(path.resolve(process.cwd(), "api/sync-metaapi.ts"), "utf8");
+    const syncClientSrc = fs.readFileSync(path.resolve(process.cwd(), "src/lib/metaapiSync.ts"), "utf8");
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), "src/pages/Settings.tsx"), "utf8");
+
+    expect(syncApiSrc).not.toContain("broker_balance");
+    expect(syncApiSrc).not.toContain("broker_equity");
+    expect(syncApiSrc).toContain("dedupedByTicket");
+    expect(syncApiSrc).toContain("duplicateIdsToDelete");
+    expect(syncApiSrc).toContain("inFlightUserSyncs");
+    expect(syncApiSrc).not.toMatch(/from\(['"]trades['"]\)(?:(?!\.from\()[\s\S]){0,160}created_at/);
+
+    expect(settingsSrc).not.toMatch(/from\(['"]trades['"]\)(?:(?!\.from\()[\s\S]){0,160}created_at/);
+    expect(syncClientSrc).toContain("inFlightSyncByUser");
+    expect(syncClientSrc).toContain("maxAttempts ?? 12");
+  });
 });

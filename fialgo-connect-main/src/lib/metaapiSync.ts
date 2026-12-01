@@ -158,66 +158,96 @@ function clearLocalMt5Cache() {
   }
 }
 
+const inFlightSyncByUser = new Map<string, Promise<any>>();
+
 /**
  * Pulls live balance, equity, open positions, and closed deals from MetaAPI
- * into Supabase (mt5_accounts, profiles, trades) and notifies Journal/RiskGuard listeners.
+ * into Supabase (mt5_accounts, trades) and notifies Journal/RiskGuard listeners.
+ * Deduplicates concurrent callers for the same user so overlapping UI mounts
+ * never fire parallel inserts.
  */
 export async function syncMetaApiAccount(userId?: string) {
   const {
     data: { session },
   } = await supabase.auth.getSession();
 
-  if (session?.access_token && typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
-    try {
-      const res = await fetch('/api/sync-metaapi', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ user_id: userId || session.user.id }),
-      });
-
-      if (res.status !== 404) {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data?.error || 'MetaAPI sync failed');
-        }
-        window.dispatchEvent(new Event('tradifive:trades-updated'));
-        return data;
-      }
-    } catch (err: any) {
-      if (err?.message && !String(err.message).includes('Failed to fetch')) {
-        throw err;
-      }
-    }
+  const resolvedUserId = userId || session?.user?.id || 'anonymous';
+  const existingPromise = inFlightSyncByUser.get(resolvedUserId);
+  if (existingPromise) {
+    return existingPromise;
   }
 
-  const { data, error } = await supabase.functions.invoke('sync-metaapi-trades', {
-    body: { user_id: userId || session?.user?.id },
+  const syncPromise = (async () => {
+    if (session?.access_token && typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
+      try {
+        const res = await fetch('/api/sync-metaapi', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ user_id: userId || session.user.id }),
+        });
+
+        if (res.status !== 404) {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data?.error || 'MetaAPI sync failed');
+          }
+          window.dispatchEvent(new Event('tradifive:trades-updated'));
+          return data;
+        }
+      } catch (err: any) {
+        if (err?.message && !String(err.message).includes('Failed to fetch')) {
+          throw err;
+        }
+      }
+    }
+
+    const { data, error } = await supabase.functions.invoke('sync-metaapi-trades', {
+      body: { user_id: userId || session?.user?.id },
+    });
+
+    if (error) throw error;
+    window.dispatchEvent(new Event('tradifive:trades-updated'));
+    return data;
+  })().finally(() => {
+    if (inFlightSyncByUser.get(resolvedUserId) === syncPromise) {
+      inFlightSyncByUser.delete(resolvedUserId);
+    }
   });
 
-  if (error) throw error;
-  window.dispatchEvent(new Event('tradifive:trades-updated'));
-  return data;
+  inFlightSyncByUser.set(resolvedUserId, syncPromise);
+  return syncPromise;
 }
 
 /**
- * Polls `syncMetaApiAccount` across the 15-40s MetaAPI container boot window so
+ * Polls `syncMetaApiAccount` across the 15-60s MetaAPI container boot window so
  * freshly connected or waking accounts finish syncing balance & initial trades.
  */
 export async function waitForMetaApiInitialSync(
   userId?: string,
   options?: { maxAttempts?: number; intervalMs?: number; onReady?: (data: any) => void }
 ) {
-  const maxAttempts = options?.maxAttempts ?? 6;
-  const intervalMs = options?.intervalMs ?? 5500;
+  const maxAttempts = options?.maxAttempts ?? 12;
+  const intervalMs = options?.intervalMs ?? 5000;
+
+  try {
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('tradifive_last_metaapi_sync');
+    }
+  } catch {
+    // Ignore storage errors
+  }
 
   let lastResult: any = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
       lastResult = await syncMetaApiAccount(userId);
       if (lastResult?.ready) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('tradifive:trades-updated'));
+        }
         options?.onReady?.(lastResult);
         return lastResult;
       }

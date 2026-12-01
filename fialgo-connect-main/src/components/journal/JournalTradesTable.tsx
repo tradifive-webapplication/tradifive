@@ -166,6 +166,7 @@ export default function JournalTradesTable({
             .from("mt5_accounts")
             .select("balance, equity, broker_server, account_number")
             .eq("user_id", user.id)
+            .eq("is_connected", true)
             .order("created_at", { ascending: false });
           if (mt5List && mt5List.length > 0) {
             const first = mt5List[0];

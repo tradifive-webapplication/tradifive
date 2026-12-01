@@ -9,6 +9,7 @@ import { dispatchUserAlert } from './_alertsHelper.js';
 
 const PROVISIONING_BASE = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
 const AUTO_SLEEP_IDLE_MS = 8 * 60 * 60 * 1000; // 8 hours (exceeds 6.6h MetaAPI deploy break-even)
+const inFlightUserSyncs = new Map<string, Promise<any>>();
 
 function getClientApiBase(region?: string | null) {
   const clean = (region || '').trim();
@@ -74,17 +75,16 @@ async function runAutoSleepSweep(metaApiToken: string) {
       // 2. Check recent trade timestamps & account creation grace window
       const { data: recentTrade } = await admin
         .from('trades')
-        .select('closed_at, opened_at, created_at')
+        .select('closed_at, opened_at')
         .eq('user_id', row.user_id)
         .eq('source', 'metaapi')
-        .order('created_at', { ascending: false })
+        .order('closed_at', { ascending: false, nullsFirst: false })
         .limit(1)
         .maybeSingle();
 
       const latestActivityStr =
         (recentTrade as any)?.closed_at ||
         (recentTrade as any)?.opened_at ||
-        (recentTrade as any)?.created_at ||
         row.created_at;
 
       const latestMs = latestActivityStr ? Date.parse(latestActivityStr) : 0;
@@ -174,7 +174,16 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   const { admin, hasServiceRole } = getSupabaseClients();
   const dbClient = hasServiceRole && admin ? admin : auth.userClient;
 
-  try {
+  const existingUserSync = inFlightUserSyncs.get(auth.user.id);
+  if (existingUserSync) {
+    const sharedResult = await existingUserSync.catch((err) => ({ __syncError: err }));
+    if (sharedResult?.__syncError) {
+      return sendJson(res, 500, { error: sharedResult.__syncError?.message || 'Failed to sync MetaAPI trades.' });
+    }
+    return sendJson(res, 200, sharedResult);
+  }
+
+  const runUserSync = async () => {
     // Only sync explicitly connected accounts so disconnected ones never auto-wake
     const { data: accounts, error: accError } = await dbClient
       .from('mt5_accounts')
@@ -184,12 +193,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
     if (accError) throw accError;
     if (!accounts || accounts.length === 0) {
-      return sendJson(res, 200, {
+      return {
         success: true,
         ready: true,
         message: 'No active MT5 accounts linked for this user.',
         results: [],
-      });
+      };
     }
 
     const syncResults: any[] = [];
@@ -438,9 +447,18 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           }
         }
 
-        // 6. Safe write by matching existing tickets
+        // 6. Safe write by matching existing tickets (with dedupe cleanup if duplicates exist)
         if (tradeRowsToUpsert.length > 0) {
-          const tickets = tradeRowsToUpsert.map((r) => r.ticket);
+          const dedupedByTicket = new Map<string, any>();
+          for (const row of tradeRowsToUpsert) {
+            const key = String(row.ticket);
+            const prev = dedupedByTicket.get(key);
+            if (!prev || (!prev.closed_at && row.closed_at)) {
+              dedupedByTicket.set(key, row);
+            }
+          }
+          const uniqueRows = Array.from(dedupedByTicket.values());
+          const tickets = uniqueRows.map((r) => String(r.ticket));
           const { data: existingTrades } = await dbClient
             .from('trades')
             .select('id, ticket')
@@ -448,13 +466,28 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             .in('ticket', tickets);
 
           const existingMap = new Map<string, string>();
+          const duplicateIdsToDelete: string[] = [];
           (existingTrades || []).forEach((row: any) => {
-            if (row.ticket) existingMap.set(String(row.ticket), row.id);
+            if (!row.ticket) return;
+            const key = String(row.ticket);
+            if (!existingMap.has(key)) {
+              existingMap.set(key, row.id);
+            } else if (row.id) {
+              duplicateIdsToDelete.push(row.id);
+            }
           });
 
+          if (duplicateIdsToDelete.length > 0) {
+            await dbClient
+              .from('trades')
+              .delete()
+              .eq('user_id', auth.user.id)
+              .in('id', duplicateIdsToDelete);
+          }
+
           const toInsert: any[] = [];
-          for (const row of tradeRowsToUpsert) {
-            const existingId = existingMap.get(row.ticket);
+          for (const row of uniqueRows) {
+            const existingId = existingMap.get(String(row.ticket));
             if (existingId) {
               await dbClient
                 .from('trades')
@@ -516,27 +549,27 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       }
     }
 
-    if (latestBalance !== null) {
-      await dbClient
-        .from('profiles')
-        .update({
-          broker_balance: latestBalance,
-          broker_equity: latestEquity ?? latestBalance,
-        } as any)
-        .eq('id', auth.user.id)
-        .then(() => {}, () => {});
-    }
-
-    return sendJson(res, 200, {
+    return {
       success: true,
       ready: allReady,
       message: allReady ? 'MetaAPI sync completed' : 'MT5 terminal warming up',
       openPositions: totalOpenSynced,
       closedDeals: totalClosedSynced,
       results: syncResults,
-    });
+    };
+  };
+
+  const syncPromise = runUserSync();
+  inFlightUserSyncs.set(auth.user.id, syncPromise);
+  try {
+    const payload = await syncPromise;
+    return sendJson(res, 200, payload);
   } catch (err: any) {
     console.error('MetaAPI sync error:', err);
     return sendJson(res, 500, { error: err?.message || 'Failed to sync MetaAPI trades.' });
+  } finally {
+    if (inFlightUserSyncs.get(auth.user.id) === syncPromise) {
+      inFlightUserSyncs.delete(auth.user.id);
+    }
   }
 }
