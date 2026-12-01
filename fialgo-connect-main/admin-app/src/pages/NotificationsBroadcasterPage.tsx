@@ -4,6 +4,13 @@ import { supabase } from "../lib/supabase";
 
 const CHANGELOG_SETTING_ID = "00000000-0000-4000-8000-000000000006";
 
+function getAlertsApiUrl(action: string) {
+  const host = typeof window !== "undefined" ? window.location.hostname : "";
+  const isSameWebOrigin = host === "www.tradifive.in" || host === "tradifive.in";
+  const base = isSameWebOrigin ? "" : (import.meta.env.VITE_API_BASE_URL || "https://www.tradifive.in").replace(/\/$/, "");
+  return `${base}/api/alerts?action=${encodeURIComponent(action)}`;
+}
+
 interface AdminChangelogEntry {
   id: string;
   version: string;
@@ -25,6 +32,15 @@ export default function NotificationsBroadcasterPage() {
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [deliverExternal, setDeliverExternal] = useState(true);
+  const [channelStats, setChannelStats] = useState<{
+    telegramConfigured: boolean;
+    botUsername: string | null;
+    pushConfigured: boolean;
+    telegramLinkedUsers: number;
+    activePushDevices: number;
+  } | null>(null);
+  const [registeringWebhook, setRegisteringWebhook] = useState(false);
 
   // Changelog / What's New Publisher state
   const [releases, setReleases] = useState<AdminChangelogEntry[]>([]);
@@ -41,7 +57,55 @@ export default function NotificationsBroadcasterPage() {
   useEffect(() => {
     fetchHistory();
     fetchReleases();
+    fetchChannelStats();
   }, []);
+
+  const fetchChannelStats = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const res = await fetch(getAlertsApiUrl("admin-stats"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ action: "admin-stats" }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        setChannelStats(json);
+      }
+    } catch {
+      // ignore offline stats errors
+    }
+  };
+
+  const handleRegisterTelegramWebhook = async () => {
+    setRegisteringWebhook(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error("Admin session required");
+      const res = await fetch(getAlertsApiUrl("setup-telegram-webhook"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ action: "setup-telegram-webhook" }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || json?.webhookResult?.description || "Webhook registration failed");
+      }
+      await fetchChannelStats();
+      alert(`Telegram webhook active for @${json.botUsername || "bot"}!`);
+    } catch (err: any) {
+      alert(err?.message || "Failed to register Telegram webhook");
+    } finally {
+      setRegisteringWebhook(false);
+    }
+  };
 
   const fetchReleases = async () => {
     setReleasesLoading(true);
@@ -150,11 +214,38 @@ export default function NotificationsBroadcasterPage() {
         target_audience: target
       });
       if (error) throw error;
+
+      let externalSummary = "";
+      if (deliverExternal && target !== "frozen") {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          const extRes = await fetch(getAlertsApiUrl("broadcast"), {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({
+              action: "broadcast",
+              title,
+              message,
+              category: "announcements",
+              url: "/notifications",
+              audience: target === "active" ? "active" : "all",
+            }),
+          });
+          const extJson = await extRes.json().catch(() => null);
+          if (extRes.ok && extJson?.success) {
+            externalSummary = ` Telegram sent: ${extJson.telegramSent || 0}, Browser Push sent: ${extJson.pushSent || 0}.`;
+            fetchChannelStats();
+          }
+        }
+      }
       
       setTitle("");
       setMessage("");
       fetchHistory();
-      alert("Broadcast dispatched successfully!");
+      alert(`Broadcast dispatched successfully!${externalSummary}`);
     } catch (err) {
       console.error(err);
       alert("Failed to send broadcast");
@@ -165,12 +256,35 @@ export default function NotificationsBroadcasterPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-widest text-white uppercase">Broadcaster</h1>
           <p className="text-neutral-600 text-[9px] font-bold uppercase tracking-[0.2em] mt-1">
-            Global Push Notifications
+            Global Push, Telegram Bot &amp; Changelog
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="bg-[#1E1E1E] border border-white/10 rounded-lg px-3 py-1.5 text-[10px] font-mono text-neutral-300 flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full ${channelStats?.telegramConfigured ? "bg-emerald-400" : "bg-amber-400"}`} />
+            <span>
+              Telegram: {channelStats?.telegramConfigured ? `@${channelStats.botUsername || "bot"} (${channelStats.telegramLinkedUsers} linked)` : "Token Not Set"}
+            </span>
+          </div>
+          <div className="bg-[#1E1E1E] border border-white/10 rounded-lg px-3 py-1.5 text-[10px] font-mono text-neutral-300 flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full ${channelStats?.pushConfigured ? "bg-emerald-400" : "bg-amber-400"}`} />
+            <span>
+              Browser Push: {channelStats?.pushConfigured ? `${channelStats.activePushDevices} devices` : "VAPID Not Set"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleRegisterTelegramWebhook}
+            disabled={registeringWebhook}
+            className="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 text-[10px] font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+          >
+            {registeringWebhook ? "Registering..." : "Sync Telegram Webhook"}
+          </button>
         </div>
       </div>
 
@@ -242,7 +356,16 @@ export default function NotificationsBroadcasterPage() {
             </div>
           </div>
 
-          <div className="pt-4 sm:pt-6 border-t border-white/5 flex justify-end">
+          <div className="pt-4 sm:pt-6 border-t border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-[11px] text-neutral-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={deliverExternal}
+                onChange={(e) => setDeliverExternal(e.target.checked)}
+                className="rounded border-white/20 bg-[#121212]"
+              />
+              <span>Also push to connected Telegram Bots &amp; Web Push browsers</span>
+            </label>
             <button 
               onClick={handleDispatch}
               disabled={loading}

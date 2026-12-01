@@ -23,7 +23,8 @@ function razorpayDevApiPlugin() {
           url === "/api/ai-coach" ||
           url === "/api/chat" ||
           url === "/api/auth-email-otp" ||
-          url === "/api/launch-broadcast"
+          url === "/api/launch-broadcast" ||
+          url === "/api/alerts"
         ) {
           // Ensure updated .env / .env.local keys apply immediately in dev without requiring server restart
           dotenv.config({ override: true });
@@ -62,6 +63,9 @@ function razorpayDevApiPlugin() {
                 await handler(req, res);
               } else if (url === "/api/launch-broadcast") {
                 const handler = (await import("./api/launch-broadcast.ts")).default;
+                await handler(req, res);
+              } else if (url === "/api/alerts") {
+                const handler = (await import("./api/alerts.ts")).default;
                 await handler(req, res);
               }
             } catch (err: any) {

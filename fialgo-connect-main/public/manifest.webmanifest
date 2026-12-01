@@ -1,0 +1,21 @@
+{
+  "name": "TradiFive",
+  "short_name": "TradiFive",
+  "description": "AI Trading Journal, Risk Guard & Execution Terminal",
+  "start_url": "/home",
+  "display": "standalone",
+  "background_color": "#09090B",
+  "theme_color": "#161e45",
+  "icons": [
+    {
+      "src": "/favicon-cropped.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/tradifive-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -98,6 +98,27 @@ export default function NotificationHub() {
             type: toastType,
             persist: false
           });
+
+          if (
+            typeof document !== "undefined" &&
+            document.hidden &&
+            "Notification" in window &&
+            Notification.permission === "granted" &&
+            "serviceWorker" in navigator
+          ) {
+            navigator.serviceWorker
+              .getRegistration("/sw.js")
+              .then((reg) => {
+                reg?.showNotification(newNotif.title || "TradiFive Alert", {
+                  body: newNotif.message || "",
+                  icon: "/favicon-cropped.png",
+                  badge: "/favicon-cropped.png",
+                  tag: `notif-${newNotif.id || Date.now()}`,
+                  data: { url: newNotif.link || "/notifications" },
+                });
+              })
+              .catch(() => {});
+          }
         })
         .subscribe();
 

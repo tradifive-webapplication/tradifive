@@ -10,6 +10,7 @@ import logoOnly from '@/assets/Logo_only.png';
 import defaultAvatar from '@/assets/default-avatar.svg';
 import AccountTab from '@/components/settings/AccountTab';
 import ProfileTab, { TactileBoxButton, ProfileAccountPreferencesCard } from '@/components/settings/ProfileTab';
+import { AlertChannelsCard } from '@/components/settings/AlertChannelsCard';
 import HelpTab from '@/components/settings/HelpTab';
 import ReportTab from '@/components/settings/ReportTab';
 import CreatorTab from '@/components/settings/CreatorTab';
@@ -3359,6 +3360,9 @@ export default function Settings() {
                                  </div>
                               </div>
                            </div>
+
+                           {/* Telegram Bot & Browser Push Channels */}
+                           <AlertChannelsCard />
 
                            {/* Notification Category Cards */}
                            {[

@@ -5,6 +5,7 @@ import {
   getSupabaseClients,
   sendJson,
 } from './_paymentCatalog.js';
+import { dispatchUserAlert } from './_alertsHelper.js';
 
 const PROVISIONING_BASE = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
 
@@ -326,6 +327,24 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             const { error: insertErr } = await dbClient.from('trades').insert(toInsert as any);
             if (insertErr) {
               console.error('MetaAPI trade insert error:', insertErr);
+            } else if (hasServiceRole && admin) {
+              const latestTrade = toInsert[toInsert.length - 1];
+              const isClosed = Boolean(latestTrade.closed_at);
+              const pnl = Number(latestTrade.profit ?? 0);
+              const pnlLabel = isClosed ? ` (${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)})` : '';
+              await dispatchUserAlert(admin, {
+                userId: auth.user.id,
+                category: 'trade',
+                title: isClosed
+                  ? `Trade Closed: ${latestTrade.symbol || 'MT5'}${pnlLabel}`
+                  : `New Position: ${latestTrade.symbol || 'MT5'} ${String(latestTrade.type || '').toUpperCase()}`,
+                message:
+                  toInsert.length > 1
+                    ? `${toInsert.length} new MT5 executions synced to your journal.`
+                    : `${String(latestTrade.type || 'Trade').toUpperCase()} ${latestTrade.lots ?? ''} lots on ${latestTrade.symbol || 'MT5'}${pnlLabel}.`,
+                url: '/journal',
+                tag: `trade-${latestTrade.ticket || Date.now()}`,
+              }).catch(() => {});
             }
           }
         }

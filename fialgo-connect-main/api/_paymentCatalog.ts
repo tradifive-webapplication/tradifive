@@ -58,6 +58,7 @@ export function applyCorsHeaders(req: any, res: any) {
   const origin = req?.headers?.origin || '';
   const isAllowed =
     ALLOWED_ORIGINS.includes(origin) ||
+    origin.startsWith('http://localhost:') ||
     origin.endsWith('.vercel.app') ||
     origin.endsWith('.tradifive.in');
 
