@@ -328,6 +328,17 @@ export default function UserProfilePublic() {
           .neq('post_type', 'story')
           .order('created_at', { ascending: false });
         if (!postsErr && rawPostsData) {
+          const postIds = rawPostsData.map((p: any) => p.id).filter(Boolean);
+          const actualLikesMap: Record<string, number> = {};
+          if (postIds.length > 0) {
+            const { data: postLikeRows } = await supabase
+              .from('social_post_likes')
+              .select('post_id')
+              .in('post_id', postIds);
+            (postLikeRows || []).forEach((r: any) => {
+              if (r.post_id) actualLikesMap[r.post_id] = (actualLikesMap[r.post_id] || 0) + 1;
+            });
+          }
           let deletedSet = new Set<string>();
           try {
             const delArr = JSON.parse(localStorage.getItem('tradifive_deleted_post_ids') || '[]');
@@ -335,6 +346,7 @@ export default function UserProfilePublic() {
           } catch (_) {}
           const safePosts = rawPostsData.filter((p: any) => p && !deletedSet.has(String(p.id))).map((p: any) => ({
             ...p,
+            like_count: Math.max(Number(p.like_count ?? 0), actualLikesMap[p.id] || 0),
             profiles: p.profiles || profileData
           }));
           setPosts(safePosts);
@@ -928,14 +940,6 @@ export default function UserProfilePublic() {
     const nextLiked = !isCurrentlyLiked;
     setLikedPosts(prev => ({ ...prev, [postId]: nextLiked }));
     setLikesOffsets(prev => ({ ...prev, [postId]: (prev[postId] || 0) + (nextLiked ? 1 : -1) }));
-    try {
-      if (nextLiked) {
-        await supabase.from('social_post_likes').insert([{ post_id: postId, user_id: currentUserId }]);
-      } else {
-        await supabase.from('social_post_likes').delete().eq('post_id', postId).eq('user_id', currentUserId);
-      }
-
-    } catch (err) { console.error("Error toggling like:", err); }
   }, [currentUserId, likedPosts]);
 
   const handleBookmarkPost = useCallback(async (postId) => {

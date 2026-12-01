@@ -1101,16 +1101,6 @@ export default function Home() {
             }
             return;
         }
-
-        try {
-            if (nextLiked) {
-                await supabase.from('social_post_likes').insert([{ post_id: postId, user_id: user.id }]);
-            } else {
-                await supabase.from('social_post_likes').delete().eq('post_id', postId).eq('user_id', user.id);
-            }
-        } catch (err) {
-            console.error("Error toggling like:", err);
-        }
     }, [user?.id, likedPosts]);
 
     const handleToggle = (

@@ -182,14 +182,25 @@ export default function PostDetail() {
     if (!currentUserId || !postId || !post) return;
     const syncStatus = async () => {
       try {
-        if (navState.isLiked === undefined && !String(postId).startsWith("local-")) {
-          const { data: likeRow } = await supabase
-            .from("social_post_likes")
-            .select("id")
-            .eq("post_id", postId)
-            .eq("user_id", currentUserId)
-            .maybeSingle();
-          if (likeRow) setIsLiked(true);
+        if (!String(postId).startsWith("local-")) {
+          const [likeCountRes, likeRowRes] = await Promise.all([
+            supabase
+              .from("social_post_likes")
+              .select("id", { count: "exact", head: true })
+              .eq("post_id", postId),
+            navState.isLiked === undefined
+              ? supabase
+                  .from("social_post_likes")
+                  .select("id")
+                  .eq("post_id", postId)
+                  .eq("user_id", currentUserId)
+                  .maybeSingle()
+              : Promise.resolve({ data: null } as any),
+          ]);
+          const likedInDb = Boolean(likeRowRes?.data);
+          if (likedInDb) setIsLiked(true);
+          const exactCount = typeof likeCountRes?.count === "number" ? likeCountRes.count : 0;
+          setLikes((prev) => Math.max(prev, exactCount, likedInDb ? 1 : 0));
         }
         const postAuthorId =
           typeof post.user_id === "object"

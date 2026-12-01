@@ -171,22 +171,38 @@ export function useHomeData(userId: string) {
       sessionCachedProfileViews = resolvedViews;
       setProfileViews(resolvedViews);
 
-      // Batch enrich posts with profiles to avoid missing foreign key relation errors
+      // Batch enrich posts with profiles & exact like counts from social_post_likes
       let feedData: any[] = [];
       if (rawFeedData && rawFeedData.length > 0) {
         const authorIds = Array.from(new Set(rawFeedData.map((f: any) => f.user_id).filter(Boolean)));
+        const postIds = rawFeedData.map((f: any) => f.id).filter(Boolean);
         let profileLookup: Record<string, any> = {};
-        if (authorIds.length > 0) {
-          const { data: profs } = await supabase
-            .from('profiles')
-            .select('id, full_name, username, avatar_url')
-            .in('id', authorIds);
-          if (profs) {
-            profs.forEach((pr: any) => { profileLookup[pr.id] = pr; });
-          }
-        }
+        const actualLikesMap: Record<string, number> = {};
+        await Promise.all([
+          authorIds.length > 0
+            ? supabase
+                .from('profiles')
+                .select('id, full_name, username, avatar_url')
+                .in('id', authorIds)
+                .then(({ data: profs }) => {
+                  (profs || []).forEach((pr: any) => { profileLookup[pr.id] = pr; });
+                })
+            : Promise.resolve(),
+          postIds.length > 0
+            ? supabase
+                .from('social_post_likes')
+                .select('post_id')
+                .in('post_id', postIds)
+                .then(({ data: likeRows }) => {
+                  (likeRows || []).forEach((row: any) => {
+                    if (row.post_id) actualLikesMap[row.post_id] = (actualLikesMap[row.post_id] || 0) + 1;
+                  });
+                })
+            : Promise.resolve(),
+        ]);
         feedData = rawFeedData.map((f: any) => ({
           ...f,
+          like_count: Math.max(Number(f.like_count ?? 0), actualLikesMap[f.id] || 0),
           profiles: profileLookup[f.user_id] || null
         }));
       }

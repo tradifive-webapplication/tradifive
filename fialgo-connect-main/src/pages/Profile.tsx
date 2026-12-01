@@ -670,6 +670,17 @@ export default function Profile() {
       ]);
 
       if (!postsRes.error && postsRes.data) {
+        const postIds = postsRes.data.map((p: any) => p.id).filter(Boolean);
+        const actualLikesMap: Record<string, number> = {};
+        if (postIds.length > 0) {
+          const { data: postLikeRows } = await supabase
+            .from('social_post_likes')
+            .select('post_id')
+            .in('post_id', postIds);
+          (postLikeRows || []).forEach((r: any) => {
+            if (r.post_id) actualLikesMap[r.post_id] = (actualLikesMap[r.post_id] || 0) + 1;
+          });
+        }
         const localPosts = JSON.parse(localStorage.getItem('fialgo_local_posts') || '[]').filter(p => !p.user_id || p.user_id === user.id);
         
         setPosts(prev => {
@@ -680,6 +691,7 @@ export default function Profile() {
       } catch (_) {}
       const safeData = (postsRes.data || []).filter((p: any) => p && !deletedPostIds.has(String(p.id))).map((p: any) => ({
         ...p,
+        like_count: Math.max(Number(p.like_count ?? 0), actualLikesMap[p.id] || 0),
         profiles: p.profiles || profile || null
       }));
       const newPosts = page === 0 ? safeData : [...prev, ...safeData];
@@ -1087,19 +1099,6 @@ export default function Profile() {
         localStorage.setItem('fialgo_local_posts', JSON.stringify(localPosts));
       }
       return;
-    }
-
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user && !user.id.startsWith('mock-user-id')) {
-        if (nextLiked) {
-          await supabase.from('social_post_likes').insert([{ post_id: postId, user_id: user.id }]);
-        } else {
-          await supabase.from('social_post_likes').delete().eq('post_id', postId).eq('user_id', user.id);
-        }
-      }
-    } catch (err) {
-      console.error("Error toggling like:", err);
     }
   };
 

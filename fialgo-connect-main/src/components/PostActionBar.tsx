@@ -217,6 +217,7 @@ export default function PostActionBar({
   const isBusyLike = useRef(false);
   const isBusyBookmark = useRef(false);
   const isBusyRepost = useRef(false);
+  const verifiedLikeCountRef = useRef<number | null>(null);
   const isMounted = useRef(true);
 
   useEffect(() => {
@@ -232,7 +233,12 @@ export default function PostActionBar({
   }, [initialLiked]);
 
   useEffect(() => {
-    if (initialLikes !== undefined) setLikesCount(initialLikes);
+    if (initialLikes !== undefined) {
+      if (verifiedLikeCountRef.current !== null && initialLikes < verifiedLikeCountRef.current) {
+        return;
+      }
+      setLikesCount(initialLikes);
+    }
   }, [initialLikes]);
 
   useEffect(() => {
@@ -349,31 +355,47 @@ export default function PostActionBar({
     };
   }, [postId, currentUserId]);
 
-  // 4. Initial Sync with Supabase on Mount (checks if current user liked/bookmarked this post)
+  // 4. Initial Sync with Supabase on Mount (checks if current user liked/bookmarked + exact like count)
   useEffect(() => {
-    if (!postId || !currentUserId || String(postId).startsWith("local-")) return;
+    if (!postId || String(postId).startsWith("local-")) return;
 
     let active = true;
     const fetchUserInteractions = async () => {
       try {
-        const [likeRes, bmRes] = await Promise.all([
+        const [likeCountRes, likeRes, bmRes] = await Promise.all([
           supabase
             .from("social_post_likes")
-            .select("id")
-            .eq("post_id", postId)
-            .eq("user_id", currentUserId)
-            .maybeSingle(),
-          supabase
-            .from("social_post_bookmarks")
-            .select("id")
-            .eq("post_id", postId)
-            .eq("user_id", currentUserId)
-            .maybeSingle(),
+            .select("id", { count: "exact", head: true })
+            .eq("post_id", postId),
+          currentUserId
+            ? supabase
+                .from("social_post_likes")
+                .select("id")
+                .eq("post_id", postId)
+                .eq("user_id", currentUserId)
+                .maybeSingle()
+            : Promise.resolve({ data: null } as any),
+          currentUserId
+            ? supabase
+                .from("social_post_bookmarks")
+                .select("id")
+                .eq("post_id", postId)
+                .eq("user_id", currentUserId)
+                .maybeSingle()
+            : Promise.resolve({ data: null } as any),
         ]);
 
         if (!active) return;
 
-        if (likeRes.data) {
+        const hasLikedInDb = Boolean(likeRes?.data);
+        const exactCount = typeof likeCountRes?.count === "number" ? likeCountRes.count : null;
+        if (exactCount !== null || hasLikedInDb) {
+          const resolvedCount = Math.max(exactCount ?? 0, hasLikedInDb ? 1 : 0);
+          verifiedLikeCountRef.current = resolvedCount;
+          setLikesCount((prev) => Math.max(prev, resolvedCount));
+        }
+
+        if (hasLikedInDb) {
           setIsLiked(true);
           try {
             const map = JSON.parse(localStorage.getItem("fialgo_local_post_likes") || "{}");
@@ -382,7 +404,7 @@ export default function PostActionBar({
           } catch { /* ignore */ }
         }
 
-        if (bmRes.data) {
+        if (bmRes?.data) {
           setIsBookmarked(true);
           try {
             const map = JSON.parse(localStorage.getItem("fialgo_local_bookmarks") || "{}");
@@ -421,6 +443,7 @@ export default function PostActionBar({
 
     // Instant optimistic UI
     setIsLiked(nextLiked);
+    verifiedLikeCountRef.current = nextCount;
     setLikesCount(nextCount);
 
     if (nextLiked) {
@@ -469,6 +492,19 @@ export default function PostActionBar({
             .eq("user_id", currentUserId);
           if (error) throw error;
         }
+        // Sync persisted social_posts.like_count directly from exact social_post_likes count
+        const { count: exactAfter } = await supabase
+          .from("social_post_likes")
+          .select("id", { count: "exact", head: true })
+          .eq("post_id", postId);
+        const finalCount = typeof exactAfter === "number" ? exactAfter : nextCount;
+        verifiedLikeCountRef.current = finalCount;
+        setLikesCount(finalCount);
+        await supabase
+          .from("social_posts")
+          .update({ like_count: finalCount })
+          .eq("id", postId)
+          .then(() => {}, () => {});
       } catch (err) {
         console.error("Failed to toggle like in Supabase:", err);
         // Revert on error
