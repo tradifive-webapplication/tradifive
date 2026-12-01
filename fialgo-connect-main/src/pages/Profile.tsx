@@ -51,7 +51,7 @@ import {
   Search, Heart, MessageCircle, Bookmark, Share2,
   TrendingUp, Globe, Flame, ShieldCheck, Trophy,
   Star, BarChart2, FileText, Shield, Info, Target, Scale,
-  Crown, ArrowRight, ChevronDown, ChevronLeft, Radio, Play, Pencil, Settings, Camera, Link2
+  Crown, ArrowRight, ChevronDown, ChevronLeft, Radio, Play, Pencil, Settings, Camera, Link2, Repeat2
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -310,6 +310,7 @@ export default function Profile() {
   const [likedPosts, setLikedPosts] = useState<Record<string, boolean>>({});
   const [bookmarkedPosts, setBookmarkedPosts] = useState<Record<string, boolean>>({});
   const [savedPosts, setSavedPosts] = useState<any[]>([]);
+  const [repostedPosts, setRepostedPosts] = useState<any[]>([]);
   const [likesOffsets, setLikesOffsets] = useState<Record<string, number>>({});
   const [followedUsers, setFollowedUsers] = useState<Record<string, boolean>>({});
   const [suggestedTraders, setSuggestedTraders] = useState<any[]>([]);
@@ -527,6 +528,18 @@ export default function Profile() {
     fetchPostsData(0);
     fetchTradesData();
     fetchBookmarksData(0);
+
+    const handlePostSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!detail || detail.action !== "repost" || !detail.postId) return;
+      if (detail.isReposted === false) {
+        setRepostedPosts((prev) => prev.filter((p) => String(p.id) !== String(detail.postId)));
+      } else if (detail.isReposted === true) {
+        fetchPostsData(0);
+      }
+    };
+    window.addEventListener("tradifive:post_action_sync", handlePostSync);
+    return () => window.removeEventListener("tradifive:post_action_sync", handlePostSync);
   }, []);
 
   const fetchCoreProfile = async () => {
@@ -690,6 +703,110 @@ export default function Profile() {
         const likedMap = JSON.parse(localStorage.getItem("fialgo_local_post_likes") || "{}");
         likesRes.data.forEach((l) => { likedMap[l.post_id] = true; });
         setLikedPosts(likedMap);
+      }
+
+      // Fetch Reposted posts on page 0 (DB social_post_reposts + tradifive_reposted_posts local fallback)
+      if (page === 0) {
+        let deletedPostIds = new Set<string>();
+        try {
+          const deletedArr = JSON.parse(localStorage.getItem('tradifive_deleted_post_ids') || '[]');
+          deletedPostIds = new Set(deletedArr.map(String));
+        } catch {}
+
+        const localRepostMap: Record<string, boolean> = (() => {
+          try {
+            return JSON.parse(localStorage.getItem('tradifive_reposted_posts') || '{}');
+          } catch {
+            return {};
+          }
+        })();
+
+        const repostRowsById = new Map<string, { createdAt: string; post: any | null }>();
+        try {
+          const { data: dbReposts } = await supabase
+            .from('social_post_reposts')
+            .select('post_id, created_at, social_posts(*)')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false });
+
+          if (Array.isArray(dbReposts)) {
+            dbReposts.forEach((row: any) => {
+              const pid = String(row.post_id || '');
+              if (!pid || deletedPostIds.has(pid)) return;
+              localRepostMap[pid] = true;
+              repostRowsById.set(pid, {
+                createdAt: row.created_at || row.social_posts?.created_at || new Date().toISOString(),
+                post: row.social_posts || null,
+              });
+            });
+            try {
+              localStorage.setItem('tradifive_reposted_posts', JSON.stringify(localRepostMap));
+            } catch {}
+          }
+        } catch {}
+
+        // Also include any locally cached repost IDs not yet in DB
+        Object.keys(localRepostMap).forEach((pid) => {
+          if (localRepostMap[pid] && !deletedPostIds.has(pid) && !repostRowsById.has(pid)) {
+            repostRowsById.set(pid, { createdAt: new Date().toISOString(), post: null });
+          }
+        });
+
+        const missingUuidIds = Array.from(repostRowsById.entries())
+          .filter(([pid, entry]) => !entry.post && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pid))
+          .map(([pid]) => pid);
+
+        if (missingUuidIds.length > 0) {
+          const { data: missingPosts } = await supabase
+            .from('social_posts')
+            .select('*')
+            .in('id', missingUuidIds);
+          (missingPosts || []).forEach((mp: any) => {
+            const cur = repostRowsById.get(String(mp.id));
+            if (cur) cur.post = mp;
+          });
+        }
+
+        const localFeedPosts: any[] = (() => {
+          try {
+            return JSON.parse(localStorage.getItem('fialgo_local_posts') || '[]');
+          } catch {
+            return [];
+          }
+        })();
+
+        const rawRepostedList: any[] = [];
+        repostRowsById.forEach((entry, pid) => {
+          const postObj = entry.post || localFeedPosts.find((lp: any) => String(lp.id) === pid);
+          if (postObj && !deletedPostIds.has(String(postObj.id))) {
+            rawRepostedList.push({
+              ...postObj,
+              _isRepostEntry: true,
+              _repostedAt: entry.createdAt || postObj.created_at,
+            });
+          }
+        });
+
+        // Hydrate author profiles for reposted posts
+        const repostAuthorIds = Array.from(
+          new Set(rawRepostedList.map((p: any) => p.user_id).filter(Boolean))
+        );
+        if (repostAuthorIds.length > 0) {
+          const { data: authorProfs } = await supabase
+            .from('profiles')
+            .select('id, first_name, last_name, avatar_url, username, display_name, bio, banner_url')
+            .in('id', repostAuthorIds);
+          const authorMap: Record<string, any> = {};
+          (authorProfs || []).forEach((pr: any) => { authorMap[pr.id] = pr; });
+          rawRepostedList.forEach((p: any) => {
+            if (!p.profiles && authorMap[p.user_id]) {
+              p.profiles = authorMap[p.user_id];
+            }
+          });
+        }
+
+        rawRepostedList.sort((a, b) => new Date(b._repostedAt).getTime() - new Date(a._repostedAt).getTime());
+        setRepostedPosts(rawRepostedList);
       }
     } catch (err) {
       console.error("Error loading posts:", err);
@@ -1082,6 +1199,8 @@ export default function Profile() {
       return isOwnPost || isTagged;
     } else if (activeTab === "Posts") {
       return isOwnPost && p.media_type !== 'video' && !p.is_reply;
+    } else if (activeTab === "Reposts") {
+      return false;
     } else if (activeTab === "Replies") {
       return isOwnPost && (p.is_reply || p.parent_id);
     } else if (activeTab === "Trades") {
@@ -1091,6 +1210,15 @@ export default function Profile() {
     }
     return false;
   });
+
+  const mergedTimelinePosts = activeTab === "Reposts"
+    ? repostedPosts
+    : activeTab === "All"
+      ? [
+          ...filteredPosts.map((p: any) => ({ ...p, _isRepostEntry: false, _sortTime: new Date(p.created_at || 0).getTime() })),
+          ...repostedPosts.map((p: any) => ({ ...p, _isRepostEntry: true, _sortTime: new Date(p._repostedAt || p.created_at || 0).getTime() })),
+        ].sort((a, b) => b._sortTime - a._sortTime)
+      : filteredPosts;
 
   const headerActions = (
     <div className="flex items-center gap-4">
@@ -1736,7 +1864,7 @@ export default function Profile() {
 
               {/* --- SYSTEMIC TABS BAR --- */}
               <div className="flex items-center w-full border-b border-slate-200/85 dark:border-white/[0.08] px-2 pt-1 relative z-10 overflow-x-auto no-scrollbar bg-white dark:bg-[#1A1A1E]">
-                {["All", "Posts", "Replies", "Trades", "Strategies", ...(profile?.achievements && (profile.achievements as any).length > 0 ? ["Achievements"] : [])].map((tab) => (
+                {["All", "Posts", "Reposts", "Replies", "Trades", "Strategies", ...(profile?.achievements && (profile.achievements as any).length > 0 ? ["Achievements"] : [])].map((tab) => (
                   <button
                     key={tab}
                     type="button"
@@ -1897,32 +2025,41 @@ export default function Profile() {
                         )}
                       </>
                     )
-                  ) : filteredPosts.length === 0 ? (
+                  ) : mergedTimelinePosts.length === 0 ? (
                     <div className="p-6 text-center py-14 flex flex-col items-center justify-center">
-                      <p className="text-slate-400 dark:text-neutral-500 text-[13.5px] font-semibold">No Posts Available</p>
+                      <p className="text-slate-400 dark:text-neutral-500 text-[13.5px] font-semibold">
+                        {activeTab === "Reposts" ? "No Reposts Yet" : "No Posts Available"}
+                      </p>
                     </div>
                   ) : (
-                    filteredPosts.map((post: any) => {
+                    mergedTimelinePosts.map((post: any) => {
                       const isLiked = likedPosts[post.id] || false;
                       return (
-                        <FeedCard
-                          key={post.id}
-                          feed={post}
-                          currentUserId={profile?.id || ""}
-                          followedUsers={followedUsers}
-                          onToggleFollow={toggleFollowUser}
-                          isLiked={isLiked}
-                          likes={Math.max(0, (post.like_count ?? post.likes_count ?? 0) + (likesOffsets[post.id] || 0))}
-                          onLike={handleLikePost}
-                          onEdit={setEditPost}
-                          onVote={handleVote}
-                          onDelete={handleDeletePost}
-                        />
+                        <div key={post._isRepostEntry ? `repost-${post.id}` : post.id}>
+                          {post._isRepostEntry && (
+                            <div className="flex items-center gap-1.5 px-4 sm:px-5 pt-2.5 -mb-1 text-[12px] font-semibold text-slate-500 dark:text-neutral-400">
+                              <Repeat2 size={13} className="text-emerald-500 shrink-0" />
+                              <span>You reposted</span>
+                            </div>
+                          )}
+                          <FeedCard
+                            feed={post}
+                            currentUserId={profile?.id || ""}
+                            followedUsers={followedUsers}
+                            onToggleFollow={toggleFollowUser}
+                            isLiked={isLiked}
+                            likes={Math.max(0, (post.like_count ?? post.likes_count ?? 0) + (likesOffsets[post.id] || 0))}
+                            onLike={handleLikePost}
+                            onEdit={setEditPost}
+                            onVote={handleVote}
+                            onDelete={handleDeletePost}
+                          />
+                        </div>
                       );
                     })
                   )}
                   
-                  {filteredPosts.length > 0 && activeTab !== "Trades" && activeTab !== "Achievements" && activeTab !== "Saved" && (
+                  {filteredPosts.length > 0 && activeTab !== "Trades" && activeTab !== "Achievements" && activeTab !== "Saved" && activeTab !== "Reposts" && (
                     <div className="flex justify-center py-5">
                       <button
                         type="button"

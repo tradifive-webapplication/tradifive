@@ -33,8 +33,26 @@ export function useAICoachData(userId: string | undefined) {
   // ── Server-side Credits System ────────────────────────────────────────────
   // Credits are stored in Supabase profiles table, NOT localStorage
   // This prevents client-side tampering via DevTools
-  const [creditsLeft, setCreditsLeft] = useState(5);
-  const [maxCredits, setMaxCredits] = useState(5);
+  const [creditsLeft, setCreditsLeft] = useState<number>(() => {
+    try {
+      const cached = localStorage.getItem('tradifive_ai_credits_remaining');
+      if (cached !== null) {
+        const parsed = Number(cached);
+        if (!Number.isNaN(parsed)) return Math.max(0, parsed);
+      }
+    } catch {}
+    return 5;
+  });
+  const [maxCredits, setMaxCredits] = useState<number>(() => {
+    try {
+      const cached = localStorage.getItem('tradifive_ai_credits_max');
+      if (cached !== null) {
+        const parsed = Number(cached);
+        if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+      }
+    } catch {}
+    return 5;
+  });
   const [userPlan, setUserPlan] = useState('starter');
   const [creditsLoading, setCreditsLoading] = useState(false);
 
@@ -110,25 +128,30 @@ export function useAICoachData(userId: string | undefined) {
   }, [userId]);
 
   useEffect(() => {
+    const handleCreditsEvent = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (typeof detail?.creditsRemaining === 'number') {
+        setCreditsLeft(Math.max(0, detail.creditsRemaining));
+      }
+      if (typeof detail?.creditsMax === 'number' && detail.creditsMax > 0) {
+        setMaxCredits(detail.creditsMax);
+      }
+    };
+
+    window.addEventListener('tradifive_credits_updated', handleCreditsEvent);
+
     if (userId) {
       loadCreditsFromServer();
-      const handleCreditsEvent = (e: Event) => {
-        const detail = (e as CustomEvent)?.detail;
-        if (typeof detail?.creditsRemaining === 'number') {
-          setCreditsLeft(detail.creditsRemaining);
-        }
-        if (typeof detail?.creditsMax === 'number') {
-          setMaxCredits(detail.creditsMax);
-        }
-      };
       // Reload credits when plan updates & sync live between Mini Coach and Full AI Coach
       window.addEventListener('tradifive_profile_update', loadCreditsFromServer);
-      window.addEventListener('tradifive_credits_updated', handleCreditsEvent);
-      return () => {
-        window.removeEventListener('tradifive_profile_update', loadCreditsFromServer);
-        window.removeEventListener('tradifive_credits_updated', handleCreditsEvent);
-      };
     }
+
+    return () => {
+      window.removeEventListener('tradifive_credits_updated', handleCreditsEvent);
+      if (userId) {
+        window.removeEventListener('tradifive_profile_update', loadCreditsFromServer);
+      }
+    };
   }, [userId, loadCreditsFromServer]);
 
   // Synchronize exact server remaining/max credits across all open coach instances & header

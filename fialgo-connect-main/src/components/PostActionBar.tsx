@@ -588,6 +588,20 @@ export default function PostActionBar({
 
     if (!String(postId).startsWith("local-")) {
       try {
+        if (nextReposted) {
+          await supabase
+            .from("social_post_reposts")
+            .upsert(
+              { post_id: postId, user_id: currentUserId },
+              { onConflict: "post_id,user_id" }
+            );
+        } else {
+          await supabase
+            .from("social_post_reposts")
+            .delete()
+            .eq("post_id", postId)
+            .eq("user_id", currentUserId);
+        }
         const { data } = await supabase
           .from("social_posts")
           .select("share_count")

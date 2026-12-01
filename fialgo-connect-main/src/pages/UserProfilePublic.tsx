@@ -29,7 +29,7 @@ import {
   Search, Heart, MessageCircle, MessageSquare, Bookmark, Share2,
   TrendingUp, Globe, Flame, ShieldCheck, Trophy,
   Star, BarChart2, FileText, Shield, Info, Target, Scale,
-  Crown, ArrowRight, ChevronDown, ChevronLeft, Radio, Play, UserPlus, UserCheck, Mail, Lock, Clock, Camera, Link2, AlertTriangle
+  Crown, ArrowRight, ChevronDown, ChevronLeft, Radio, Play, UserPlus, UserCheck, Mail, Lock, Clock, Camera, Link2, AlertTriangle, Repeat2
 } from 'lucide-react';
 import {
   Edit as IconlyEdit,
@@ -140,6 +140,7 @@ export default function UserProfilePublic() {
 
   const [profile, setProfile] = useState<any>(null);
   const [posts, setPosts] = useState<any[]>([]);
+  const [repostedPosts, setRepostedPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>("All");
   const [suggestedTraders, setSuggestedTraders] = useState<any[]>([]);
@@ -341,6 +342,44 @@ export default function UserProfilePublic() {
         } else {
           setPosts([]);
           setOwnPostsCount(0);
+        }
+
+        // Fetch reposts for this user
+        try {
+          const { data: repostRows } = await supabase
+            .from('social_post_reposts')
+            .select('post_id, created_at, social_posts(*)')
+            .eq('user_id', profileData.id)
+            .order('created_at', { ascending: false });
+
+          if (Array.isArray(repostRows) && repostRows.length > 0) {
+            const rawReposted = repostRows
+              .filter((r: any) => r.social_posts)
+              .map((r: any) => ({
+                ...r.social_posts,
+                _isRepostEntry: true,
+                _repostedAt: r.created_at || r.social_posts.created_at,
+              }));
+            const rAuthorIds = Array.from(new Set(rawReposted.map((p: any) => p.user_id).filter(Boolean)));
+            const rProfMap: Record<string, any> = {};
+            if (rAuthorIds.length > 0) {
+              const { data: rProfs } = await supabase
+                .from('profiles')
+                .select('id, first_name, last_name, avatar_url, username, display_name, bio, banner_url')
+                .in('id', rAuthorIds);
+              (rProfs || []).forEach((pr: any) => { rProfMap[pr.id] = pr; });
+            }
+            setRepostedPosts(
+              rawReposted.map((p: any) => ({
+                ...p,
+                profiles: rProfMap[p.user_id] || null,
+              }))
+            );
+          } else {
+            setRepostedPosts([]);
+          }
+        } catch {
+          setRepostedPosts([]);
         }
 
         // Fetch channel for this user
@@ -1010,46 +1049,60 @@ export default function UserProfilePublic() {
   }, []);
 
   const userFeedsRender = useMemo(() => {
-    const filteredPosts = posts.filter((p: any) => {
-      if (activeTab === "All") {
-        return true;
-      } else if (activeTab === "Posts") {
-        return p.media_type !== 'video' && !p.is_reply;
-      } else if (activeTab === "Replies") {
-        return p.is_reply || p.parent_id;
-      } else if (activeTab === "Trades") {
-        return p.is_trade || p.type === 'trade' || p.trade_details;
-      } else if (activeTab === "Strategies") {
-        return p.is_strategy || p.type === 'strategy';
-      }
-      return true;
-    });
+    const filteredPosts = activeTab === "Reposts"
+      ? repostedPosts
+      : activeTab === "All"
+        ? [
+            ...posts.map((p: any) => ({ ...p, _isRepostEntry: false, _sortTime: new Date(p.created_at || 0).getTime() })),
+            ...repostedPosts.map((p: any) => ({ ...p, _isRepostEntry: true, _sortTime: new Date(p._repostedAt || p.created_at || 0).getTime() })),
+          ].sort((a, b) => b._sortTime - a._sortTime)
+        : posts.filter((p: any) => {
+            if (activeTab === "Posts") {
+              return p.media_type !== 'video' && !p.is_reply;
+            } else if (activeTab === "Replies") {
+              return p.is_reply || p.parent_id;
+            } else if (activeTab === "Trades") {
+              return p.is_trade || p.type === 'trade' || p.trade_details;
+            } else if (activeTab === "Strategies") {
+              return p.is_strategy || p.type === 'strategy';
+            }
+            return true;
+          });
 
     if (filteredPosts.length === 0) {
       return (
         <div className="p-6 rounded-3xl border-2 border-white dark:border-white/5 bg-gradient-to-b from-[#FAFBFD] to-[#FFFFFF] dark:bg-none dark:bg-[#1E1E1E] shadow-[0_4px_7px_-5px_rgba(0,0,0,0.06),_0_0_0_2px_#E7E7E7] dark:shadow-none text-center py-12 flex flex-col items-center justify-center">
-          <p className="text-slate-500 dark:text-[#999] text-sm font-bold">No Posts Available</p>
+          <p className="text-slate-500 dark:text-[#999] text-sm font-bold">
+            {activeTab === "Reposts" ? "No Reposts Available" : "No Posts Available"}
+          </p>
         </div>
       );
     }
     return filteredPosts.map((post: any) => {
       const isLiked = likedPosts[post.id] || false;
       return (
-        <FeedCard
-          key={post.id}
-          feed={post}
-          currentUserId={currentUserId || ""}
-          followedUsers={followedUsers}
-          onToggleFollow={toggleFollowUser}
-          isLiked={isLiked}
-          likes={Math.max(0, (post.like_count ?? post.likes_count ?? 0) + (likesOffsets[post.id] || 0))}
-          onLike={handleLikePost}
-          onVote={handleVote}
-          onDelete={handleDeletePost}
-        />
+        <div key={post._isRepostEntry ? `repost-${post.id}` : post.id}>
+          {post._isRepostEntry && (
+            <div className="flex items-center gap-1.5 px-4 sm:px-5 pt-2.5 -mb-1 text-[12px] font-semibold text-slate-500 dark:text-neutral-400">
+              <Repeat2 size={13} className="text-emerald-500 shrink-0" />
+              <span>{profile?.display_name || profile?.username || "Trader"} reposted</span>
+            </div>
+          )}
+          <FeedCard
+            feed={post}
+            currentUserId={currentUserId || ""}
+            followedUsers={followedUsers}
+            onToggleFollow={toggleFollowUser}
+            isLiked={isLiked}
+            likes={Math.max(0, (post.like_count ?? post.likes_count ?? 0) + (likesOffsets[post.id] || 0))}
+            onLike={handleLikePost}
+            onVote={handleVote}
+            onDelete={handleDeletePost}
+          />
+        </div>
       );
     });
-  }, [posts, likedPosts, followedUsers, currentUserId, likesOffsets, handleLikePost, handleVote, handleDeletePost, toggleFollowUser, activeTab, profile]);
+  }, [posts, repostedPosts, likedPosts, followedUsers, currentUserId, likesOffsets, handleLikePost, handleVote, handleDeletePost, toggleFollowUser, activeTab, profile]);
 
   const savedFeedsRender = useMemo(() => {
     if (savedPosts.length === 0) {
@@ -1720,7 +1773,7 @@ export default function UserProfilePublic() {
                     Posts and Trades are private
                   </div>
                 ) : (
-                  ["All", "Posts", "Replies", "Trades", "Strategies"].map((tab) => (
+                  ["All", "Posts", "Reposts", "Replies", "Trades", "Strategies"].map((tab) => (
                     <button
                       key={tab}
                       type="button"
@@ -1768,7 +1821,7 @@ export default function UserProfilePublic() {
                   )
                 ) : activeTab === "Saved" ? (
                   savedFeedsRender
-                ) : posts.length === 0 ? (
+                ) : posts.length === 0 && repostedPosts.length === 0 ? (
                   <div className="p-8 text-center py-16 flex flex-col items-center justify-center">
                     <p className="text-slate-400 dark:text-neutral-500 text-sm font-semibold">No Posts Available</p>
                   </div>

@@ -280,14 +280,24 @@ export default function PostDetail() {
     };
   }, [isComposerOpen]);
 
-  // Auto-focus textarea when composer opens
+  // Auto-focus textarea when composer opens & allow Escape to close
   useEffect(() => {
-    if (isComposerOpen) {
-      const t = window.setTimeout(() => {
-        textareaRef.current?.focus();
-      }, 60);
-      return () => window.clearTimeout(t);
-    }
+    if (!isComposerOpen) return;
+    const t = window.setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 60);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsComposerOpen(false);
+        setShowEmojiStrip(false);
+        setReplyingToCommentId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [isComposerOpen, replyingToCommentId]);
 
   const authorId =
@@ -986,6 +996,89 @@ export default function PostDetail() {
                 {/* Divider */}
                 <div className="border-t border-slate-200/85 dark:border-white/[0.09]" />
 
+                {/* Inline Desktop Reply Composer (X/Twitter style — right under post) */}
+                {allowComments ? (
+                  <div className="hidden sm:block px-5 py-4 border-b border-slate-200/85 dark:border-white/[0.09] bg-white dark:bg-[#121212]">
+                    <div className="flex items-start gap-3">
+                      <img
+                        src={currentUserAvatar}
+                        alt="You"
+                        className="w-9 h-9 rounded-full object-cover bg-slate-100 dark:bg-white/10 border border-slate-200/70 dark:border-white/10 shrink-0 mt-0.5"
+                        onError={(e) => {
+                          e.currentTarget.src = "/default-avatar.svg";
+                        }}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <textarea
+                          rows={2}
+                          value={isComposerOpen ? "" : inputText}
+                          onChange={(e) => setInputText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              handlePublishComment(inputText, null);
+                            }
+                          }}
+                          placeholder={`Reply to ${authorName}...`}
+                          className="w-full bg-transparent text-[15px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 outline-none resize-none leading-relaxed"
+                        />
+
+                        {!isComposerOpen && showEmojiStrip && (
+                          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide py-1.5">
+                            {QUICK_EMOJIS.map((emoji) => (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={() => setInputText((prev) => prev + emoji)}
+                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 flex items-center justify-center text-base shrink-0 transition-transform active:scale-90 cursor-pointer"
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-white/[0.06] mt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowEmojiStrip((prev) => !prev)}
+                            className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                              !isComposerOpen && showEmojiStrip
+                                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                                : "bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-600 dark:text-slate-300"
+                            }`}
+                            title="Add emoji"
+                          >
+                            <Smile size={16} strokeWidth={2} />
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!inputText.trim() || submitting || isComposerOpen}
+                            onClick={() => handlePublishComment(inputText, null)}
+                            className={`px-4 py-1.5 rounded-full text-[13px] font-bold transition-all select-none ${
+                              inputText.trim() && !submitting && !isComposerOpen
+                                ? "tactile-black-pill cursor-pointer"
+                                : "bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-neutral-500 cursor-not-allowed"
+                            }`}
+                          >
+                            {submitting && !isComposerOpen ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              "Reply"
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="hidden sm:flex items-center justify-center gap-2 py-3 text-[13px] font-semibold text-slate-400 border-b border-slate-200/85 dark:border-white/[0.09]">
+                    <Lock size={14} />
+                    <span>Replies are turned off for this post</span>
+                  </div>
+                )}
+
                 {/* Replies Stream */}
                 <div className="px-4 sm:px-5 py-4 space-y-5 select-text">
                   {commentsLoading ? (
@@ -1159,8 +1252,8 @@ export default function PostDetail() {
                 </div>
               </div>
 
-              {/* Sticky Bottom Reply Trigger Bar (Sits right above BottomNav just like reference!) */}
-              <div className="shrink-0 border-t border-slate-200/85 dark:border-white/[0.09] bg-white dark:bg-[#121212] px-3.5 sm:px-5 py-3">
+              {/* Sticky Mobile Bottom Reply Trigger Bar */}
+              <div className="sm:hidden shrink-0 border-t border-slate-200/85 dark:border-white/[0.09] bg-white dark:bg-[#121212] px-3.5 py-3">
                 {!allowComments ? (
                   <div className="flex items-center justify-center gap-2 py-2.5 text-[13px] font-semibold text-slate-400">
                     <Lock size={14} />
@@ -1182,29 +1275,29 @@ export default function PostDetail() {
         </div>
       </div>
 
-      {/* Expanded Floating Reply Composer (Rides smoothly above mobile keyboard!) */}
+      {/* Reply Composer Modal (Centered cleanly on desktop, bottom sheet above keyboard on mobile) */}
       {isComposerOpen &&
         createPortal(
           <AnimatePresence>
-            <div className="fixed inset-0 z-[9998] flex flex-col justify-end">
+            <div className="fixed inset-0 z-[9998] flex flex-col justify-end sm:justify-center sm:items-center sm:p-4">
               {/* Subtle Backdrop */}
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={closeReplyComposer}
-                className="fixed inset-0 bg-black/35 backdrop-blur-[2px] cursor-pointer"
+                className="fixed inset-0 bg-black/45 backdrop-blur-[2px] cursor-pointer"
               />
 
-              {/* Composer Sheet */}
+              {/* Composer Sheet / Dialog */}
               <motion.div
-                initial={{ y: 40, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ y: 40, opacity: 0 }}
+                initial={{ y: 24, opacity: 0, scale: 0.98 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: 24, opacity: 0, scale: 0.98 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
                 onClick={(e) => e.stopPropagation()}
-                style={{ marginBottom: `${keyboardOffsetBottom}px` }}
-                className="relative z-10 w-full max-w-[680px] mx-auto bg-white dark:bg-[#161618] rounded-t-[24px] sm:rounded-[24px] sm:mb-4 border-t sm:border border-slate-200/80 dark:border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.14)] px-4 sm:px-5 pt-3.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] font-sans"
+                style={keyboardOffsetBottom > 0 ? { marginBottom: `${keyboardOffsetBottom}px` } : undefined}
+                className="relative z-10 w-full sm:max-w-[560px] mx-auto bg-white dark:bg-[#161618] rounded-t-[24px] sm:rounded-[24px] border-t sm:border border-slate-200/80 dark:border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.16)] sm:shadow-2xl px-4 sm:px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 font-sans"
               >
                 <div className="space-y-3">
                   {/* Top Row: "Replying to @handle" + Circular X */}
@@ -1237,7 +1330,7 @@ export default function PostDetail() {
                     />
                     <textarea
                       ref={textareaRef}
-                      rows={2}
+                      rows={3}
                       value={inputText}
                       onChange={(e) => setInputText(e.target.value)}
                       onKeyDown={(e) => {
@@ -1247,7 +1340,7 @@ export default function PostDetail() {
                         }
                       }}
                       placeholder={`Reply to ${replyTargetName || authorName}`}
-                      className="flex-1 bg-transparent text-[15px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 outline-none resize-none leading-relaxed max-h-32 overflow-y-auto"
+                      className="flex-1 bg-transparent text-[15px] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 outline-none resize-none leading-relaxed max-h-40 overflow-y-auto"
                     />
                   </div>
 
@@ -1270,8 +1363,8 @@ export default function PostDetail() {
                     </div>
                   )}
 
-                  {/* Bottom Toolbar: Emoji + GIF on left, Tactile Reply Pill on right */}
-                  <div className="flex items-center justify-between pt-0.5">
+                  {/* Bottom Toolbar: Emoji on left, Tactile Reply Pill on right */}
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -1285,17 +1378,9 @@ export default function PostDetail() {
                       >
                         <Smile size={18} strokeWidth={2} />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setInputText((prev) => (prev ? `${prev} 🚀` : "🚀"));
-                          textareaRef.current?.focus();
-                        }}
-                        className="h-9 px-3 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-slate-100 text-[11.5px] font-black tracking-wide transition-colors cursor-pointer"
-                        title="GIF / Reaction"
-                      >
-                        GIF
-                      </button>
+                      <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-neutral-500">
+                        Press Enter to reply
+                      </span>
                     </div>
 
                     <button
@@ -1305,7 +1390,7 @@ export default function PostDetail() {
                       className={`px-5 py-2 rounded-full text-[13.5px] font-bold transition-all select-none ${
                         inputText.trim() && !submitting
                           ? "tactile-black-pill cursor-pointer"
-                          : "bg-slate-300 dark:bg-white/15 text-white dark:text-neutral-500 cursor-not-allowed"
+                          : "bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-neutral-500 cursor-not-allowed"
                       }`}
                     >
                       {submitting ? <Loader2 size={15} className="animate-spin" /> : "Reply"}

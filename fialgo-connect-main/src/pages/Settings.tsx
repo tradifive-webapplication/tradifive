@@ -788,10 +788,10 @@ export default function Settings() {
    // Global User ID for AI Credits
    const [globalUserId, setGlobalUserId] = useState<string>('');
    
-   const { creditsLeft, maxCredits } = useAICoachData();
+   const { creditsLeft, maxCredits } = useAICoachData(globalUserId || undefined);
    const fallbackMaxCredits = activePlan === 'elite' ? 150 : activePlan === 'pro' ? 50 : 5;
-   const activeMaxCredits = isStarter ? Math.min(maxCredits ?? 5, 5) : (maxCredits ?? fallbackMaxCredits);
-   const aiCredits = Math.min(creditsLeft ?? 0, activeMaxCredits);
+   const activeMaxCredits = maxCredits > 0 ? maxCredits : fallbackMaxCredits;
+   const aiCredits = Math.min(Math.max(0, creditsLeft ?? 0), activeMaxCredits);
 
    // Billing Cards Expand State
    const [starterExpanded, setStarterExpanded] = useState(false);
