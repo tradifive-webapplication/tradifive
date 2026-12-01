@@ -17,7 +17,8 @@ import {
   FileText, 
   Download, 
   X,
-  Paperclip
+  Paperclip,
+  RotateCcw
 } from "lucide-react";
 import {
   parseChatMessage,
@@ -43,6 +44,59 @@ export default function AdminSupport() {
   const [searchTerm, setSearchTerm] = useState("");
   const [channelFilter, setChannelFilter] = useState<"all" | "web" | "mobile" | "unresolved">("all");
   const [sending, setSending] = useState(false);
+  const [refundModalOpen, setRefundModalOpen] = useState(false);
+  const [refundPaymentId, setRefundPaymentId] = useState("");
+  const [refundReasonInput, setRefundReasonInput] = useState("Approved refund request from Admin App");
+  const [isRefunding, setIsRefunding] = useState(false);
+  const [refundFeedback, setRefundFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const openRefundDialog = (ticket: any) => {
+    const match = String(ticket?.description || "").match(/\b(pay_[A-Za-z0-9]+)\b/);
+    setRefundPaymentId(match ? match[1] : "");
+    setRefundReasonInput(ticket?.subject || "Admin-approved Razorpay refund");
+    setRefundFeedback(null);
+    setRefundModalOpen(true);
+  };
+
+  const handleIssueRefund = async () => {
+    if (!selectedTicket) return;
+    setIsRefunding(true);
+    setRefundFeedback(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        throw new Error("Admin session missing. Please sign in again.");
+      }
+      const apiBase = ((import.meta as any).env?.VITE_API_BASE_URL || "https://www.tradifive.in").replace(/\/$/, "");
+      const resp = await fetch(`${apiBase}/api/process-refund`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          paymentId: refundPaymentId.trim() || undefined,
+          ticketId: selectedTicket.id,
+          userId: selectedTicket.user_id,
+          reason: refundReasonInput.trim() || "Support refund request",
+        }),
+      });
+      const result = await resp.json().catch(() => ({}));
+      if (!resp.ok || !result?.success) {
+        throw new Error(result?.error || "Failed to process refund via Razorpay.");
+      }
+      setRefundFeedback({
+        type: "ok",
+        text: `Refund ${result.refundId} issued (INR ${(Number(result.amount || 0) / 100).toFixed(2)}).`,
+      });
+      setSelectedTicket((prev: any) => (prev ? { ...prev, status: "resolved" } : null));
+      setTickets((prev) => prev.map((t) => (t.id === selectedTicket.id ? { ...t, status: "resolved" } : t)));
+    } catch (err: any) {
+      setRefundFeedback({ type: "err", text: err?.message || "Failed to process refund." });
+    } finally {
+      setIsRefunding(false);
+    }
+  };
 
   const triggerFilePicker = (acceptType: 'all' | 'image' | 'video' | 'document') => {
     let accept = "*/*";
@@ -439,6 +493,14 @@ export default function AdminSupport() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  {selectedTicket.status !== 'resolved' && (
+                    <button
+                      onClick={() => openRefundDialog(selectedTicket)}
+                      className="px-3 py-1.5 text-[9px] font-bold bg-rose-600 hover:bg-rose-700 text-white rounded uppercase flex items-center gap-1.5 tracking-wider transition-colors"
+                    >
+                      <RotateCcw size={11} /> Issue Refund
+                    </button>
+                  )}
                   {selectedTicket.status !== 'resolved' ? (
                     <button
                       onClick={async () => {
@@ -642,6 +704,91 @@ export default function AdminSupport() {
           )}
         </div>
       </div>
+
+      {/* Razorpay Refund Modal */}
+      {refundModalOpen && selectedTicket && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !isRefunding && setRefundModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md bg-[#18181c] border border-white/10 rounded-xl p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-widest text-white flex items-center gap-2">
+                <RotateCcw size={14} className="text-rose-400" />
+                Issue Razorpay Refund
+              </h4>
+              <button
+                type="button"
+                disabled={isRefunding}
+                onClick={() => setRefundModalOpen(false)}
+                className="text-neutral-400 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="text-[11px] text-neutral-400 leading-relaxed">
+              Issues a full Razorpay refund, updates billing history to <span className="text-white font-semibold">refunded</span>, reverts the user to <span className="text-white font-semibold">Standard</span>, and resolves ticket #{selectedTicket.id.slice(0, 8)}.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                  Razorpay Payment ID (optional)
+                </label>
+                <input
+                  type="text"
+                  value={refundPaymentId}
+                  onChange={(e) => setRefundPaymentId(e.target.value)}
+                  placeholder="pay_... (leave blank to auto-detect)"
+                  className="w-full bg-[#111] border border-white/10 rounded px-3 py-2 text-xs text-white font-mono outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                  Reason
+                </label>
+                <input
+                  type="text"
+                  value={refundReasonInput}
+                  onChange={(e) => setRefundReasonInput(e.target.value)}
+                  className="w-full bg-[#111] border border-white/10 rounded px-3 py-2 text-xs text-white outline-none focus:border-blue-500"
+                />
+              </div>
+              {refundFeedback && (
+                <div
+                  className={`p-2.5 rounded text-[11px] border ${
+                    refundFeedback.type === "ok"
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                      : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                  }`}
+                >
+                  {refundFeedback.text}
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isRefunding}
+                onClick={() => setRefundModalOpen(false)}
+                className="px-3.5 py-2 rounded text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/10 text-neutral-300"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={isRefunding}
+                onClick={handleIssueRefund}
+                className="px-4 py-2 rounded text-[10px] font-bold uppercase tracking-wider bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white"
+              >
+                {isRefunding ? "Refunding..." : "Confirm & Issue Refund"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Lightbox Modal */}
       {lightboxMedia && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { 
   LifeBuoy, 
@@ -22,7 +22,7 @@ import {
   uploadSupportAttachment,
   ChatAttachment
 } from "@/utils/supportChat";
-import { Image as ImageIcon, Video, FileText, Download, X, Paperclip, Send } from "lucide-react";
+import { Image as ImageIcon, Video, FileText, Download, X, Paperclip, Send, RotateCcw, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +42,10 @@ export default function AdminSupport() {
   const [lightboxMedia, setLightboxMedia] = useState<ChatAttachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileAccept, setFileAccept] = useState<string>("*/*");
+  const [refundDialogOpen, setRefundDialogOpen] = useState(false);
+  const [refundPaymentId, setRefundPaymentId] = useState("");
+  const [refundReasonInput, setRefundReasonInput] = useState("Approved refund request from Admin Support");
+  const [isProcessingRefund, setIsProcessingRefund] = useState(false);
 
   const triggerFilePicker = (acceptType: 'all' | 'image' | 'video' | 'document') => {
     let accept = "*/*";
@@ -79,7 +83,7 @@ export default function AdminSupport() {
 
   const fetchTickets = async () => {
     setLoading(true);
-    let query = supabase.from('support_tickets').select('*, profiles(full_name, email)').order('created_at', { ascending: false });
+    const query = supabase.from('support_tickets').select('*, profiles(full_name, email)').order('created_at', { ascending: false });
     
     const { data } = await query;
     if (data) {
@@ -133,6 +137,56 @@ export default function AdminSupport() {
       toast.success("Ticket resolved");
       setSelectedTicket(null);
       fetchTickets();
+    }
+  };
+
+  const openRefundModalForTicket = (ticket: any) => {
+    const match = String(ticket?.description || '').match(/\b(pay_[A-Za-z0-9]+)\b/);
+    setRefundPaymentId(match ? match[1] : '');
+    setRefundReasonInput(ticket?.subject || 'Admin-approved Razorpay refund');
+    setRefundDialogOpen(true);
+  };
+
+  const handleIssueRazorpayRefund = async () => {
+    if (!selectedTicket) return;
+    setIsProcessingRefund(true);
+    const toastId = toast.loading("Issuing Razorpay refund...");
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        throw new Error("Admin session expired. Please sign in again.");
+      }
+
+      const resp = await fetch("/api/process-refund", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          paymentId: refundPaymentId.trim() || undefined,
+          ticketId: selectedTicket.id,
+          userId: selectedTicket.user_id,
+          reason: refundReasonInput.trim() || "Support refund request",
+        }),
+      });
+      const result = await resp.json().catch(() => ({}));
+      if (!resp.ok || !result?.success) {
+        throw new Error(result?.error || "Failed to process refund via Razorpay.");
+      }
+
+      toast.success(`Refund issued (${result.refundId})`, {
+        id: toastId,
+        description: `Amount INR ${(Number(result.amount || 0) / 100).toFixed(2)} refunded and user reverted to Standard.`,
+      });
+      setRefundDialogOpen(false);
+      setSelectedTicket((prev: any) => (prev ? { ...prev, status: 'resolved' } : null));
+      await openTicket(selectedTicket);
+      await fetchTickets();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to process refund.", { id: toastId });
+    } finally {
+      setIsProcessingRefund(false);
     }
   };
 
@@ -308,6 +362,15 @@ export default function AdminSupport() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  {selectedTicket.status !== 'resolved' && (
+                    <Button
+                      onClick={() => openRefundModalForTicket(selectedTicket)}
+                      size="sm"
+                      className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
+                    >
+                      <RotateCcw size={14} className="mr-1.5" /> Issue Refund
+                    </Button>
+                  )}
                   {selectedTicket.status !== 'resolved' ? (
                     <Button onClick={markResolved} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
                       <CheckCircle2 size={14} className="mr-1.5" /> Mark Resolved
@@ -460,6 +523,70 @@ export default function AdminSupport() {
               </div>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Razorpay Refund Confirmation Dialog */}
+      <Dialog open={refundDialogOpen} onOpenChange={(open) => !isProcessingRefund && setRefundDialogOpen(open)}>
+        <DialogContent className="max-w-md bg-slate-900 border-slate-800 text-white">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-white flex items-center gap-2">
+              <RotateCcw size={16} className="text-rose-400" />
+              Issue Razorpay Refund
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-xs">
+            <p className="text-slate-400 leading-relaxed">
+              This immediately issues a refund through Razorpay, updates billing history to <span className="text-white font-semibold">refunded</span>, reverts the user to the <span className="text-white font-semibold">Standard</span> tier, and resolves this ticket.
+            </p>
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                Razorpay Payment ID (optional if auto-detectable)
+              </label>
+              <Input
+                value={refundPaymentId}
+                onChange={(e) => setRefundPaymentId(e.target.value)}
+                placeholder="pay_... (leave blank to match latest captured payment)"
+                className="bg-slate-950 border-slate-800 text-white font-mono text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                Refund Reason / Audit Note
+              </label>
+              <Input
+                value={refundReasonInput}
+                onChange={(e) => setRefundReasonInput(e.target.value)}
+                placeholder="Reason logged in Razorpay notes"
+                className="bg-slate-950 border-slate-800 text-white text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isProcessingRefund}
+                onClick={() => setRefundDialogOpen(false)}
+                className="border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={isProcessingRefund}
+                onClick={handleIssueRazorpayRefund}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
+              >
+                {isProcessingRefund ? (
+                  <>
+                    <Loader2 size={14} className="mr-1.5 animate-spin" /> Refunding...
+                  </>
+                ) : (
+                  'Confirm & Issue Refund'
+                )}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 

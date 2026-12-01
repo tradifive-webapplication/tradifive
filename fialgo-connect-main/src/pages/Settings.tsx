@@ -469,7 +469,10 @@ export default function Settings() {
             switching_plan: 'Switching or downgrading plan',
             other: 'Other billing request',
          };
-         const latestInv = billingHistory?.[0];
+         const latestInv =
+            billingHistory?.find(
+               (inv: any) => inv?.status === 'paid' && String(inv?.stripe_payment_id || '').startsWith('pay_')
+            ) || billingHistory?.[0];
          const planName = activePlan === 'elite' ? 'Elite Plan' : activePlan === 'pro' ? 'Pro Plan' : 'Standard Plan';
          const subject = `[Refund Request] ${planName} (${billingInterval === 'annually' ? 'Annual' : 'Monthly'})`;
          const description = [
@@ -477,7 +480,12 @@ export default function Settings() {
             `Active Plan: ${planName}`,
             `Billing Cycle: ${billingInterval}`,
             appliedCoupon ? `Coupon Code: ${appliedCoupon.code} (${appliedCoupon.percentOff}% off)` : '',
-            latestInv ? `Latest Payment: INR ${Number(latestInv.amount || 0).toFixed(2)} on ${new Date(latestInv.created_at).toLocaleDateString('en-IN')}` : 'Latest Payment: None recorded',
+            latestInv
+               ? `Latest Payment: INR ${Number(latestInv.amount || 0).toFixed(2)} on ${new Date(latestInv.created_at).toLocaleDateString('en-IN')}`
+               : 'Latest Payment: None recorded',
+            latestInv?.stripe_payment_id && String(latestInv.stripe_payment_id).startsWith('pay_')
+               ? `Payment ID: ${latestInv.stripe_payment_id}`
+               : '',
             refundNotes.trim() ? `\nDetails:\n${refundNotes.trim()}` : '',
          ].filter(Boolean).join('\n');
 
