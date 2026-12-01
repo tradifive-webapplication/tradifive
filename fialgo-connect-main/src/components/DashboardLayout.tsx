@@ -508,8 +508,11 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
 
   const lastSegment = displaySegments[displaySegments.length - 1] || "dashboard";
 
-  // Format string utility: capitalize and replace hyphens with spaces
+  // Format string utility: capitalize and replace hyphens with spaces (never expose raw UUIDs)
   const formatSegment = (str: string) => {
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str.trim())) {
+      return 'Details';
+    }
     const lower = str.toLowerCase();
     if (lower === 'ai-coach') return 'AI Coach';
     if (lower === 'risk-guard') return 'Risk Guard';
@@ -544,8 +547,8 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
     return formatSegment(lastSegment);
   };
 
-  const title = formatSegment(lastSegment);
   const desktopPageName = resolveDesktopPageName();
+  const title = desktopPageName;
 
   const getCategoryName = (pathname: string) => {
     if (pathname.startsWith('/fialgo') || pathname.startsWith('/auto-trade') || pathname.startsWith('/strategy-builder') || pathname.startsWith('/weekly-settlements')) return 'AutoTrade';
@@ -649,7 +652,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                     >
                       <ChevronLeft size={16} />
                     </button>
-                    <span className="text-[15px] font-semibold text-slate-900 dark:text-white capitalize">
+                    <span className="text-[15px] font-semibold text-slate-900 dark:text-white truncate max-w-[140px] sm:max-w-xs">
                       {breadcrumbs && breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1].label : title}
                     </span>
                   </>

@@ -689,12 +689,12 @@ export default function PostDetail() {
   }, {} as Record<string, Comment[]>);
 
   return (
-    <DashboardLayout noScroll noPadding>
+    <DashboardLayout noScroll noPadding breadcrumbs={[{ label: "Home", path: "/home" }, { label: "Post" }]}>
       <div className="w-full h-full flex flex-col items-center min-h-0 bg-white dark:bg-[#121212]">
         {/* Flat Post Stream — Sits directly inside the single global DashboardLayout surface */}
         <div className="w-full max-w-[680px] flex-1 min-h-0 flex flex-col overflow-hidden font-sans text-slate-900 dark:text-slate-100">
-          {/* Header: Circular Back (<) + "Post" */}
-          <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-slate-200/85 dark:border-white/[0.09] shrink-0 bg-white dark:bg-[#121212]">
+          {/* Desktop Header: Circular Back (<) + "Post" (mobile uses DashboardLayout top bar) */}
+          <div className="hidden md:flex items-center justify-between px-4 sm:px-5 py-3 border-b border-slate-200/85 dark:border-white/[0.09] shrink-0 bg-white dark:bg-[#121212]">
             <div className="flex items-center gap-3">
               <button
                 type="button"
