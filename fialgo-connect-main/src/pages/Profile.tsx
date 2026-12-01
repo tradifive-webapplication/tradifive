@@ -221,6 +221,8 @@ export default function Profile() {
   const [loadingBookmarks, setLoadingBookmarks] = useState(true);
   const [postsPage, setPostsPage] = useState(0);
   const [bookmarksPage, setBookmarksPage] = useState(0);
+  const [hasMorePosts, setHasMorePosts] = useState(false);
+  const [hasMoreBookmarks, setHasMoreBookmarks] = useState(false);
   const [activeTab, setActiveTab] = useState<string>("All");
   const avatarUploadRef = useRef<HTMLInputElement>(null);
   const bannerUploadRef = useRef<HTMLInputElement>(null);
@@ -670,6 +672,7 @@ export default function Profile() {
       ]);
 
       if (!postsRes.error && postsRes.data) {
+        setHasMorePosts(postsRes.data.length === 15);
         const postIds = postsRes.data.map((p: any) => p.id).filter(Boolean);
         const actualLikesMap: Record<string, number> = {};
         if (postIds.length > 0) {
@@ -1020,6 +1023,7 @@ export default function Profile() {
         .range(page * 15, (page + 1) * 15 - 1);
 
       if (bookmarksRes && !bookmarksRes.error && bookmarksRes.data) {
+        setHasMoreBookmarks(bookmarksRes.data.length === 15);
         const bookmarkMap = JSON.parse(localStorage.getItem("fialgo_local_bookmarks") || "{}");
         bookmarksRes.data.forEach((b: any) => { bookmarkMap[b.post_id] = true; });
         setBookmarkedPosts(bookmarkMap);
@@ -2006,7 +2010,7 @@ export default function Profile() {
                             />
                           );
                         })}
-                        {savedPosts.length > 0 && (
+                        {hasMoreBookmarks && savedPosts.length > 0 && (
                           <div className="flex justify-center py-5">
                             <button
                               type="button"
@@ -2058,7 +2062,7 @@ export default function Profile() {
                     })
                   )}
                   
-                  {filteredPosts.length > 0 && activeTab !== "Trades" && activeTab !== "Achievements" && activeTab !== "Saved" && activeTab !== "Reposts" && (
+                  {hasMorePosts && filteredPosts.length > 0 && activeTab !== "Trades" && activeTab !== "Achievements" && activeTab !== "Saved" && activeTab !== "Reposts" && (
                     <div className="flex justify-center py-5">
                       <button
                         type="button"
