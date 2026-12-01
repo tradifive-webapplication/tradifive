@@ -104,9 +104,14 @@ export default function Upgrade() {
           toast.success(`${planLabel} Plan payment verified & activated!`);
           setProcessingPlan(null);
           const qp = new URLSearchParams({ tab: 'subscription', upgraded: targetPlan });
+          if (billingInterval) qp.set('interval', billingInterval);
           if (res?.razorpay_payment_id) qp.set('payment_id', res.razorpay_payment_id);
           if (res?.razorpay_order_id) qp.set('order_id', res.razorpay_order_id);
           if (res?.fulfillment?.amountInr) qp.set('amount', String(res.fulfillment.amountInr));
+          if (activeCoupon?.code) {
+            qp.set('coupon', activeCoupon.code);
+            qp.set('discount', String(activeCoupon.percentOff));
+          }
           navigate(`/settings?${qp.toString()}`);
         },
         onError: () => {

@@ -24,6 +24,8 @@ import { applyThemeWithTransition } from '@/utils/themeTransition';
 import { getGamificationState, saveGamificationState } from '@/utils/gamification';
 import { validateUsername } from '@/utils/usernameValidation';
 import { PricingCards } from '@/components/PricingCards';
+import { SubscriptionReceiptModal, type SubscriptionReceiptInfo } from '@/components/SubscriptionReceiptModal';
+import { downloadBillingInvoicePdf } from '@/utils/billingInvoicePdf';
 import { initiateRazorpayCheckout } from '@/lib/razorpay';
 import {
    readStoredCoupon,
@@ -240,6 +242,9 @@ export default function Settings() {
          const amtNum = Number(searchParams.get('amount') || 0);
          const pid = searchParams.get('payment_id') || '';
          const oid = searchParams.get('order_id') || '';
+         const intervalParam = searchParams.get('interval') === 'annually' ? 'annually' : 'monthly';
+         const couponParam = searchParams.get('coupon') || undefined;
+         const discountNum = Number(searchParams.get('discount') || 0);
          const creditsCap = upgradedParam === 'elite' ? 150 : 50;
          setPaymentReceipt({
             plan: upgradedParam,
@@ -247,6 +252,9 @@ export default function Settings() {
             paymentId: pid || undefined,
             orderId: oid || undefined,
             creditsMax: creditsCap,
+            billingInterval: intervalParam,
+            couponCode: couponParam || null,
+            discountPercent: Number.isFinite(discountNum) && discountNum > 0 ? discountNum : null,
          });
          navigate('/settings?tab=subscription', { replace: true });
       }
@@ -291,14 +299,7 @@ export default function Settings() {
    const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
    const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(() => readStoredCoupon());
    const [showRefundModal, setShowRefundModal] = useState(false);
-   const [paymentReceipt, setPaymentReceipt] = useState<{
-      plan: 'pro' | 'elite';
-      amountInr?: number;
-      paymentId?: string;
-      orderId?: string;
-      creditsMax?: number;
-      nextBillingAt?: string;
-   } | null>(null);
+   const [paymentReceipt, setPaymentReceipt] = useState<SubscriptionReceiptInfo | null>(null);
    const [isReconcilingPayment, setIsReconcilingPayment] = useState(false);
    const [refundReason, setRefundReason] = useState<'accidental_charge' | 'not_using' | 'billing_issue' | 'switching_plan' | 'other'>('accidental_charge');
    const [refundNotes, setRefundNotes] = useState('');
@@ -615,6 +616,9 @@ export default function Settings() {
          orderId: fulfillment?.orderId,
          creditsMax: newMax,
          nextBillingAt: nextBilling,
+         billingInterval: fulfillment?.billingInterval || billingInterval,
+         couponCode: appliedCoupon?.code || null,
+         discountPercent: appliedCoupon?.percentOff || null,
       });
       toast.success(`Payment verified · ${newPlan === 'pro' ? 'Pro Plan' : 'Elite Plan'} Activated!`, {
          description: appliedCoupon
@@ -4249,30 +4253,48 @@ export default function Settings() {
                               ₹{Number(inv.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                               <button
                                  type="button"
-                                 className="text-slate-500 hover:text-slate-900 dark:hover:text-white font-medium cursor-pointer hover:underline text-xs"
-                                 onClick={() => {
-                                    const receiptLines = [
-                                       `TRADIFIVE BILLING RECEIPT`,
-                                       `Receipt ID: #${String(inv.id || idx).slice(0, 12)}`,
-                                       `Date: ${inv.created_at ? new Date(inv.created_at).toLocaleString('en-IN') : 'Recent'}`,
-                                       `Plan: ${String(inv.plan || 'starter').toUpperCase()}`,
-                                       `Status: ${String(inv.status || 'paid').toUpperCase()}`,
-                                       `Amount: INR ${Number(inv.amount || 0).toFixed(2)}`,
-                                       inv.stripe_payment_id ? `Reference: ${inv.stripe_payment_id}` : '',
-                                    ].filter(Boolean).join('\n');
-                                    const blob = new Blob([receiptLines], { type: 'text/plain;charset=utf-8' });
-                                    const url = URL.createObjectURL(blob);
-                                    const a = document.createElement('a');
-                                    a.href = url;
-                                    a.download = `tradifive_receipt_${String(inv.id || idx).slice(0, 8)}.txt`;
-                                    document.body.appendChild(a);
-                                    a.click();
-                                    document.body.removeChild(a);
-                                    URL.revokeObjectURL(url);
-                                    toast.success(`Receipt #${String(inv.id || idx).slice(0, 8)} downloaded`);
+                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 text-slate-600 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-white/[0.06] font-medium cursor-pointer text-[11px] transition-colors"
+                                 onClick={async () => {
+                                    try {
+                                       const customerFullName =
+                                          profile?.display_name ||
+                                          profile?.name ||
+                                          [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') ||
+                                          null;
+                                       const { invoiceNumber } = await downloadBillingInvoicePdf({
+                                          invoiceId: String(inv.id || idx),
+                                          plan: String(inv.plan || 'starter'),
+                                          status: String(inv.status || 'paid'),
+                                          amountInr: Number(inv.amount || 0),
+                                          currency: inv.currency || 'INR',
+                                          billingInterval:
+                                             inv.billing_interval ||
+                                             (Number(inv.amount || 0) >= 10000 ? 'annually' : 'monthly'),
+                                          createdAt: inv.created_at || new Date(),
+                                          nextBillingAt: inv.period_end || null,
+                                          paymentId: inv.stripe_payment_id || null,
+                                          orderId: inv.stripe_invoice_id || inv.order_id || null,
+                                          paymentMethod:
+                                             Number(inv.amount || 0) > 0
+                                                ? 'Razorpay Secure Checkout'
+                                                : 'TradiFive Billing',
+                                          customerName: customerFullName,
+                                          customerUsername: profile?.username || null,
+                                          customerEmail: profile?.email || null,
+                                          customerUserId:
+                                             inv.user_id ||
+                                             localStorage.getItem('tradifive_cached_user_id') ||
+                                             null,
+                                       });
+                                       toast.success(`Invoice ${invoiceNumber} downloaded (PDF)`);
+                                    } catch (err: any) {
+                                       console.error('Failed to generate invoice PDF:', err);
+                                       toast.error(err?.message || 'Failed to generate PDF invoice');
+                                    }
                                  }}
                               >
-                                 Invoice
+                                 <Download size={11} />
+                                 PDF
                               </button>
                            </span>
                         </div>
@@ -4906,71 +4928,21 @@ export default function Settings() {
            </DialogContent>
          </Dialog>
 
-         {/* Verified Payment Confirmation Modal */}
-         <Dialog open={Boolean(paymentReceipt)} onOpenChange={(open) => !open && setPaymentReceipt(null)}>
-           <DialogContent className="sm:max-w-[440px] bg-white dark:bg-[#1B1B20] border border-slate-200/80 dark:border-white/10 rounded-[24px] p-7">
-             <DialogHeader>
-               <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2">
-                 <CheckCircle size={24} />
-               </div>
-               <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">
-                 Payment Confirmed · {paymentReceipt?.plan === 'elite' ? 'Elite Plan' : 'Pro Plan'} Active
-               </DialogTitle>
-               <DialogDescription className="text-slate-500 dark:text-slate-400 text-[13px] leading-relaxed mt-1">
-                 Your payment has been verified with Razorpay and your subscription is now active on your TradiFive account.
-               </DialogDescription>
-             </DialogHeader>
-             {paymentReceipt && (
-               <div className="mt-2 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/10 p-4 space-y-2 text-xs">
-                 <div className="flex items-center justify-between">
-                   <span className="text-slate-500 dark:text-neutral-400">Active Plan</span>
-                   <span className="font-bold text-slate-900 dark:text-white">
-                     {paymentReceipt.plan === 'elite' ? 'Elite Plan' : 'Pro Plan'}
-                   </span>
-                 </div>
-                 {typeof paymentReceipt.amountInr === 'number' && paymentReceipt.amountInr > 0 && (
-                   <div className="flex items-center justify-between">
-                     <span className="text-slate-500 dark:text-neutral-400">Amount Paid</span>
-                     <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                       ₹{paymentReceipt.amountInr.toLocaleString('en-IN')}
-                     </span>
-                   </div>
-                 )}
-                 <div className="flex items-center justify-between">
-                   <span className="text-slate-500 dark:text-neutral-400">Daily AI Credits</span>
-                   <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                     {paymentReceipt.creditsMax || (paymentReceipt.plan === 'elite' ? 150 : 50)} credits / day
-                   </span>
-                 </div>
-                 {paymentReceipt.paymentId && (
-                   <div className="flex items-center justify-between gap-3">
-                     <span className="text-slate-500 dark:text-neutral-400">Payment ID</span>
-                     <span className="font-mono text-[11px] text-slate-700 dark:text-neutral-300 truncate">
-                       {paymentReceipt.paymentId}
-                     </span>
-                   </div>
-                 )}
-                 {paymentReceipt.nextBillingAt && (
-                   <div className="flex items-center justify-between">
-                     <span className="text-slate-500 dark:text-neutral-400">Next Renewal</span>
-                     <span className="font-semibold text-slate-800 dark:text-neutral-200">
-                       {new Date(paymentReceipt.nextBillingAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                     </span>
-                   </div>
-                 )}
-               </div>
-             )}
-             <DialogFooter className="mt-5">
-               <button
-                 type="button"
-                 onClick={() => setPaymentReceipt(null)}
-                 className="w-full h-10 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs cursor-pointer hover:opacity-90 transition-opacity"
-               >
-                 Done · Continue to TradiFive
-               </button>
-             </DialogFooter>
-           </DialogContent>
-         </Dialog>
+         {/* Verified Payment Confirmation & PDF Receipt Modal */}
+         <SubscriptionReceiptModal
+           receipt={paymentReceipt}
+           onClose={() => setPaymentReceipt(null)}
+           customer={{
+             name:
+               profile?.display_name ||
+               profile?.name ||
+               [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') ||
+               null,
+             username: profile?.username || null,
+             email: profile?.email || null,
+             userId: localStorage.getItem('tradifive_cached_user_id') || null,
+           }}
+         />
 
          {/* Refund Request Modal */}
          <Dialog open={showRefundModal} onOpenChange={(open) => !open && setShowRefundModal(false)}>
