@@ -23,6 +23,33 @@ export function extractBrokerDisplayName(serverName: string): string {
   return prefix || 'MT5';
 }
 
+async function resolveCanonicalMt5Server(rawServer: string, metaApiToken: string): Promise<string> {
+  const clean = String(rawServer || '').trim();
+  if (!clean) return clean;
+  try {
+    const searchUrl = `https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai/known-mt-servers/5/search?query=${encodeURIComponent(clean)}`;
+    const res = await fetch(searchUrl, {
+      headers: { 'auth-token': metaApiToken },
+    });
+    if (!res.ok) return clean;
+    const data = await res.json().catch(() => null);
+    if (data && typeof data === 'object') {
+      const targetLower = clean.toLowerCase();
+      for (const servers of Object.values(data)) {
+        if (Array.isArray(servers)) {
+          const exactCaseInsensitive = servers.find(
+            (s) => typeof s === 'string' && s.toLowerCase() === targetLower
+          );
+          if (exactCaseInsensitive) return String(exactCaseInsensitive);
+        }
+      }
+    }
+  } catch {
+    // Fallback to user-entered server name
+  }
+  return clean;
+}
+
 function formatMetaApiError(raw: any, fallback: string): string {
   const msg = String(raw?.message || raw?.error || '').trim();
   if (!msg) return fallback;
@@ -146,14 +173,16 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     // Standard Deploy / Connect flow
     const accountNumber = String(body?.accountNumber || '').trim();
     const masterPassword = String(body?.masterPassword || '').trim();
-    const brokerServer = String(body?.brokerServer || '').trim();
+    const rawBrokerServer = String(body?.brokerServer || '').trim();
     const purpose = String(body?.purpose || 'risk_journal').trim() || 'risk_journal';
 
-    if (!accountNumber || !masterPassword || !brokerServer) {
+    if (!accountNumber || !masterPassword || !rawBrokerServer) {
       return sendJson(res, 400, {
         error: 'Missing required credentials. Please provide Account Number, Master Password, and Broker Server.',
       });
     }
+
+    const brokerServer = await resolveCanonicalMt5Server(rawBrokerServer, metaApiToken);
 
     // 1. Server-side subscription & slot entitlement verification
     const [{ data: profileRow }, { data: connectedRows }] = await Promise.all([
