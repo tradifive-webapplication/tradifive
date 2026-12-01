@@ -4180,19 +4180,8 @@ export default function Settings() {
                   </div>
                </div>
 
-               <div className="pt-2 border-t border-slate-100 dark:border-white/5 text-[11.5px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5">
-                     <ArrowUpRight size={13} className="text-slate-400" /> Switch, upgrade, downgrade, or cancel below
-                  </span>
-                  <button
-                     type="button"
-                     onClick={handleReconcileRecentPayment}
-                     disabled={isReconcilingPayment}
-                     className="inline-flex items-center gap-1.5 font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50"
-                  >
-                     <RefreshCw size={12} className={isReconcilingPayment ? 'animate-spin' : ''} />
-                     {isReconcilingPayment ? 'Verifying...' : 'Already paid? Verify purchase'}
-                  </button>
+               <div className="pt-2 border-t border-slate-100 dark:border-white/5 text-[11.5px] text-slate-500 flex items-center gap-1.5">
+                  <ArrowUpRight size={13} className="text-slate-400" /> Switch, upgrade, downgrade, or cancel below
                </div>
             </div>
 
