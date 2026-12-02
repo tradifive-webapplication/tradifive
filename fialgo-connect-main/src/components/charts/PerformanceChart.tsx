@@ -179,18 +179,20 @@ export default function PerformanceChart({
         >
           <defs>
             <linearGradient id="tfEquityProfit" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.22} />
-              <stop offset="65%" stopColor={strokeColor} stopOpacity={0.06} />
-              <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
+              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.5} />
+              <stop offset="45%" stopColor={strokeColor} stopOpacity={0.25} />
+              <stop offset="80%" stopColor={strokeColor} stopOpacity={0.08} />
+              <stop offset="100%" stopColor={strokeColor} stopOpacity={0.01} />
             </linearGradient>
             <linearGradient id="tfEquityLoss" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.22} />
-              <stop offset="65%" stopColor={strokeColor} stopOpacity={0.06} />
-              <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
+              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.5} />
+              <stop offset="45%" stopColor={strokeColor} stopOpacity={0.25} />
+              <stop offset="80%" stopColor={strokeColor} stopOpacity={0.08} />
+              <stop offset="100%" stopColor={strokeColor} stopOpacity={0.01} />
             </linearGradient>
             <linearGradient id="tfEquityFlat" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.14} />
-              <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
+              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.26} />
+              <stop offset="100%" stopColor={strokeColor} stopOpacity={0.01} />
             </linearGradient>
           </defs>
 

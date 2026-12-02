@@ -1734,9 +1734,9 @@ export default function Rewards() {
                 >
                   <defs>
                     <linearGradient id="tfDisciplineGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={accentHex} stopOpacity={0.25} />
-                      <stop offset="85%" stopColor={accentHex} stopOpacity={0.04} />
-                      <stop offset="100%" stopColor={accentHex} stopOpacity={0} />
+                      <stop offset="0%" stopColor={accentHex} stopOpacity={0.48} />
+                      <stop offset="55%" stopColor={accentHex} stopOpacity={0.2} />
+                      <stop offset="100%" stopColor={accentHex} stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
 

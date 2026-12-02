@@ -1120,9 +1120,9 @@ export default function DailyJournalModal({ isOpen, onClose, date, trades, accou
                               >
                                 <defs>
                                   <linearGradient id="modalPnlGrad" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor={intradayStroke} stopOpacity={0.24} />
-                                    <stop offset="70%" stopColor={intradayStroke} stopOpacity={0.05} />
-                                    <stop offset="100%" stopColor={intradayStroke} stopOpacity={0} />
+                                    <stop offset="0%" stopColor={intradayStroke} stopOpacity={0.48} />
+                                    <stop offset="50%" stopColor={intradayStroke} stopOpacity={0.22} />
+                                    <stop offset="100%" stopColor={intradayStroke} stopOpacity={0.02} />
                                   </linearGradient>
                                 </defs>
                                 <CartesianGrid

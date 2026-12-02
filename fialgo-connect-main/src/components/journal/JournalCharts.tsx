@@ -639,9 +639,10 @@ export default function JournalCharts({
               >
                 <defs>
                   <linearGradient id="tfCumPnlGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={chartColor} stopOpacity={0.22} />
-                    <stop offset="65%" stopColor={chartColor} stopOpacity={0.05} />
-                    <stop offset="100%" stopColor={chartColor} stopOpacity={0} />
+                    <stop offset="0%" stopColor={chartColor} stopOpacity={0.54} />
+                    <stop offset="45%" stopColor={chartColor} stopOpacity={0.28} />
+                    <stop offset="80%" stopColor={chartColor} stopOpacity={0.09} />
+                    <stop offset="100%" stopColor={chartColor} stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
@@ -979,13 +980,14 @@ export default function JournalCharts({
               >
                 <defs>
                   <linearGradient id="tfBalGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={profitColor} stopOpacity={0.24} />
-                    <stop offset="65%" stopColor={profitColor} stopOpacity={0.06} />
-                    <stop offset="100%" stopColor={profitColor} stopOpacity={0} />
+                    <stop offset="0%" stopColor={profitColor} stopOpacity={0.52} />
+                    <stop offset="45%" stopColor={profitColor} stopOpacity={0.26} />
+                    <stop offset="80%" stopColor={profitColor} stopOpacity={0.08} />
+                    <stop offset="100%" stopColor={profitColor} stopOpacity={0.01} />
                   </linearGradient>
                   <linearGradient id="tfNetCapGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2563EB" stopOpacity={0.12} />
-                    <stop offset="100%" stopColor="#2563EB" stopOpacity={0} />
+                    <stop offset="0%" stopColor="#2563EB" stopOpacity={0.22} />
+                    <stop offset="100%" stopColor="#2563EB" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
@@ -1155,9 +1157,10 @@ export default function JournalCharts({
               >
                 <defs>
                   <linearGradient id="tfDdGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={chartColor} stopOpacity={0.22} />
-                    <stop offset="65%" stopColor={chartColor} stopOpacity={0.05} />
-                    <stop offset="100%" stopColor={chartColor} stopOpacity={0} />
+                    <stop offset="0%" stopColor={chartColor} stopOpacity={0.52} />
+                    <stop offset="45%" stopColor={chartColor} stopOpacity={0.26} />
+                    <stop offset="80%" stopColor={chartColor} stopOpacity={0.08} />
+                    <stop offset="100%" stopColor={chartColor} stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
