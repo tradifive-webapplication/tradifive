@@ -229,8 +229,8 @@ function WinLossBar({
   const displayWin = total > 0 ? avgWin : 0;
   const displayLoss = total > 0 ? Math.abs(avgLoss) : 0;
   return (
-    <div className="space-y-1.5 w-full max-w-[88px] sm:max-w-[108px] shrink-0">
-      <div className="flex h-[5px] rounded-full overflow-hidden bg-slate-100 dark:bg-white/[0.08]">
+    <div className="space-y-1.5 w-full max-w-[96px] sm:max-w-[116px] shrink-0">
+      <div className="flex h-[6px] rounded-full overflow-hidden bg-slate-100 dark:bg-white/[0.08]">
         <motion.div
           className="rounded-l-full" style={{ backgroundColor: profitColor || "#10B981" }}
           initial={{ width: 0 }}
@@ -238,13 +238,13 @@ function WinLossBar({
           transition={{ duration: 0.95, delay: 0.14, ease: EXPO_OUT }}
         />
         <motion.div
-          className="rounded-r-full bg-rose-400"
+          className="rounded-r-full bg-rose-500"
           initial={{ width: 0 }}
           animate={{ width: `${100 - winW}%` }}
           transition={{ duration: 0.95, delay: 0.2, ease: EXPO_OUT }}
         />
       </div>
-      <div className="flex justify-between text-[8.5px] sm:text-[9px] font-semibold tabular-nums">
+      <div className="flex justify-between gap-1 text-[9.5px] sm:text-[10px] font-semibold tabular-nums">
         <span
           className={`${tradingTheme ? tradingTheme.profitText : "text-emerald-600 dark:text-emerald-400"} transition-[filter,opacity] duration-200 ${
             hideBalance || percentageOnly ? "blur-[4px] select-none opacity-60" : ""
@@ -570,7 +570,7 @@ export default function JournalMetrics({
               </p>
               <MetricTooltip content="Your current drawdown risk level alongside total executed wins and losses." />
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 min-h-[52px]">
               <div className="min-w-0">
                 <h3
                   className={`text-[20px] sm:text-[22px] font-bold tracking-tight leading-none tabular-nums ${
@@ -642,7 +642,7 @@ export default function JournalMetrics({
           </p>
           <MetricTooltip content="The average profit of your winning trades compared to the average loss of your losing trades." />
         </div>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 min-h-[52px]">
           <h3 className="text-[20px] sm:text-[22px] font-bold text-slate-900 dark:text-white tracking-tight leading-none tabular-nums">
             <AnimatedNumber
               value={avgWinLossRatio > 0 ? avgWinLossRatio : 0}
