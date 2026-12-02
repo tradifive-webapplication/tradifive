@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   computeOpenRiskPct,
   computeTradingMetrics,
+  isCashflowRecord,
   isClosedTrade,
   isOpenPosition,
   resolveTradeDirection,
@@ -10,19 +11,28 @@ import {
 } from '@/lib/tradingMetrics';
 
 describe('tradingMetrics', () => {
-  it('distinguishes closed trades, open positions, pending orders, and discipline holds', () => {
+  it('distinguishes closed trades, open positions, pending orders, cashflows, and discipline holds', () => {
     const openTrade = { id: '1', symbol: 'XAUUSD', profit: 50, closed_at: null, is_pending: false };
     const pendingOrder = { id: '2', symbol: 'EURUSD', profit: 0, closed_at: null, is_pending: true };
     const noTradeHold = { id: '3', symbol: 'DISCIPLINE_HOLD', profit: 0, closed_at: '2026-12-01T12:00:00Z' };
+    const cashflowDeposit = { id: 'cf-1', symbol: 'DEPOSIT', profit: 4852.98, closed_at: '2026-11-23T15:39:11Z', status: 'cashflow' };
+    const cashflowWithdrawal = { id: 'cf-2', symbol: 'WITHDRAWAL', profit: -67.42, closed_at: '2026-11-27T15:14:40Z', status: 'cashflow' };
     const closedTrade = { id: '4', symbol: 'GBPUSD', profit: 120, closed_at: '2026-12-01T14:00:00Z' };
+
+    expect(isCashflowRecord(cashflowDeposit)).toBe(true);
+    expect(isCashflowRecord(cashflowWithdrawal)).toBe(true);
+    expect(isCashflowRecord(closedTrade)).toBe(false);
 
     expect(isClosedTrade(openTrade)).toBe(false);
     expect(isClosedTrade(pendingOrder)).toBe(false);
     expect(isClosedTrade(noTradeHold)).toBe(false);
+    expect(isClosedTrade(cashflowDeposit)).toBe(false);
+    expect(isClosedTrade(cashflowWithdrawal)).toBe(false);
     expect(isClosedTrade(closedTrade)).toBe(true);
 
     expect(isOpenPosition(openTrade)).toBe(true);
     expect(isOpenPosition(pendingOrder)).toBe(false);
+    expect(isOpenPosition(cashflowDeposit)).toBe(false);
     expect(isOpenPosition(closedTrade)).toBe(false);
   });
 

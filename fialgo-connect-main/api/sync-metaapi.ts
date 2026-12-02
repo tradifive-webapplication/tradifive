@@ -344,9 +344,9 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           });
         }
 
-        // 4. Fetch recent closed history deals (30 days)
+        // 4. Fetch recent closed history & balance cashflow deals (90 days)
         const endIso = new Date().toISOString();
-        const startIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+        const startIso = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
         let dealsRes = await fetchJsonSafe(
           `${clientBase}/users/current/accounts/${metaAccountId}/history-deals/time/${encodeURIComponent(startIso)}/${encodeURIComponent(endIso)}`,
           metaApiToken
@@ -372,6 +372,37 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
         const entryAppliedPositions = new Set<string>();
         for (const deal of deals) {
+          if (deal.type === 'DEAL_TYPE_BALANCE' || deal.type === 'DEAL_TYPE_CREDIT') {
+            const amount = Number(deal.profit ?? 0);
+            if (!Number.isFinite(amount) || amount === 0) continue;
+            const dealId = String(deal.id || deal.time || '').trim();
+            if (!dealId) continue;
+            const isDeposit = amount > 0;
+            tradeRowsToUpsert.push({
+              user_id: auth.user.id,
+              ticket: `cashflow:${dealId}`,
+              symbol: isDeposit ? 'DEPOSIT' : 'WITHDRAWAL',
+              profit: Number(amount.toFixed(2)),
+              trade_type: isDeposit ? 'DEPOSIT' : 'WITHDRAWAL',
+              lot_size: 0,
+              open_price: null,
+              entry_price: null,
+              close_price: null,
+              exit_price: null,
+              stop_loss: null,
+              take_profit: null,
+              commission: 0,
+              swap: 0,
+              opened_at: deal.time || new Date().toISOString(),
+              closed_at: deal.time || new Date().toISOString(),
+              is_pending: false,
+              status: 'cashflow',
+              source: 'metaapi_cashflow',
+              notes: String(deal.brokerComment || deal.comment || '').slice(0, 240) || null,
+            });
+            continue;
+          }
+
           if (deal.entryType !== 'DEAL_ENTRY_OUT') continue;
           const posId = deal.positionId ? String(deal.positionId) : '';
           const dealId = deal.id ? String(deal.id) : '';
@@ -513,23 +544,26 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             if (insertErr) {
               console.error('MetaAPI trade insert error:', insertErr);
             } else if (hasServiceRole && admin) {
-              const latestTrade = toInsert[toInsert.length - 1];
-              const isClosed = Boolean(latestTrade.closed_at);
-              const pnl = Number(latestTrade.profit ?? 0);
-              const pnlLabel = isClosed ? ` (${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)})` : '';
-              await dispatchUserAlert(admin, {
-                userId: auth.user.id,
-                category: 'trade',
-                title: isClosed
-                  ? `Trade Closed: ${latestTrade.symbol || 'MT5'}${pnlLabel}`
-                  : `New Position: ${latestTrade.symbol || 'MT5'} ${String(latestTrade.trade_type || '').toUpperCase()}`,
-                message:
-                  toInsert.length > 1
-                    ? `${toInsert.length} new MT5 executions synced to your journal.`
-                    : `${String(latestTrade.trade_type || 'Trade').toUpperCase()} ${latestTrade.lot_size ?? ''} lots on ${latestTrade.symbol || 'MT5'}${pnlLabel}.`,
-                url: '/journal',
-                tag: `trade-${latestTrade.ticket || Date.now()}`,
-              }).catch(() => {});
+              const executionInserts = toInsert.filter((r) => r.status !== 'cashflow');
+              const latestTrade = executionInserts[executionInserts.length - 1];
+              if (latestTrade) {
+                const isClosed = Boolean(latestTrade.closed_at);
+                const pnl = Number(latestTrade.profit ?? 0);
+                const pnlLabel = isClosed ? ` (${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)})` : '';
+                await dispatchUserAlert(admin, {
+                  userId: auth.user.id,
+                  category: 'trade',
+                  title: isClosed
+                    ? `Trade Closed: ${latestTrade.symbol || 'MT5'}${pnlLabel}`
+                    : `New Position: ${latestTrade.symbol || 'MT5'} ${String(latestTrade.trade_type || '').toUpperCase()}`,
+                  message:
+                    executionInserts.length > 1
+                      ? `${executionInserts.length} new MT5 executions synced to your journal.`
+                      : `${String(latestTrade.trade_type || 'Trade').toUpperCase()} ${latestTrade.lot_size ?? ''} lots on ${latestTrade.symbol || 'MT5'}${pnlLabel}.`,
+                  url: '/journal',
+                  tag: `trade-${latestTrade.ticket || Date.now()}`,
+                }).catch(() => {});
+              }
             }
           }
         }

@@ -298,6 +298,7 @@ export default function JournalCharts({
 }) {
   const {
     recentTrades: rawRecentTrades,
+    cashflows: rawCashflows,
     balance: rawBalance,
     loading: dataLoading,
   } = useDashboardData();
@@ -305,6 +306,7 @@ export default function JournalCharts({
   const navigate = useNavigate();
 
   const recentTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
+  const cashflows = demoData ? [] : rawCashflows || [];
   const initialBalance = demoData ? demoData.balance : rawBalance || 0;
 
   const {
@@ -335,25 +337,49 @@ export default function JournalCharts({
   const dynamicTooltipStyle = useMemo(() => {
     if (isDark) {
       return {
-        backgroundColor: "#141417",
-        border: "1px solid rgba(255, 255, 255, 0.1)",
-        borderRadius: "12px",
-        boxShadow: "0 10px 25px -5px rgba(0,0,0,0.5)",
+        backgroundColor: "rgba(22, 22, 27, 0.96)",
+        backdropFilter: "blur(12px)",
+        border: "1px solid rgba(255, 255, 255, 0.12)",
+        borderRadius: "14px",
+        boxShadow: "0 14px 32px -6px rgba(0, 0, 0, 0.55)",
         fontSize: "12px",
         fontWeight: "600",
-        color: "#fff",
+        color: "#F8FAFC",
+        padding: "10px 14px",
       };
     }
     return {
-      backgroundColor: "#0f172a",
-      border: "1px solid rgba(255,255,255,0.08)",
-      borderRadius: "12px",
-      boxShadow: "0 10px 20px -5px rgba(15,23,42,0.22)",
+      backgroundColor: "rgba(255, 255, 255, 0.97)",
+      backdropFilter: "blur(12px)",
+      border: "1px solid rgba(226, 232, 240, 0.95)",
+      borderRadius: "14px",
+      boxShadow: "0 12px 30px -6px rgba(15, 23, 42, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.05)",
       fontSize: "12px",
       fontWeight: "600",
-      color: "#fff",
+      color: "#0F172A",
+      padding: "10px 14px",
     };
   }, [isDark]);
+
+  const tooltipItemStyle = useMemo(
+    () => ({
+      color: isDark ? "#F8FAFC" : "#0F172A",
+      fontWeight: 700,
+      fontSize: "12.5px",
+      paddingTop: "2px",
+    }),
+    [isDark]
+  );
+
+  const tooltipLabelStyle = useMemo(
+    () => ({
+      color: isDark ? "#94A3B8" : "#64748B",
+      fontSize: "11px",
+      fontWeight: 600,
+      marginBottom: "3px",
+    }),
+    [isDark]
+  );
 
   const [cumFilter, setCumFilter] = useState("All");
   const [balFilter, setBalFilter] = useState("All");
@@ -372,118 +398,200 @@ export default function JournalCharts({
     return data.slice(-limit);
   };
 
-  const { cumulativePnL, netDailyPnL, accountBalance, drawdownData, scatterData } =
-    useMemo(() => {
-      if (!hasData) {
-        return {
-          cumulativePnL: [],
-          netDailyPnL: [],
-          accountBalance: [],
-          drawdownData: [],
-          scatterData: { profit: [], loss: [] },
-        };
-      }
-
-      const sortedTrades = [...closedTradesList].sort(
-        (a: any, b: any) =>
-          new Date(a.closed_at).getTime() - new Date(b.closed_at).getTime()
-      );
-
-      const totalProfit = sortedTrades.reduce(
-        (acc: number, t: any) => acc + Number(t.profit || 0),
-        0
-      );
-      const depositAmount = initialBalance - totalProfit;
-
-      let cum = 0;
-      let runningBalance = depositAmount;
-      let maxEquity = depositAmount;
-      const cPnL: any[] = [];
-      const nDPnL: any[] = [];
-      const aBal: any[] = [];
-      const dData: any[] = [];
-      const sData: { profit: any[]; loss: any[] } = { profit: [], loss: [] };
-
-      const dailyMap = new Map<string, { profit: number; dateObject: Date }>();
-
-      sortedTrades.forEach((t: any) => {
-        const dateVal = t.closed_at || t.created_at;
-        if (!dateVal) return;
-        const d = new Date(dateVal);
-        if (isNaN(d.getTime())) return;
-        const dateStr = d.toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-        });
-        const current = dailyMap.get(dateStr) || { profit: 0, dateObject: d };
-        current.profit += Number(t.profit || 0);
-        dailyMap.set(dateStr, current);
-
-        let durationSec = 60;
-        if (t.opened_at && t.closed_at) {
-          durationSec = Math.max(
-            1,
-            Math.round(
-              (new Date(t.closed_at).getTime() - new Date(t.opened_at).getTime()) / 1000
-            )
-          );
-        }
-        if (Number(t.profit || 0) >= 0) {
-          sData.profit.push({ dur: durationSec, pnl: Number(t.profit || 0) });
-        } else {
-          sData.loss.push({ dur: durationSec, pnl: Number(t.profit || 0) });
-        }
-      });
-
-      const dailyList = Array.from(dailyMap.entries())
-        .map(([dateStr, info]) => ({
-          dateStr,
-          profit: info.profit,
-          time: info.dateObject.getTime(),
-        }))
-        .sort((a, b) => a.time - b.time);
-
-      if (dailyList.length > 0) {
-        const firstTime = dailyList[0].time;
-        const prevDate = new Date(firstTime - 24 * 60 * 60 * 1000);
-        const prevDateStr = !isNaN(prevDate.getTime())
-          ? prevDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })
-          : "Start";
-
-        cPnL.push({ date: prevDateStr, value: 0 });
-        aBal.push({
-          date: prevDateStr,
-          balance: depositAmount,
-          deposits: depositAmount,
-        });
-        dData.push({ date: prevDateStr, value: 0 });
-      }
-
-      dailyList.forEach((item) => {
-        cum += item.profit;
-        cPnL.push({ date: item.dateStr, value: cum });
-        nDPnL.push({ date: item.dateStr, value: item.profit });
-
-        runningBalance += item.profit;
-        aBal.push({
-          date: item.dateStr,
-          balance: runningBalance,
-          deposits: depositAmount,
-        });
-
-        if (runningBalance > maxEquity) maxEquity = runningBalance;
-        const dd = runningBalance - maxEquity;
-        dData.push({ date: item.dateStr, value: dd });
-      });
-
+  const {
+    cumulativePnL,
+    netDailyPnL,
+    accountBalance,
+    drawdownData,
+    scatterData,
+    totalDepositsSum,
+    totalWithdrawalsSum,
+    hasBalanceSeries,
+  } = useMemo(() => {
+    const hasCashflows = cashflows.length > 0;
+    if (!hasData && !hasCashflows) {
       return {
-        cumulativePnL: cPnL,
-        netDailyPnL: nDPnL,
-        accountBalance: aBal,
-        drawdownData: dData,
-        scatterData: sData,
+        cumulativePnL: [],
+        netDailyPnL: [],
+        accountBalance: [],
+        drawdownData: [],
+        scatterData: { profit: [], loss: [] },
+        totalDepositsSum: 0,
+        totalWithdrawalsSum: 0,
+        hasBalanceSeries: false,
       };
-    }, [closedTradesList, initialBalance, hasData]);
+    }
+
+    const sortedTrades = [...closedTradesList].sort(
+      (a: any, b: any) =>
+        new Date(a.closed_at).getTime() - new Date(b.closed_at).getTime()
+    );
+
+    const totalTradeProfit = sortedTrades.reduce(
+      (acc: number, t: any) => acc + Number(t.profit || 0),
+      0
+    );
+
+    const toDayKey = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+        d.getDate()
+      ).padStart(2, "0")}`;
+
+    const dayBuckets = new Map<
+      string,
+      {
+        dateStr: string;
+        time: number;
+        tradeProfit: number;
+        deposited: number;
+        withdrawn: number;
+      }
+    >();
+
+    const ensureBucket = (d: Date) => {
+      const key = toDayKey(d);
+      const existing = dayBuckets.get(key);
+      if (existing) return existing;
+      const bucket = {
+        dateStr: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+        time: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(),
+        tradeProfit: 0,
+        deposited: 0,
+        withdrawn: 0,
+      };
+      dayBuckets.set(key, bucket);
+      return bucket;
+    };
+
+    const sData: { profit: any[]; loss: any[] } = { profit: [], loss: [] };
+
+    sortedTrades.forEach((t: any) => {
+      const dateVal = t.closed_at || t.created_at;
+      if (!dateVal) return;
+      const d = new Date(dateVal);
+      if (isNaN(d.getTime())) return;
+      const bucket = ensureBucket(d);
+      bucket.tradeProfit += Number(t.profit || 0);
+
+      let durationSec = 60;
+      if (t.opened_at && t.closed_at) {
+        durationSec = Math.max(
+          1,
+          Math.round(
+            (new Date(t.closed_at).getTime() - new Date(t.opened_at).getTime()) / 1000
+          )
+        );
+      }
+      if (Number(t.profit || 0) >= 0) {
+        sData.profit.push({ dur: durationSec, pnl: Number(t.profit || 0) });
+      } else {
+        sData.loss.push({ dur: durationSec, pnl: Number(t.profit || 0) });
+      }
+    });
+
+    let depositsSum = 0;
+    let withdrawalsSum = 0;
+    cashflows.forEach((cf: any) => {
+      const dateVal = cf.closed_at || cf.opened_at;
+      if (!dateVal) return;
+      const d = new Date(dateVal);
+      if (isNaN(d.getTime())) return;
+      const bucket = ensureBucket(d);
+      const amt = Number(cf.profit || 0);
+      if (amt >= 0) {
+        bucket.deposited += amt;
+        depositsSum += amt;
+      } else {
+        bucket.withdrawn += Math.abs(amt);
+        withdrawalsSum += Math.abs(amt);
+      }
+    });
+
+    const dailyList = Array.from(dayBuckets.values()).sort((a, b) => a.time - b.time);
+
+    const inferredStartDeposit = hasCashflows
+      ? 0
+      : Math.max(0, initialBalance - totalTradeProfit);
+    if (!hasCashflows) {
+      depositsSum = inferredStartDeposit;
+    }
+
+    let cum = 0;
+    let cumDeposited = hasCashflows ? 0 : inferredStartDeposit;
+    let cumWithdrawn = 0;
+    let runningBalance = hasCashflows ? 0 : inferredStartDeposit;
+    let maxEquity = runningBalance;
+
+    const cPnL: any[] = [];
+    const nDPnL: any[] = [];
+    const aBal: any[] = [];
+    const dData: any[] = [];
+
+    if (sortedTrades.length > 0 && dailyList.length > 0 && !hasCashflows) {
+      const prevDate = new Date(dailyList[0].time - 24 * 60 * 60 * 1000);
+      const prevDateStr = !isNaN(prevDate.getTime())
+        ? prevDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+        : "Start";
+
+      cPnL.push({ date: prevDateStr, value: 0 });
+      aBal.push({
+        date: prevDateStr,
+        balance: Number(runningBalance.toFixed(2)),
+        deposits: Number(cumDeposited.toFixed(2)),
+        netCapital: Number((cumDeposited - cumWithdrawn).toFixed(2)),
+        depositedToday: Number(cumDeposited.toFixed(2)),
+        withdrawnToday: 0,
+        totalWithdrawn: 0,
+      });
+      dData.push({ date: prevDateStr, value: 0 });
+    } else if (dailyList.length > 0 && sortedTrades.length > 0) {
+      const prevDate = new Date(dailyList[0].time - 24 * 60 * 60 * 1000);
+      const prevDateStr = !isNaN(prevDate.getTime())
+        ? prevDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+        : "Start";
+      cPnL.push({ date: prevDateStr, value: 0 });
+      dData.push({ date: prevDateStr, value: 0 });
+    }
+
+    dailyList.forEach((item) => {
+      cumDeposited += item.deposited;
+      cumWithdrawn += item.withdrawn;
+      const netCapital = cumDeposited - cumWithdrawn;
+      runningBalance += item.deposited - item.withdrawn + item.tradeProfit;
+
+      if (item.tradeProfit !== 0 || cPnL.length > 0) {
+        cum += item.tradeProfit;
+        cPnL.push({ date: item.dateStr, value: Number(cum.toFixed(2)) });
+        nDPnL.push({ date: item.dateStr, value: Number(item.tradeProfit.toFixed(2)) });
+      }
+
+      aBal.push({
+        date: item.dateStr,
+        balance: Number(runningBalance.toFixed(2)),
+        deposits: Number(netCapital.toFixed(2)),
+        netCapital: Number(netCapital.toFixed(2)),
+        grossDeposits: Number(cumDeposited.toFixed(2)),
+        totalWithdrawn: Number(cumWithdrawn.toFixed(2)),
+        depositedToday: Number(item.deposited.toFixed(2)),
+        withdrawnToday: Number(item.withdrawn.toFixed(2)),
+      });
+
+      if (runningBalance > maxEquity) maxEquity = runningBalance;
+      const dd = runningBalance - maxEquity;
+      dData.push({ date: item.dateStr, value: Number(dd.toFixed(2)) });
+    });
+
+    return {
+      cumulativePnL: cPnL,
+      netDailyPnL: nDPnL,
+      accountBalance: aBal,
+      drawdownData: dData,
+      scatterData: sData,
+      totalDepositsSum: Number(depositsSum.toFixed(2)),
+      totalWithdrawalsSum: Number(withdrawalsSum.toFixed(2)),
+      hasBalanceSeries: aBal.length > 0,
+    };
+  }, [closedTradesList, cashflows, initialBalance, hasData]);
 
   if (cardId === "calendar")
     return <JournalCalendar loading={demoData ? false : loading} demoData={demoData} />;
@@ -530,13 +638,15 @@ export default function JournalCharts({
               >
                 <defs>
                   <linearGradient id="tfCumPnlGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={chartColor} stopOpacity={0.14} />
+                    <stop offset="0%" stopColor={chartColor} stopOpacity={0.22} />
+                    <stop offset="65%" stopColor={chartColor} stopOpacity={0.05} />
                     <stop offset="100%" stopColor={chartColor} stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
                   vertical={false}
-                  stroke={isDark ? "rgba(255,255,255,0.05)" : "#f1f5f9"}
+                  stroke={isDark ? "rgba(255,255,255,0.05)" : "rgba(148,163,184,0.16)"}
+                  strokeDasharray="3 3"
                 />
                 <XAxis
                   dataKey="date"
@@ -553,9 +663,14 @@ export default function JournalCharts({
                   tickFormatter={(v) => fmtMoney(v, { raw: true })}
                 />
                 <Tooltip
+                  cursor={{
+                    stroke: isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.18)",
+                    strokeWidth: 1,
+                    strokeDasharray: "3 3",
+                  }}
                   contentStyle={dynamicTooltipStyle}
-                  itemStyle={{ color: "#fff" }}
-                  labelStyle={{ color: "#94a3b8", fontSize: 11 }}
+                  itemStyle={tooltipItemStyle}
+                  labelStyle={tooltipLabelStyle}
                   formatter={(value: any) => [
                     fmtMoney(Number(value), { showSign: true, raw: true }),
                     "Cumulative P&L",
@@ -567,14 +682,22 @@ export default function JournalCharts({
                   strokeDasharray="3 3"
                 />
                 <Area
-                  type="linear"
+                  type="monotone"
                   dataKey="value"
                   stroke={chartColor}
-                  strokeWidth={2}
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
                   fill="url(#tfCumPnlGrad)"
+                  dot={false}
+                  activeDot={{
+                    r: 5,
+                    strokeWidth: 2.5,
+                    stroke: isDark ? "#17171A" : "#FFFFFF",
+                    fill: chartColor,
+                  }}
                   isAnimationActive={true}
-                  animationBegin={90}
-                  animationDuration={950}
+                  animationBegin={70}
+                  animationDuration={1100}
                   animationEasing="ease-out"
                 />
               </AreaChart>
@@ -623,9 +746,20 @@ export default function JournalCharts({
                 data={filteredData}
                 margin={{ top: 6, right: 8, left: -6, bottom: 0 }}
               >
+                <defs>
+                  <linearGradient id="tfBarProfitGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={profitColor} stopOpacity={0.95} />
+                    <stop offset="100%" stopColor={profitColor} stopOpacity={0.68} />
+                  </linearGradient>
+                  <linearGradient id="tfBarLossGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={lossColor} stopOpacity={0.95} />
+                    <stop offset="100%" stopColor={lossColor} stopOpacity={0.68} />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid
                   vertical={false}
-                  stroke={isDark ? "rgba(255,255,255,0.05)" : "#f1f5f9"}
+                  stroke={isDark ? "rgba(255,255,255,0.05)" : "rgba(148,163,184,0.16)"}
+                  strokeDasharray="3 3"
                 />
                 <XAxis
                   dataKey="date"
@@ -643,11 +777,12 @@ export default function JournalCharts({
                 />
                 <Tooltip
                   cursor={{
-                    fill: isDark ? "rgba(255,255,255,0.04)" : "rgba(15,23,42,0.04)",
+                    fill: isDark ? "rgba(255,255,255,0.05)" : "rgba(15,23,42,0.035)",
+                    radius: 6,
                   }}
                   contentStyle={dynamicTooltipStyle}
-                  itemStyle={{ color: "#fff" }}
-                  labelStyle={{ color: "#94a3b8", fontSize: 11 }}
+                  itemStyle={tooltipItemStyle}
+                  labelStyle={tooltipLabelStyle}
                   formatter={(value: any) => [
                     fmtMoney(Number(value), { showSign: true, raw: true }),
                     "Daily P&L",
@@ -660,17 +795,17 @@ export default function JournalCharts({
                 />
                 <Bar
                   dataKey="value"
-                  radius={[5, 5, 0, 0]}
-                  maxBarSize={24}
+                  radius={[7, 7, 2, 2]}
+                  maxBarSize={26}
                   isAnimationActive={true}
-                  animationBegin={110}
-                  animationDuration={900}
+                  animationBegin={80}
+                  animationDuration={1000}
                   animationEasing="ease-out"
                 >
                   {filteredData.map((d, i) => (
                     <Cell
                       key={i}
-                      fill={d.value >= 0 ? profitColor : lossColor}
+                      fill={d.value >= 0 ? "url(#tfBarProfitGrad)" : "url(#tfBarLossGrad)"}
                     />
                   ))}
                 </Bar>
@@ -686,12 +821,12 @@ export default function JournalCharts({
     const filteredData = getFilteredData(accountBalance, balFilter);
     const balValues = filteredData.flatMap((d) => [
       Number(d.balance || 0),
-      Number(d.deposits || 0),
+      Number(d.netCapital ?? d.deposits ?? 0),
     ]);
     const minVal = balValues.length ? Math.min(...balValues) : 0;
     const maxVal = balValues.length ? Math.max(...balValues) : 1000;
     const span = Math.max(maxVal - minVal, Math.abs(maxVal) * 0.04, 100);
-    const pad = span * 0.22;
+    const pad = span * 0.24;
     const niceStep = (() => {
       const rough = (span + pad * 2) / 4;
       const mag = Math.pow(10, Math.floor(Math.log10(Math.max(rough, 1))));
@@ -701,11 +836,14 @@ export default function JournalCharts({
     const domainMin = Math.max(0, Math.floor((minVal - pad) / niceStep) * niceStep);
     const domainMax = Math.ceil((maxVal + pad) / niceStep) * niceStep;
 
-    const firstDeposit = filteredData.length > 0 ? Number(filteredData[0].deposits || 0) : 0;
+    const latestNetCapital =
+      filteredData.length > 0
+        ? Number(filteredData[filteredData.length - 1].netCapital ?? filteredData[filteredData.length - 1].deposits ?? 0)
+        : 0;
     const latestBalance =
       filteredData.length > 0 ? Number(filteredData[filteredData.length - 1].balance || 0) : 0;
     const pctChange =
-      firstDeposit > 0 ? ((latestBalance - firstDeposit) / firstDeposit) * 100 : 0;
+      latestNetCapital > 0 ? ((latestBalance - latestNetCapital) / latestNetCapital) * 100 : 0;
 
     const formatCompactAxis = (v: number) => {
       const sample = fmtMoney(0, { raw: true });
@@ -720,20 +858,77 @@ export default function JournalCharts({
       return `${sign}${sym}${Math.round(abs)}`;
     };
 
+    const CashflowTooltip = ({ active, payload }: any) => {
+      if (!active || !payload || !payload.length) return null;
+      const pt = payload[0]?.payload;
+      if (!pt) return null;
+      return (
+        <div
+          className={`px-3.5 py-2.5 rounded-2xl border text-[12px] backdrop-blur-md space-y-1 min-w-[185px] ${
+            isDark
+              ? "bg-[#16161B]/95 border-white/12 text-white shadow-[0_14px_32px_rgba(0,0,0,0.45)]"
+              : "bg-white/97 border-slate-200/90 text-slate-900 shadow-[0_12px_30px_-6px_rgba(15,23,42,0.12),0_4px_10px_-2px_rgba(15,23,42,0.05)]"
+          }`}
+        >
+          <p className="text-[11px] font-semibold text-slate-400 dark:text-neutral-400">
+            {pt.date}
+          </p>
+          <div className="flex items-center justify-between gap-4">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-500 dark:text-neutral-400">
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: profitColor }} />
+              Balance
+            </span>
+            <span className="font-bold tabular-nums text-slate-900 dark:text-white">
+              {fmtMoney(Number(pt.balance || 0), { raw: true })}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-500 dark:text-neutral-400">
+              <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+              Net Deposits
+            </span>
+            <span className="font-semibold tabular-nums text-[#2563EB] dark:text-blue-400">
+              {fmtMoney(Number(pt.netCapital ?? pt.deposits ?? 0), { raw: true })}
+            </span>
+          </div>
+          {pt.depositedToday > 0 && (
+            <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100 dark:border-white/[0.06] text-[11px]">
+              <span className="text-emerald-600 dark:text-emerald-400 font-medium">Deposit</span>
+              <span className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                +{fmtMoney(Number(pt.depositedToday), { raw: true })}
+              </span>
+            </div>
+          )}
+          {pt.withdrawnToday > 0 && (
+            <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100 dark:border-white/[0.06] text-[11px]">
+              <span className="text-rose-500 font-medium">Withdrawal</span>
+              <span className="font-bold tabular-nums text-rose-500">
+                -{fmtMoney(Number(pt.withdrawnToday), { raw: true })}
+              </span>
+            </div>
+          )}
+        </div>
+      );
+    };
+
     return (
       <ChartCard
-        title="Account Balance"
+        title="Deposits & Withdrawals"
         frameless={frameless}
         chartHeight={frameless ? 235 : 250}
         legend={
-          <div className="flex items-center gap-3 text-[11px] font-medium text-slate-400">
+          <div className="flex items-center flex-wrap gap-3 text-[11px] font-medium text-slate-400">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: profitColor }} />
               Balance
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-slate-400" />
-              Deposits
+              <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+              Deposits ({fmtMoney(totalDepositsSum, { raw: true })})
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-500" />
+              Withdrawals ({fmtMoney(totalWithdrawalsSum, { raw: true })})
             </span>
           </div>
         }
@@ -744,9 +939,9 @@ export default function JournalCharts({
           frameless ? (
             <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-[11px] tabular-nums">
               <span className="text-slate-400 font-medium">
-                Start{" "}
-                <span className="text-slate-600 dark:text-neutral-300 font-semibold">
-                  {hasData ? fmtMoney(firstDeposit, { raw: true }) : "—"}
+                Net Capital{" "}
+                <span className="text-slate-700 dark:text-neutral-200 font-semibold">
+                  {hasBalanceSeries ? fmtMoney(latestNetCapital, { raw: true }) : "—"}
                 </span>
               </span>
               <span
@@ -756,9 +951,9 @@ export default function JournalCharts({
                     : tradingTheme.lossText
                 }`}
               >
-                {hasData
+                {hasBalanceSeries
                   ? `${fmtMoney(latestBalance, { raw: true })} (${pctChange >= 0 ? "+" : ""}${pctChange.toFixed(1)}%)`
-                  : "No trades yet"}
+                  : "No activity yet"}
               </span>
             </div>
           ) : undefined
@@ -766,8 +961,8 @@ export default function JournalCharts({
       >
         {loading ? (
           <ChartSkeleton />
-        ) : !hasData ? (
-          <EmptyChartHint message="Tracks your balance vs. initial deposits." />
+        ) : !hasBalanceSeries ? (
+          <EmptyChartHint message="Syncs broker deposits, withdrawals, and live account balance." />
         ) : (
           <div
             className={`${frameless ? "min-h-[235px] h-[235px] lg:h-auto flex-1 flex flex-col" : "h-[250px]"} w-full transition-[filter,opacity] duration-200 ${
@@ -783,13 +978,19 @@ export default function JournalCharts({
               >
                 <defs>
                   <linearGradient id="tfBalGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={profitColor} stopOpacity={0.18} />
-                    <stop offset="100%" stopColor={profitColor} stopOpacity={0.01} />
+                    <stop offset="0%" stopColor={profitColor} stopOpacity={0.24} />
+                    <stop offset="65%" stopColor={profitColor} stopOpacity={0.06} />
+                    <stop offset="100%" stopColor={profitColor} stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="tfNetCapGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#2563EB" stopOpacity={0.12} />
+                    <stop offset="100%" stopColor="#2563EB" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
                   vertical={false}
-                  stroke={isDark ? "rgba(255,255,255,0.06)" : "#eef2f6"}
+                  stroke={isDark ? "rgba(255,255,255,0.06)" : "rgba(148,163,184,0.16)"}
+                  strokeDasharray="3 3"
                 />
                 <XAxis
                   dataKey="date"
@@ -808,36 +1009,78 @@ export default function JournalCharts({
                   tickFormatter={formatCompactAxis}
                 />
                 <Tooltip
-                  contentStyle={dynamicTooltipStyle}
-                  itemStyle={{ color: "#fff" }}
-                  labelStyle={{ color: "#94a3b8", fontSize: 11 }}
-                  formatter={(value: any, name: string) => [
-                    fmtMoney(Number(value), { raw: true }),
-                    name === "balance" ? "Account Balance" : "Total Deposits",
-                  ]}
+                  cursor={{
+                    stroke: isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.18)",
+                    strokeWidth: 1,
+                    strokeDasharray: "3 3",
+                  }}
+                  content={<CashflowTooltip />}
                 />
                 <Area
                   type="monotone"
                   dataKey="deposits"
-                  stroke="#94A3B8"
-                  strokeWidth={1.5}
+                  stroke="#2563EB"
+                  strokeWidth={1.85}
                   strokeDasharray="4 4"
-                  fill="none"
-                  dot={false}
+                  fill="url(#tfNetCapGrad)"
+                  dot={(props: any) => {
+                    const { cx, cy, payload, index } = props;
+                    if (payload?.depositedToday > 0) {
+                      return (
+                        <circle
+                          key={`dep-${index}`}
+                          cx={cx}
+                          cy={cy}
+                          r={3.5}
+                          fill="#2563EB"
+                          stroke={isDark ? "#17171A" : "#FFFFFF"}
+                          strokeWidth={1.5}
+                        />
+                      );
+                    }
+                    if (payload?.withdrawnToday > 0) {
+                      return (
+                        <circle
+                          key={`wd-${index}`}
+                          cx={cx}
+                          cy={cy}
+                          r={3.5}
+                          fill="#F43F5E"
+                          stroke={isDark ? "#17171A" : "#FFFFFF"}
+                          strokeWidth={1.5}
+                        />
+                      );
+                    }
+                    return <g key={`empty-${index}`} />;
+                  }}
+                  activeDot={{
+                    r: 4.5,
+                    strokeWidth: 2,
+                    stroke: isDark ? "#17171A" : "#FFFFFF",
+                    fill: "#2563EB",
+                  }}
                   isAnimationActive={true}
-                  animationBegin={100}
-                  animationDuration={850}
+                  animationBegin={70}
+                  animationDuration={950}
                   animationEasing="ease-out"
                 />
                 <Area
                   type="monotone"
                   dataKey="balance"
                   stroke={profitColor}
-                  strokeWidth={2}
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
                   fill="url(#tfBalGrad)"
+                  dot={false}
+                  activeDot={{
+                    r: 5,
+                    strokeWidth: 2.5,
+                    stroke: isDark ? "#17171A" : "#FFFFFF",
+                    fill: profitColor,
+                  }}
                   isAnimationActive={true}
-                  animationBegin={140}
-                  animationDuration={950}
+                  animationBegin={110}
+                  animationDuration={1100}
                   animationEasing="ease-out"
                 />
               </AreaChart>
@@ -911,13 +1154,15 @@ export default function JournalCharts({
               >
                 <defs>
                   <linearGradient id="tfDdGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={chartColor} stopOpacity={0.18} />
-                    <stop offset="100%" stopColor={chartColor} stopOpacity={0.01} />
+                    <stop offset="0%" stopColor={chartColor} stopOpacity={0.22} />
+                    <stop offset="65%" stopColor={chartColor} stopOpacity={0.05} />
+                    <stop offset="100%" stopColor={chartColor} stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
                   vertical={false}
-                  stroke={isDark ? "rgba(255,255,255,0.05)" : "#f1f5f9"}
+                  stroke={isDark ? "rgba(255,255,255,0.05)" : "rgba(148,163,184,0.16)"}
+                  strokeDasharray="3 3"
                 />
                 <XAxis
                   dataKey="date"
@@ -934,9 +1179,14 @@ export default function JournalCharts({
                   tickFormatter={(v) => fmtMoney(v, { raw: true })}
                 />
                 <Tooltip
+                  cursor={{
+                    stroke: isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.18)",
+                    strokeWidth: 1,
+                    strokeDasharray: "3 3",
+                  }}
                   contentStyle={dynamicTooltipStyle}
-                  itemStyle={{ color: "#fff" }}
-                  labelStyle={{ color: "#94a3b8", fontSize: 11 }}
+                  itemStyle={tooltipItemStyle}
+                  labelStyle={tooltipLabelStyle}
                   formatter={(value: any) => [
                     fmtMoney(Number(value), { raw: true }),
                     "Drawdown",
@@ -948,14 +1198,22 @@ export default function JournalCharts({
                   strokeDasharray="3 3"
                 />
                 <Area
-                  type="linear"
+                  type="monotone"
                   dataKey="value"
                   stroke={chartColor}
-                  strokeWidth={2}
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
                   fill="url(#tfDdGrad)"
+                  dot={false}
+                  activeDot={{
+                    r: 5,
+                    strokeWidth: 2.5,
+                    stroke: isDark ? "#17171A" : "#FFFFFF",
+                    fill: chartColor,
+                  }}
                   isAnimationActive={true}
-                  animationBegin={120}
-                  animationDuration={950}
+                  animationBegin={80}
+                  animationDuration={1100}
                   animationEasing="ease-out"
                 />
               </AreaChart>
@@ -1024,7 +1282,8 @@ export default function JournalCharts({
               <ScatterChart margin={{ top: 10, right: 10, left: -6, bottom: 0 }}>
                 <CartesianGrid
                   vertical={false}
-                  stroke={isDark ? "rgba(255,255,255,0.05)" : "#f1f5f9"}
+                  stroke={isDark ? "rgba(255,255,255,0.05)" : "rgba(148,163,184,0.16)"}
+                  strokeDasharray="3 3"
                 />
                 <XAxis
                   dataKey="dur"
@@ -1052,8 +1311,8 @@ export default function JournalCharts({
                 <Tooltip
                   cursor={{ strokeDasharray: "3 3" }}
                   contentStyle={dynamicTooltipStyle}
-                  itemStyle={{ color: "#fff" }}
-                  labelStyle={{ color: "#94a3b8", fontSize: 11 }}
+                  itemStyle={tooltipItemStyle}
+                  labelStyle={tooltipLabelStyle}
                   formatter={(value: any, name: string) => {
                     if (name === "pnl") {
                       return [

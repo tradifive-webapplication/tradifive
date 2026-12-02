@@ -8,33 +8,104 @@ import { syncMetaApiAccount } from '@/lib/metaapiSync';
 import {
   computeOpenRiskPct,
   computeTradingMetrics,
+  isCashflowRecord,
   sortTradesMostRecentClosedFirst,
 } from '@/lib/tradingMetrics';
 
+interface DashboardSnapshot {
+  todayProfit: number;
+  totalProfit: number;
+  tradesToday: number;
+  winRate: number;
+  drawdown: number;
+  recentTrades: any[];
+  cashflows: any[];
+  connectedAccountsCount: number;
+  lastClosedTrade: any;
+  profitFactor: number | null;
+  openRiskPct: number | null;
+  isAlgoRunning: boolean;
+  balance: number;
+  equity: number;
+  accountMetrics: any;
+  lastImportTime: string;
+  avgDisciplineScore: number | null;
+  dailyXpEarned: number;
+  riskConfig: any | null;
+  breachLogs: any[];
+}
+
+const SNAPSHOT_STORAGE_PREFIX = 'tradifive_dashboard_snapshot_v1_';
+const memoryDashboardCache = new Map<string, DashboardSnapshot>();
+
+function readDashboardSnapshot(market: string): DashboardSnapshot | null {
+  const mem = memoryDashboardCache.get(market);
+  if (mem) return mem;
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = sessionStorage.getItem(`${SNAPSHOT_STORAGE_PREFIX}${market}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DashboardSnapshot;
+    if (parsed && typeof parsed === 'object') {
+      memoryDashboardCache.set(market, parsed);
+      return parsed;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
+function writeDashboardSnapshot(market: string, snap: DashboardSnapshot) {
+  memoryDashboardCache.set(market, snap);
+  try {
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem(`${SNAPSHOT_STORAGE_PREFIX}${market}`, JSON.stringify(snap));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearDashboardSnapshotCache() {
+  memoryDashboardCache.clear();
+  try {
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem(`${SNAPSHOT_STORAGE_PREFIX}forex`);
+      sessionStorage.removeItem(`${SNAPSHOT_STORAGE_PREFIX}indian`);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function useDashboardData() {
-  const [todayProfit, setTodayProfit] = useState(0);
-  const [totalProfit, setTotalProfit] = useState(0);
-  const [tradesToday, setTradesToday] = useState(0);
-  const [winRate, setWinRate] = useState(0);
-  const [drawdown, setDrawdown] = useState(0);
-  const [recentTrades, setRecentTrades] = useState<any[]>([]);
-  const [lastClosedTrade, setLastClosedTrade] = useState<any>(null);
-  const [profitFactor, setProfitFactor] = useState<number | null>(null);
-  const [openRiskPct, setOpenRiskPct] = useState<number | null>(null);
-  const [isAlgoRunning, setIsAlgoRunning] = useState(false);
-  const [balance, setBalance] = useState(0);
-  const [equity, setEquity] = useState(0);
-  const [accountMetrics, setAccountMetrics] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [lastImportTime, setLastImportTime] = useState<string>("Feb 18, 2026 05:17 AM");
+  const { activeMarket } = useMarket();
+  const initialSnap = readDashboardSnapshot(activeMarket);
+
+  const [todayProfit, setTodayProfit] = useState(() => initialSnap?.todayProfit ?? 0);
+  const [totalProfit, setTotalProfit] = useState(() => initialSnap?.totalProfit ?? 0);
+  const [tradesToday, setTradesToday] = useState(() => initialSnap?.tradesToday ?? 0);
+  const [winRate, setWinRate] = useState(() => initialSnap?.winRate ?? 0);
+  const [drawdown, setDrawdown] = useState(() => initialSnap?.drawdown ?? 0);
+  const [recentTrades, setRecentTrades] = useState<any[]>(() => initialSnap?.recentTrades ?? []);
+  const [cashflows, setCashflows] = useState<any[]>(() => initialSnap?.cashflows ?? []);
+  const [connectedAccountsCount, setConnectedAccountsCount] = useState(() => initialSnap?.connectedAccountsCount ?? 0);
+  const [lastClosedTrade, setLastClosedTrade] = useState<any>(() => initialSnap?.lastClosedTrade ?? null);
+  const [profitFactor, setProfitFactor] = useState<number | null>(() => initialSnap?.profitFactor ?? null);
+  const [openRiskPct, setOpenRiskPct] = useState<number | null>(() => initialSnap?.openRiskPct ?? null);
+  const [isAlgoRunning, setIsAlgoRunning] = useState(() => initialSnap?.isAlgoRunning ?? false);
+  const [balance, setBalance] = useState(() => initialSnap?.balance ?? 0);
+  const [equity, setEquity] = useState(() => initialSnap?.equity ?? 0);
+  const [accountMetrics, setAccountMetrics] = useState<any>(() => initialSnap?.accountMetrics ?? null);
+  const [isLoading, setIsLoading] = useState(() => !initialSnap);
+  const [lastImportTime, setLastImportTime] = useState<string>(() => initialSnap?.lastImportTime ?? "Feb 18, 2026 05:17 AM");
 
   // New Live Telemetry State Variables
-  const [avgDisciplineScore, setAvgDisciplineScore] = useState<number | null>(null);
-  const [dailyXpEarned, setDailyXpEarned] = useState<number>(0);
-  const [riskConfig, setRiskConfig] = useState<any | null>(null);
-  const [breachLogs, setBreachLogs] = useState<any[]>([]);
-
-  const { activeMarket } = useMarket();
+  const [avgDisciplineScore, setAvgDisciplineScore] = useState<number | null>(() => initialSnap?.avgDisciplineScore ?? null);
+  const [dailyXpEarned, setDailyXpEarned] = useState<number>(() => initialSnap?.dailyXpEarned ?? 0);
+  const [riskConfig, setRiskConfig] = useState<any | null>(() => initialSnap?.riskConfig ?? null);
+  const [breachLogs, setBreachLogs] = useState<any[]>(() => initialSnap?.breachLogs ?? []);
 
   // Auto-sync Indian broker data (balance + trades) whenever on Indian market
   useEffect(() => {
@@ -114,7 +185,10 @@ export function useDashboardData() {
   }, [activeMarket]);
 
   const fetchData = async () => {
-    setIsLoading(true);
+    const existingSnap = readDashboardSnapshot(activeMarket);
+    if (!existingSnap) {
+      setIsLoading(true);
+    }
     try {
       // Use getSession() instead of getUser() to avoid acquiring the
       // Supabase auth lock. Multiple components calling getUser()
@@ -122,6 +196,14 @@ export function useDashboardData() {
       const { data: { session } } = await supabase.auth.getSession();
       const user = session?.user;
       if (user) {
+        let nextAccountMetrics: any = null;
+        let nextConnectedCount = 0;
+        let nextBalance = 0;
+        let nextEquity = 0;
+        let nextDrawdown = 0;
+        let nextIsAlgoRunning = false;
+        let nextLastImportTime = existingSnap?.lastImportTime || "Feb 18, 2026 05:17 AM";
+
         const formatTime = (date: Date) => date.toLocaleString('en-US', {
           month: 'short', day: 'numeric', year: 'numeric',
           hour: '2-digit', minute: '2-digit', hour12: true
@@ -137,22 +219,27 @@ export function useDashboardData() {
             .maybeSingle();
 
           if (indianAccount) {
-            setAccountMetrics({
+            nextConnectedCount = 1;
+            nextAccountMetrics = {
               broker: indianAccount.broker_name,
               account_number: indianAccount.client_id || indianAccount.account_number || 'Connected',
               broker_server: `${indianAccount.broker_name?.toUpperCase()} API`,
               connection_status: indianAccount.connection_status,
               balance: indianAccount.balance,
               equity: indianAccount.equity,
-            });
-            setBalance(indianAccount.balance || 0);
-            setEquity(indianAccount.equity || 0);
-            const bal = indianAccount.balance || 0;
-            const eq = indianAccount.equity || 0;
-            const dd = bal > 0 && eq < bal ? ((bal - eq) / bal) * 100 : 0;
-            setDrawdown(dd);
-            setIsAlgoRunning(false); // Indian market has no algo runner yet
-            setLastImportTime(formatTime(new Date(indianAccount.last_synced_at || indianAccount.updated_at)));
+            };
+            nextBalance = indianAccount.balance || 0;
+            nextEquity = indianAccount.equity || 0;
+            nextDrawdown = nextBalance > 0 && nextEquity < nextBalance ? ((nextBalance - nextEquity) / nextBalance) * 100 : 0;
+            nextIsAlgoRunning = false;
+            nextLastImportTime = formatTime(new Date(indianAccount.last_synced_at || indianAccount.updated_at));
+            setConnectedAccountsCount(nextConnectedCount);
+            setAccountMetrics(nextAccountMetrics);
+            setBalance(nextBalance);
+            setEquity(nextEquity);
+            setDrawdown(nextDrawdown);
+            setIsAlgoRunning(nextIsAlgoRunning); // Indian market has no algo runner yet
+            setLastImportTime(nextLastImportTime);
           } else {
             // No indian_broker_accounts record yet — check if we at least have a broker_connections entry
             const { data: connData } = await supabase
@@ -164,21 +251,30 @@ export function useDashboardData() {
               .maybeSingle();
 
             if (connData) {
-              // Broker connected but not yet synced — show connected state with 0 balance until sync runs
-              setAccountMetrics({
+              nextConnectedCount = 1;
+              nextAccountMetrics = {
                 broker: connData.broker_name,
                 account_number: connData.client_id || 'Connected',
                 broker_server: `${connData.broker_name?.toUpperCase()} API`,
                 connection_status: connData.connection_status,
                 balance: (connData as any).balance || 0,
                 equity: (connData as any).balance || 0,
-              });
-              setBalance((connData as any).balance || 0);
-              setEquity((connData as any).balance || 0);
-              setDrawdown(0);
-              setIsAlgoRunning(false);
-              setLastImportTime(formatTime(new Date(connData.updated_at)));
+              };
+              nextBalance = (connData as any).balance || 0;
+              nextEquity = (connData as any).balance || 0;
+              nextDrawdown = 0;
+              nextIsAlgoRunning = false;
+              nextLastImportTime = formatTime(new Date(connData.updated_at));
+              setConnectedAccountsCount(nextConnectedCount);
+              // Broker connected but not yet synced — show connected state with 0 balance until sync runs
+              setAccountMetrics(nextAccountMetrics);
+              setBalance(nextBalance);
+              setEquity(nextEquity);
+              setDrawdown(nextDrawdown);
+              setIsAlgoRunning(nextIsAlgoRunning);
+              setLastImportTime(nextLastImportTime);
             } else {
+              setConnectedAccountsCount(0);
               setAccountMetrics(null);
               setBalance(0);
               setEquity(0);
@@ -187,25 +283,32 @@ export function useDashboardData() {
             }
           }
         } else {
-          // ── GLOBAL MARKET (Forex) ── Read from mt5_accounts table (supports multi-account Elite)
+          // ── GLOBAL MARKET (Forex) ── Read from connected mt5_accounts rows (supports multi-account Elite)
           const { data: mt5List } = await supabase
             .from('mt5_accounts')
             .select('*')
             .eq('user_id', user.id)
+            .eq('is_connected', true)
             .order('created_at', { ascending: false });
 
           const accountData = mt5List && mt5List.length > 0 ? mt5List[0] : null;
           if (accountData && mt5List) {
-            setAccountMetrics(accountData);
-            const totalBal = mt5List.reduce((sum, a: any) => sum + Number(a.balance || 0), 0);
-            const totalEq = mt5List.reduce((sum, a: any) => sum + Number(a.equity ?? a.balance ?? 0), 0);
-            setBalance(totalBal);
-            setEquity(totalEq);
-            setIsAlgoRunning(mt5List.some((a: any) => Boolean(a.algo_status)));
-            const calculatedDD = totalBal > 0 && totalEq < totalBal ? ((totalBal - totalEq) / totalBal) * 100 : 0;
-            setDrawdown(calculatedDD);
-            setLastImportTime(formatTime(new Date()));
+            nextConnectedCount = mt5List.length;
+            nextAccountMetrics = accountData;
+            nextBalance = mt5List.reduce((sum, a: any) => sum + Number(a.balance || 0), 0);
+            nextEquity = mt5List.reduce((sum, a: any) => sum + Number(a.equity ?? a.balance ?? 0), 0);
+            nextIsAlgoRunning = mt5List.some((a: any) => Boolean(a.algo_status));
+            nextDrawdown = nextBalance > 0 && nextEquity < nextBalance ? ((nextBalance - nextEquity) / nextBalance) * 100 : 0;
+            nextLastImportTime = formatTime(new Date());
+            setConnectedAccountsCount(nextConnectedCount);
+            setAccountMetrics(nextAccountMetrics);
+            setBalance(nextBalance);
+            setEquity(nextEquity);
+            setIsAlgoRunning(nextIsAlgoRunning);
+            setDrawdown(nextDrawdown);
+            setLastImportTime(nextLastImportTime);
           } else {
+            setConnectedAccountsCount(0);
             setAccountMetrics(null);
             setBalance(0);
             setEquity(0);
@@ -214,7 +317,7 @@ export function useDashboardData() {
           }
         }
 
-        // 2. Fetch trades data
+        // 2. Fetch trades + synced deposit/withdrawal cashflow rows
         const { data: tradesData } = await supabase
           .from('trades')
           .select('*')
@@ -222,8 +325,9 @@ export function useDashboardData() {
           .order('closed_at', { ascending: false, nullsFirst: false });
 
         let uniqueTrades: any[] = [];
+        let uniqueCashflows: any[] = [];
         if (tradesData && tradesData.length > 0) {
-          // Deduplicate trades based on MT5 ticket or Supabase ID to prevent inflated profits if the webhook double-inserted
+          // Deduplicate records based on ticket or Supabase ID to prevent inflated sums
           const uniqueMap = new Map();
           tradesData.forEach(t => {
             const key = t.ticket || t.id;
@@ -231,10 +335,14 @@ export function useDashboardData() {
               uniqueMap.set(key, t);
             }
           });
-          uniqueTrades = sortTradesMostRecentClosedFirst(Array.from(uniqueMap.values()));
-        } else {
-          uniqueTrades = [];
+          const allUnique = Array.from(uniqueMap.values());
+          uniqueCashflows = allUnique
+            .filter(isCashflowRecord)
+            .sort((a, b) => new Date(a.closed_at || a.opened_at || 0).getTime() - new Date(b.closed_at || b.opened_at || 0).getTime());
+          uniqueTrades = sortTradesMostRecentClosedFirst(allUnique.filter(t => !isCashflowRecord(t)));
         }
+
+        setCashflows(uniqueCashflows);
 
         if (uniqueTrades.length > 0) {
           setRecentTrades(uniqueTrades);
@@ -256,11 +364,15 @@ export function useDashboardData() {
           setTodayProfit(todays.reduce((acc, t) => acc + Number(t.profit || 0), 0));
           setTradesToday(todays.length);
 
-          // Calculate average discipline score from actual completed trades
+          // Calculate average discipline score from explicit scores or SL & win-rate telemetry
           const scoredTrades = metrics.closedTrades.filter(t => t.discipline_score !== null && t.discipline_score !== undefined);
+          const slCount = metrics.closedTrades.filter(t => Number(t.stop_loss ?? t.sl ?? 0) > 0).length;
+          const slRatio = metrics.closedTrades.length > 0 ? slCount / metrics.closedTrades.length : 0;
           const avgScore = scoredTrades.length > 0
             ? Math.round(scoredTrades.reduce((acc, t) => acc + Number(t.discipline_score || 0), 0) / scoredTrades.length)
-            : null;
+            : metrics.closedTrades.length > 0
+              ? Math.max(25, Math.min(100, Math.round(55 + slRatio * 35 + (metrics.winRate >= 50 ? 10 : -5))))
+              : null;
           setAvgDisciplineScore(avgScore);
 
           // Profit Factor Calculation (null if zero losses -> avoids fake 99.9 cap)
@@ -310,6 +422,56 @@ export function useDashboardData() {
           .gte('created_at', startOfToday.toISOString())
           .order('created_at', { ascending: false });
         setBreachLogs(logsData || []);
+
+        const computedMetrics = uniqueTrades.length > 0 ? computeTradingMetrics(uniqueTrades) : null;
+        const todaysTrades = uniqueTrades.filter(t => {
+          if (String(t?.symbol || '').toUpperCase() === 'DISCIPLINE_HOLD') return false;
+          return new Date(t.closed_at || t.opened_at || t.created_at) >= startOfToday;
+        });
+        const scored = computedMetrics
+          ? computedMetrics.closedTrades.filter(t => t.discipline_score !== null && t.discipline_score !== undefined)
+          : [];
+        const computedDiscipline =
+          scored.length > 0
+            ? Math.round(scored.reduce((acc, t) => acc + Number(t.discipline_score || 0), 0) / scored.length)
+            : computedMetrics && computedMetrics.closedTrades.length > 0
+              ? Math.max(
+                  25,
+                  Math.min(
+                    100,
+                    Math.round(
+                      55 +
+                        (computedMetrics.closedTrades.filter(t => Number(t.stop_loss ?? t.sl ?? 0) > 0).length /
+                          computedMetrics.closedTrades.length) *
+                          35 +
+                        (computedMetrics.winRate >= 50 ? 10 : -5)
+                    )
+                  )
+                )
+              : null;
+
+        writeDashboardSnapshot(activeMarket, {
+          todayProfit: todaysTrades.reduce((acc, t) => acc + Number(t.profit || 0), 0),
+          totalProfit: computedMetrics?.totalNetProfit ?? 0,
+          tradesToday: todaysTrades.length,
+          winRate: computedMetrics?.winRate ?? 0,
+          drawdown: nextDrawdown,
+          recentTrades: uniqueTrades,
+          cashflows: uniqueCashflows,
+          connectedAccountsCount: nextConnectedCount,
+          lastClosedTrade: computedMetrics?.lastClosedTrade ?? null,
+          profitFactor: computedMetrics?.profitFactor ?? null,
+          openRiskPct: computedMetrics ? computeOpenRiskPct(computedMetrics.openTrades) : 0,
+          isAlgoRunning: nextIsAlgoRunning,
+          balance: nextBalance,
+          equity: nextEquity,
+          accountMetrics: nextAccountMetrics,
+          lastImportTime: nextLastImportTime,
+          avgDisciplineScore: computedDiscipline,
+          dailyXpEarned: xpSum,
+          riskConfig: configData ?? null,
+          breachLogs: logsData || [],
+        });
       }
     } catch (err) {
       console.error("Dashboard Data Sync Failure:", err);
@@ -317,6 +479,17 @@ export function useDashboardData() {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        clearDashboardSnapshotCache();
+      }
+    });
+    return () => {
+      authSub.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     let channel: any = null;
@@ -411,6 +584,8 @@ export function useDashboardData() {
     winRate: winRate,
     drawdown: drawdown,
     recentTrades: recentTrades,
+    cashflows,
+    connectedAccountsCount,
     isAlgoRunning,
     balance: balance,
     equity: equity,

@@ -274,28 +274,6 @@ function WinLossBar({
   );
 }
 
-function StreakPill({
-  label,
-  value,
-  variant = "blue",
-}: {
-  label: string;
-  value: React.ReactNode;
-  variant?: "blue" | "rose" | "slate";
-}) {
-  const cls =
-    variant === "blue"
-      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-500/20"
-      : variant === "rose"
-      ? "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400"
-      : "bg-slate-100 text-slate-600 dark:bg-white/[0.08] dark:text-neutral-300";
-  return (
-    <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-semibold tabular-nums ${cls}`}>
-      {value} {label}
-    </span>
-  );
-}
-
 // ── Sortable Wrapper ────────────────────────────────────────────────────────
 function SortableMetric({
   id,
@@ -574,54 +552,73 @@ export default function JournalMetrics({
           </p>
           <MetricTooltip content="Your current drawdown risk level alongside total executed wins and losses." />
         </div>
-        <div className="space-y-2 mt-2">
-          <Skeleton className="h-4 w-full bg-slate-200 dark:bg-white/10" />
-          <Skeleton className="h-4 w-full bg-slate-200 dark:bg-white/10" />
+        <div className="flex items-end justify-between mt-2">
+          <Skeleton className="h-6 w-14 bg-slate-200 dark:bg-white/10" />
+          <Skeleton className="h-5 w-24 bg-slate-200 dark:bg-white/10" />
         </div>
       </>
     ) : (
-      <>
-        <div className="flex items-center justify-between w-full">
-          <p className="text-[11px] font-semibold text-slate-400 tracking-tight">
-            Drawdown &amp; W/L
-          </p>
-          <MetricTooltip content="Your current drawdown risk level alongside total executed wins and losses." />
-        </div>
-        <div className="space-y-1.5 mt-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[9.5px] font-semibold text-slate-400 w-[52px] shrink-0">
-              Drawdown
-            </span>
-            <StreakPill
-              label="risk"
-              value={
-                <AnimatedNumber
-                  value={drawdown}
-                  duration={900}
-                  delay={120}
-                  format={(v) => `${v.toFixed(1)}%`}
-                />
-              }
-              variant={drawdown > 0 ? "rose" : "slate"}
-            />
-          </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[9.5px] font-semibold text-slate-400 w-[52px] shrink-0">
-              Trades
-            </span>
-            <StreakPill
-              label="W"
-              value={<AnimatedNumber value={totalWins} duration={850} delay={140} />}
-              variant="blue"
-            />
-            <StreakPill
-              label="L"
-              value={<AnimatedNumber value={totalLosses} duration={850} delay={160} />}
-              variant="rose"
-            />
-          </div>
-        </div>
-      </>
+      (() => {
+        const totalWL = totalWins + totalLosses;
+        const winPctBar = totalWL > 0 ? Math.min(100, Math.max(0, (totalWins / totalWL) * 100)) : 50;
+        const lossHex = isDark ? tradingTheme.lossHexDark : tradingTheme.lossHex;
+        return (
+          <>
+            <div className="flex items-center justify-between w-full">
+              <p className="text-[11px] font-semibold text-slate-400 tracking-tight">
+                Drawdown &amp; W/L
+              </p>
+              <MetricTooltip content="Your current drawdown risk level alongside total executed wins and losses." />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3
+                  className={`text-[20px] sm:text-[22px] font-bold tracking-tight leading-none tabular-nums ${
+                    drawdown > 0 ? tradingTheme.lossText : "text-slate-900 dark:text-white"
+                  }`}
+                >
+                  <AnimatedNumber
+                    value={drawdown}
+                    duration={900}
+                    delay={120}
+                    format={(v) => `${v.toFixed(1)}%`}
+                  />
+                </h3>
+                <p className="text-[10px] font-semibold text-slate-400 mt-1">
+                  {drawdown <= 0 ? "0% risk · Clean" : "Live drawdown"}
+                </p>
+              </div>
+
+              <div className="space-y-1.5 w-full max-w-[96px] sm:max-w-[116px] shrink-0">
+                <div className="flex h-[6px] rounded-full overflow-hidden bg-slate-100 dark:bg-white/[0.08]">
+                  <motion.div
+                    className="rounded-l-full"
+                    style={{ backgroundColor: profitColor }}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${winPctBar}%` }}
+                    transition={{ duration: 0.95, delay: 0.14, ease: EXPO_OUT }}
+                  />
+                  <motion.div
+                    className="rounded-r-full"
+                    style={{ backgroundColor: lossHex }}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${100 - winPctBar}%` }}
+                    transition={{ duration: 0.95, delay: 0.2, ease: EXPO_OUT }}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums">
+                  <span className={`px-1.5 py-0.5 rounded-md ${tradingTheme.profitBg} ${tradingTheme.profitText}`}>
+                    <AnimatedNumber value={totalWins} duration={850} delay={140} />W
+                  </span>
+                  <span className={`px-1.5 py-0.5 rounded-md ${tradingTheme.lossBg} ${tradingTheme.lossText}`}>
+                    <AnimatedNumber value={totalLosses} duration={850} delay={160} />L
+                  </span>
+                </div>
+              </div>
+            </div>
+          </>
+        );
+      })()
     ),
 
     avgwinloss: isPageLoading ? (

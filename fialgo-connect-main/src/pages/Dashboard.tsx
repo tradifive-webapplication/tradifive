@@ -232,6 +232,7 @@ const Dashboard = () => {
     recentTrades,
     avgDisciplineScore,
     isConnected,
+    connectedAccountsCount,
     accountMetrics,
     dailyXpEarned,
     tradesToday,
@@ -243,6 +244,8 @@ const Dashboard = () => {
   const currSym = activeMarket === "indian" ? "₹" : "$";
   const { isStarter, canAccess, brokerAccountLimit } = usePlan();
   const isBrokerLocked = isStarter || brokerAccountLimit <= 0;
+  const hasReachedBrokerLimit =
+    isConnected && brokerAccountLimit > 0 && connectedAccountsCount >= brokerAccountLimit;
 
   const [pnlRange, setPnlRange] = useState<PnlRange>("all");
   const demoMode =
@@ -736,20 +739,22 @@ const Dashboard = () => {
                       >
                         Import
                       </motion.button>
-                      <motion.button
-                        whileTap={{ scale: 0.96 }}
-                        type="button"
-                        onClick={() => setIsConnectBrokerDrawerOpen(true)}
-                        title={isBrokerLocked ? "Pro & Elite: Upgrade to connect live MT5 broker" : "Connect your MT5 broker"}
-                        className="tactile-white-pill rounded-full px-3 py-1 text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:border-blue-400 dark:hover:border-blue-500/40"
-                      >
-                        {isBrokerLocked && (
-                          <span className="inline-flex items-center shrink-0 text-slate-500 dark:text-slate-400">
-                            <IconlyLock set="curved" primaryColor="currentColor" size={13} stroke="bold" />
-                          </span>
-                        )}
-                        <span className={isBrokerLocked ? "btn-shine" : ""}>Connect broker</span>
-                      </motion.button>
+                      {!hasReachedBrokerLimit && (
+                        <motion.button
+                          whileTap={{ scale: 0.96 }}
+                          type="button"
+                          onClick={() => setIsConnectBrokerDrawerOpen(true)}
+                          title={isBrokerLocked ? "Pro & Elite: Upgrade to connect live MT5 broker" : "Connect your MT5 broker"}
+                          className="tactile-white-pill rounded-full px-3 py-1 text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:border-blue-400 dark:hover:border-blue-500/40"
+                        >
+                          {isBrokerLocked && (
+                            <span className="inline-flex items-center shrink-0 text-slate-500 dark:text-slate-400">
+                              <IconlyLock set="curved" primaryColor="currentColor" size={13} stroke="bold" />
+                            </span>
+                          )}
+                          <span className={isBrokerLocked ? "btn-shine" : ""}>Connect broker</span>
+                        </motion.button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -827,20 +832,22 @@ const Dashboard = () => {
                     >
                       Import trades
                     </motion.button>
-                    <motion.button
-                      whileTap={{ scale: 0.96 }}
-                      type="button"
-                      onClick={() => setIsConnectBrokerDrawerOpen(true)}
-                      title={isBrokerLocked ? "Pro & Elite: Upgrade to connect live MT5 broker" : "Connect your MT5 broker"}
-                      className="tactile-white-pill rounded-full px-3.5 py-1.5 text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-blue-400 dark:hover:border-blue-500/40"
-                    >
-                      {isBrokerLocked && (
-                        <span className="inline-flex items-center shrink-0 text-slate-500 dark:text-slate-400">
-                          <IconlyLock set="curved" primaryColor="currentColor" size={13} stroke="bold" />
-                        </span>
-                      )}
-                      <span className={isBrokerLocked ? "btn-shine" : ""}>Connect broker</span>
-                    </motion.button>
+                    {!hasReachedBrokerLimit && (
+                      <motion.button
+                        whileTap={{ scale: 0.96 }}
+                        type="button"
+                        onClick={() => setIsConnectBrokerDrawerOpen(true)}
+                        title={isBrokerLocked ? "Pro & Elite: Upgrade to connect live MT5 broker" : "Connect your MT5 broker"}
+                        className="tactile-white-pill rounded-full px-3.5 py-1.5 text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-blue-400 dark:hover:border-blue-500/40"
+                      >
+                        {isBrokerLocked && (
+                          <span className="inline-flex items-center shrink-0 text-slate-500 dark:text-slate-400">
+                            <IconlyLock set="curved" primaryColor="currentColor" size={13} stroke="bold" />
+                          </span>
+                        )}
+                        <span className={isBrokerLocked ? "btn-shine" : ""}>Connect broker</span>
+                      </motion.button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -901,20 +908,22 @@ const Dashboard = () => {
                     >
                       Import
                     </motion.button>
-                    <motion.button
-                      whileTap={{ scale: 0.96 }}
-                      type="button"
-                      onClick={() => setIsConnectBrokerDrawerOpen(true)}
-                      title={isBrokerLocked ? "Pro & Elite: Upgrade to connect live MT5 broker" : "Connect your MT5 broker"}
-                      className="tactile-white-pill rounded-full px-3 py-1 text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-blue-400"
-                    >
-                      {isBrokerLocked && (
-                        <span className="inline-flex items-center shrink-0 text-slate-500 dark:text-slate-400">
-                          <IconlyLock set="curved" primaryColor="currentColor" size={13} stroke="bold" />
-                        </span>
-                      )}
-                      <span className={isBrokerLocked ? "btn-shine" : ""}>Connect broker</span>
-                    </motion.button>
+                    {!hasReachedBrokerLimit && (
+                      <motion.button
+                        whileTap={{ scale: 0.96 }}
+                        type="button"
+                        onClick={() => setIsConnectBrokerDrawerOpen(true)}
+                        title={isBrokerLocked ? "Pro & Elite: Upgrade to connect live MT5 broker" : "Connect your MT5 broker"}
+                        className="tactile-white-pill rounded-full px-3 py-1 text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-blue-400"
+                      >
+                        {isBrokerLocked && (
+                          <span className="inline-flex items-center shrink-0 text-slate-500 dark:text-slate-400">
+                            <IconlyLock set="curved" primaryColor="currentColor" size={13} stroke="bold" />
+                          </span>
+                        )}
+                        <span className={isBrokerLocked ? "btn-shine" : ""}>Connect broker</span>
+                      </motion.button>
+                    )}
                   </div>
                 </div>
               )}

@@ -118,4 +118,18 @@ describe("MetaAPI connection, Cloud G2 cost controls & Vercel limits", () => {
     expect(syncClientSrc).toContain("inFlightSyncByUser");
     expect(syncClientSrc).toContain("maxAttempts ?? 12");
   });
+
+  it("syncs MetaAPI balance cashflows, hides Connect broker when plan limit is reached, and removes Close All", () => {
+    const syncApiSrc = fs.readFileSync(path.resolve(process.cwd(), "api/sync-metaapi.ts"), "utf8");
+    const dashboardSrc = fs.readFileSync(path.resolve(process.cwd(), "src/pages/Dashboard.tsx"), "utf8");
+    const tradesTableSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/journal/JournalTradesTable.tsx"),
+      "utf8"
+    );
+
+    expect(syncApiSrc).toContain("DEAL_TYPE_BALANCE");
+    expect(syncApiSrc).toContain("metaapi_cashflow");
+    expect(dashboardSrc).toContain("hasReachedBrokerLimit");
+    expect(tradesTableSrc).not.toContain("Close All");
+  });
 });

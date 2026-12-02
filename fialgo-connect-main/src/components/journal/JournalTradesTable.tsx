@@ -1,10 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { Search, Upload, Download, Share2, Trash2 } from "lucide-react";
-import {
-  ChevronDown as IconlyChevronDown,
-  InfoSquare as IconlyInfoSquare,
-} from "react-iconly";
+import { InfoSquare as IconlyInfoSquare } from "react-iconly";
+import { isCashflowRecord } from "@/lib/tradingMetrics";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJournalSettings } from "@/contexts/JournalSettingsContext";
 import { useTradingTheme } from "@/hooks/useTradingTheme";
@@ -190,7 +188,7 @@ export default function JournalTradesTable({
           .order("closed_at", { ascending: false });
 
         if (tradesData && isMounted) {
-          const list = tradesData as TradeRecord[];
+          const list = (tradesData as TradeRecord[]).filter((t) => !isCashflowRecord(t));
           setTrades(list);
           if (!hasSetInitialTab) {
             const hasOpen = list.some((t) => !t.closed_at && !t.is_pending);
@@ -622,20 +620,6 @@ export default function JournalTradesTable({
           >
             <Download size={12} />
             <span>Export</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toast.info("No live open orders to close.")}
-            className="hidden xl:inline-flex items-center gap-1 text-[11.5px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white px-2 py-1 cursor-pointer"
-          >
-            <span>Close All</span>
-            <IconlyChevronDown
-              set="curved"
-              primaryColor="currentColor"
-              size={11}
-              stroke="bold"
-            />
           </button>
         </div>
       </div>

@@ -33,6 +33,7 @@ import {
    syncMetaApiAccount,
    waitForMetaApiInitialSync,
 } from '@/lib/metaapiSync';
+import { isCashflowRecord } from '@/lib/tradingMetrics';
 import {
    readStoredCoupon,
    writeStoredCoupon,
@@ -1243,11 +1244,11 @@ export default function Settings() {
          if (!activeUid) return;
 
          const [tradesRes, journalRes] = await Promise.all([
-            supabase.from('trades').select('id, source').eq('user_id', activeUid),
+            supabase.from('trades').select('id, source, status, symbol').eq('user_id', activeUid),
             supabase.from('journal_entries').select('id, tags').eq('user_id', activeUid),
          ]);
 
-         const tradeRows = tradesRes.data || [];
+         const tradeRows = (tradesRes.data || []).filter((t: any) => !isCashflowRecord(t));
          const liveCount = tradeRows.filter((t: any) => String(t.source || '').toLowerCase() !== 'paper' && String(t.source || '').toLowerCase() !== 'demo').length;
          const paperCount = Math.max(0, tradeRows.length - liveCount);
 
@@ -1418,13 +1419,15 @@ export default function Settings() {
 
          if (error) throw error;
 
-         const filtered = (allTrades || []).filter((t: any) => {
-            const src = String(t.source || '').toLowerCase();
-            const isPaper = src === 'paper' || src === 'demo';
-            if (scope === 'live') return !isPaper;
-            if (scope === 'paper') return isPaper;
-            return true;
-         });
+         const filtered = (allTrades || [])
+            .filter((t: any) => !isCashflowRecord(t))
+            .filter((t: any) => {
+               const src = String(t.source || '').toLowerCase();
+               const isPaper = src === 'paper' || src === 'demo';
+               if (scope === 'live') return !isPaper;
+               if (scope === 'paper') return isPaper;
+               return true;
+            });
 
          if (filtered.length === 0) {
             toast.info('No trades found for that filter.');
@@ -3674,24 +3677,19 @@ export default function Settings() {
                                           <RefreshCw size={12.5} className={isSyncing ? 'animate-spin' : ''} />
                                           <span>{isSyncing ? 'Syncing...' : 'Sync Now'}</span>
                                        </button>
-                                       <button
-                                          type="button"
-                                          onClick={() => {
-                                             if (!isElite && activeMarket !== 'indian') {
-                                                toast.info('Elite Feature · Multiple Accounts', {
-                                                   description: 'Upgrade to Elite to connect multiple MT5 accounts simultaneously.',
-                                                   action: { label: 'Upgrade', onClick: () => navigate('/upgrade') },
-                                                });
-                                                return;
-                                             }
-                                             setIsConnectingBroker(true);
-                                             setSelectedBrokerToConnect(activeMarket === 'indian' ? '' : 'mt5');
-                                          }}
-                                          className="tactile-white-pill h-8 px-3.5 rounded-full text-[12px] font-semibold flex items-center gap-1.5 text-slate-700 dark:text-neutral-200 cursor-pointer"
-                                       >
-                                          <Plus size={13} />
-                                          <span>Add Account</span>
-                                       </button>
+                                       {(activeMarket === 'indian' || isElite) && (
+                                          <button
+                                             type="button"
+                                             onClick={() => {
+                                                setIsConnectingBroker(true);
+                                                setSelectedBrokerToConnect(activeMarket === 'indian' ? '' : 'mt5');
+                                             }}
+                                             className="tactile-white-pill h-8 px-3.5 rounded-full text-[12px] font-semibold flex items-center gap-1.5 text-slate-700 dark:text-neutral-200 cursor-pointer"
+                                          >
+                                             <Plus size={13} />
+                                             <span>Add Account</span>
+                                          </button>
+                                       )}
                                        <button
                                           type="button"
                                           onClick={handleDisconnectBroker}

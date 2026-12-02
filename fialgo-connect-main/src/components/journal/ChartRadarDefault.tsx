@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
+import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { Info, TrendingUp } from "lucide-react";
 import { Lock as IconlyLock } from "react-iconly";
@@ -41,6 +42,19 @@ export function ChartRadarDefault({
   const { config: tradingTheme } = useTradingTheme();
   const { isStarter } = usePlan();
   const navigate = useNavigate();
+  const [isDark, setIsDark] = useState(
+    () => typeof document !== "undefined" && document.documentElement.classList.contains("dark")
+  );
+
+  useEffect(() => {
+    const check = () => setIsDark(document.documentElement.classList.contains("dark"));
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  const accentHex = isDark ? tradingTheme.profitHexDark : tradingTheme.profitHex;
 
   // Timeframe selector state: '30d' or 'all'
   const [timeframe, setTimeframe] = useState<"30d" | "all">("all");
@@ -355,9 +369,10 @@ export function ChartRadarDefault({
                 }
                 setTimeframe("30d");
               }}
+              style={timeframe === "30d" ? { borderColor: accentHex } : undefined}
               className={`text-[11.5px] pb-0.5 transition-all cursor-pointer ${
                 timeframe === "30d"
-                  ? "font-semibold text-slate-900 dark:text-white border-b-2 border-slate-900 dark:border-white"
+                  ? "font-semibold text-slate-900 dark:text-white border-b-2"
                   : "font-medium text-slate-400 hover:text-slate-700 dark:hover:text-neutral-300"
               }`}
             >
@@ -375,9 +390,10 @@ export function ChartRadarDefault({
                 }
                 setTimeframe("all");
               }}
+              style={timeframe === "all" ? { borderColor: accentHex } : undefined}
               className={`text-[11.5px] pb-0.5 transition-all cursor-pointer ${
                 timeframe === "all"
-                  ? "font-semibold text-slate-900 dark:text-white border-b-2 border-slate-900 dark:border-white"
+                  ? "font-semibold text-slate-900 dark:text-white border-b-2"
                   : "font-medium text-slate-400 hover:text-slate-700 dark:hover:text-neutral-300"
               }`}
             >
@@ -388,7 +404,10 @@ export function ChartRadarDefault({
 
         {/* Overall Score */}
         <div className="flex flex-col items-end shrink-0">
-          <span className="text-[34px] sm:text-[36px] font-black text-slate-900 dark:text-white tabular-nums leading-none tracking-tight">
+          <span
+            className="text-[34px] sm:text-[36px] font-black tabular-nums leading-none tracking-tight transition-colors duration-300"
+            style={{ color: accentHex }}
+          >
             <AnimatedNumber value={overallScore} duration={950} delay={100} />
           </span>
           <span className="text-[10px] font-medium text-slate-400 dark:text-neutral-500 mt-1 flex items-center gap-0.5">
@@ -408,10 +427,10 @@ export function ChartRadarDefault({
           className="w-full h-full max-w-[320px] overflow-visible"
         >
           <defs>
-            {/* Subtle soft radar fill gradient */}
+            {/* Theme-aware soft radar fill gradient */}
             <linearGradient id="tfRadarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#0f172a" stopOpacity="0.14" className="dark:stop-color-white dark:stop-opacity-20" />
-              <stop offset="100%" stopColor="#0f172a" stopOpacity="0.04" className="dark:stop-color-white dark:stop-opacity-05" />
+              <stop offset="0%" stopColor={accentHex} stopOpacity="0.24" />
+              <stop offset="100%" stopColor={accentHex} stopOpacity="0.04" />
             </linearGradient>
           </defs>
 
@@ -446,14 +465,18 @@ export function ChartRadarDefault({
             />
           ))}
 
-          {/* Filled Data Polygon */}
-          <polygon
+          {/* Filled Data Polygon (smooth animated reveal) */}
+          <motion.polygon
             points={polygonPath}
             fill="url(#tfRadarGrad)"
-            stroke="currentColor"
-            className="text-slate-800 dark:text-slate-200"
-            strokeWidth={1.8}
+            stroke={accentHex}
+            className="transition-all duration-500 ease-out"
+            strokeWidth={2.2}
             strokeLinejoin="round"
+            initial={{ opacity: 0, scale: 0.84 }}
+            animate={{ opacity: 1, scale: 1 }}
+            style={{ transformOrigin: `${cx}px ${cy}px` }}
+            transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
           />
 
           {/* Polygon Vertices & Hit Areas */}
@@ -470,12 +493,12 @@ export function ChartRadarDefault({
                 <circle
                   cx={pt.x}
                   cy={pt.y}
-                  r={isHovered ? 4.5 : 2.5}
-                  className={`transition-all duration-200 ${
-                    isHovered
-                      ? "fill-slate-900 dark:fill-white stroke-2 stroke-white dark:stroke-slate-900"
-                      : "fill-slate-700 dark:fill-slate-300"
-                  }`}
+                  r={isHovered ? 4.8 : 2.8}
+                  fill={accentHex}
+                  stroke={isHovered ? (isDark ? "#17171A" : "#FFFFFF") : "none"}
+                  strokeWidth={isHovered ? 2 : 0}
+                  style={{ opacity: isHovered ? 1 : 0.85 }}
+                  className="transition-all duration-200"
                 />
                 {/* Expanded Invisible Hit Area */}
                 <circle
@@ -533,7 +556,11 @@ export function ChartRadarDefault({
               {activeMetric.label}
             </h4>
           </div>
-          <span className="text-[13.5px] font-bold text-slate-900 dark:text-white tabular-nums shrink-0">
+          <span
+            className={`text-[13.5px] font-bold tabular-nums shrink-0 ${
+              activeMetric.isLocked ? "text-slate-400" : tradingTheme.profitText
+            }`}
+          >
             {activeMetric.isLocked ? "No score" : activeMetric.detailScoreDisplay}
           </span>
         </div>
@@ -552,13 +579,17 @@ export function ChartRadarDefault({
               type="button"
               onMouseEnter={() => setActiveKey(m.key)}
               onClick={() => setActiveKey(m.key)}
-              className={`flex flex-col items-center justify-center py-1.5 px-0.5 rounded-lg transition-all cursor-pointer text-center ${
+              className={`flex flex-col items-center justify-center py-1.5 px-0.5 rounded-lg transition-all cursor-pointer text-center border ${
                 isSelected
-                  ? "bg-slate-100 dark:bg-white/[0.08] shadow-sm"
-                  : "hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+                  ? `${tradingTheme.profitBg} ${tradingTheme.profitBorder} shadow-sm`
+                  : "border-transparent hover:bg-slate-50 dark:hover:bg-white/[0.04]"
               }`}
             >
-              <span className="text-[13.5px] font-bold text-slate-900 dark:text-white tabular-nums flex items-center justify-center min-h-[20px]">
+              <span
+                className={`text-[13.5px] font-bold tabular-nums flex items-center justify-center min-h-[20px] ${
+                  isSelected ? tradingTheme.profitText : "text-slate-900 dark:text-white"
+                }`}
+              >
                 {m.isLocked ? (
                   <span className="inline-flex items-center text-slate-500 dark:text-neutral-400">
                     <IconlyLock set="curved" primaryColor="currentColor" size={14} stroke="bold" />
@@ -570,7 +601,7 @@ export function ChartRadarDefault({
               <span
                 className={`text-[9.5px] tracking-tight mt-0.5 truncate max-w-full px-0.5 ${
                   isSelected
-                    ? "font-semibold text-slate-900 dark:text-white"
+                    ? `font-semibold ${tradingTheme.profitText}`
                     : "font-medium text-slate-400 dark:text-neutral-400"
                 }`}
               >

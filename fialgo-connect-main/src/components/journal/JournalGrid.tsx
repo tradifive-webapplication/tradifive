@@ -30,7 +30,7 @@ export type CardId =
 const CARD_LABELS: Record<CardId, string> = {
   "cumulative-pnl": "Cumulative P&L",
   "net-daily-pnl": "Net Daily P&L",
-  "account-balance": "Account Balance",
+  "account-balance": "Deposits & Withdrawals",
   trades: "Trades",
   drawdown: "Drawdown",
   "trade-duration": "Duration Performance",

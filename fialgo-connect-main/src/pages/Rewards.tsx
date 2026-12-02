@@ -58,6 +58,7 @@ import {
 import { toast } from "sonner";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useDashboardData } from "@/hooks/useDashboardData";
+import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { supabase } from "@/lib/supabase";
 import { Gauge } from "@/components/ui/charts";
 import { getGamificationState, saveGamificationState } from "@/utils/gamification";
@@ -198,6 +199,7 @@ export default function Rewards() {
     balance: liveBalance,
     equity: liveEquity,
   } = useDashboardData();
+  const { config: tradingTheme } = useTradingTheme();
 
   /* -------------------------------------------------------------------------
      STATE & REAL DATA HOOKS
@@ -413,26 +415,133 @@ export default function Rewards() {
   });
 
   /* -------------------------------------------------------------------------
-     DISCIPLINE CURVE DATASETS (7D, 14D, ALL) - 100% REAL DATA
+     DISCIPLINE CURVE DATASETS (7D, 14D, ALL) + AUTOMATIC MT5 XP / STREAK
   ------------------------------------------------------------------------- */
+  const hasProtectiveSl = (t: any) =>
+    Number(t?.stop_loss ?? t?.sl ?? 0) > 0;
+
+  const autoTelemetryRewards = useMemo(() => {
+    const tradesList = recentTrades || [];
+    const byDay = new Map<
+      string,
+      { pnl: number; count: number; slCount: number; losses: number; date: Date }
+    >();
+
+    for (const t of tradesList) {
+      const rawDate = t?.closed_at || t?.opened_at || t?.created_at;
+      if (!rawDate || t?.is_pending) continue;
+      const d = new Date(rawDate);
+      if (isNaN(d.getTime())) continue;
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+        d.getDate()
+      ).padStart(2, "0")}`;
+      const cur = byDay.get(key) || {
+        pnl: 0,
+        count: 0,
+        slCount: 0,
+        losses: 0,
+        date: new Date(d.getFullYear(), d.getMonth(), d.getDate()),
+      };
+      const p = Number(t.profit || 0);
+      cur.pnl += p;
+      cur.count += 1;
+      if (hasProtectiveSl(t)) cur.slCount += 1;
+      if (p < 0) cur.losses += 1;
+      byDay.set(key, cur);
+    }
+
+    const sortedDays = Array.from(byDay.entries()).sort((a, b) =>
+      a[0].localeCompare(b[0])
+    );
+
+    const slTradesTotal = tradesList.filter(hasProtectiveSl).length;
+    const greenDaysCount = sortedDays.filter(([, v]) => v.pnl > 0).length;
+
+    // Automatic XP from real MT5 activity (no manual daily tasks required)
+    const computedXp =
+      (isConnected ? 100 : 0) +
+      tradesList.length * 10 +
+      slTradesTotal * 15 +
+      greenDaysCount * 20;
+
+    // Consecutive active disciplined trading days (bridging weekends automatically)
+    let computedStreak = 0;
+    let prevDayTime: number | null = null;
+    for (const [, info] of sortedDays) {
+      const isDisciplinedDay = info.pnl >= 0 || info.slCount > 0;
+      if (!isDisciplinedDay) {
+        computedStreak = 0;
+        prevDayTime = null;
+        continue;
+      }
+      if (prevDayTime === null) {
+        computedStreak = 1;
+      } else {
+        const diffDays = Math.round((info.date.getTime() - prevDayTime) / (24 * 60 * 60 * 1000));
+        // Bridge Sat/Sun closures cleanly (up to 3 calendar days between Friday & Monday)
+        computedStreak = diffDays <= 3 ? computedStreak + 1 : 1;
+      }
+      prevDayTime = info.date.getTime();
+    }
+
+    return {
+      byDay,
+      computedXp,
+      computedStreak,
+    };
+  }, [recentTrades, isConnected]);
+
   const curveDatasets: Record<"7D" | "14D" | "All", CurveDataset> = useMemo(() => {
     const today = new Date();
     const buildPoints = (daysCount: number) => {
       const pts: PointData[] = [];
+      let runningScore = hasTrades ? 70 : 0;
+
       for (let i = daysCount - 1; i >= 0; i--) {
         const d = new Date(today);
         d.setDate(today.getDate() - i);
-        const iso = d.toISOString().split("T")[0];
-        const dayTrades = recentTrades?.filter((t) => (t.close_time || t.open_time || t.closed_at || "").startsWith(iso)) || [];
-        const hasTrades = Boolean(isConnected && dayTrades.length > 0);
-        const dayScore = hasTrades
-          ? Math.round(dayTrades.reduce((acc, t) => acc + (t.discipline_score || 100), 0) / dayTrades.length)
-          : 100;
-        const dayProfit = dayTrades.reduce((acc, t) => acc + (t.profit || 0), 0);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+          d.getDate()
+        ).padStart(2, "0")}`;
+        const dayTrades =
+          recentTrades?.filter((t) => {
+            const rawDate = t?.close_time || t?.closed_at || t?.open_time || t?.opened_at;
+            if (!rawDate) return false;
+            const td = new Date(rawDate);
+            if (isNaN(td.getTime())) return false;
+            const tKey = `${td.getFullYear()}-${String(td.getMonth() + 1).padStart(2, "0")}-${String(
+              td.getDate()
+            ).padStart(2, "0")}`;
+            return tKey === key;
+          }) || [];
+
+        const hasDayTrades = Boolean(isConnected && dayTrades.length > 0);
+        const dayProfit = dayTrades.reduce((acc, t) => acc + Number(t.profit || 0), 0);
+
+        if (hasDayTrades) {
+          const explicitScored = dayTrades.filter(
+            (t) => t.discipline_score !== null && t.discipline_score !== undefined
+          );
+          if (explicitScored.length > 0) {
+            runningScore = Math.round(
+              explicitScored.reduce((acc, t) => acc + Number(t.discipline_score || 0), 0) /
+                explicitScored.length
+            );
+          } else {
+            const slRatio =
+              dayTrades.filter(hasProtectiveSl).length / Math.max(1, dayTrades.length);
+            const lossesCount = dayTrades.filter((t) => Number(t.profit || 0) < 0).length;
+            const slDelta = Math.round(slRatio * 18 - (1 - slRatio) * 14);
+            const pnlDelta =
+              dayProfit > 0 ? 8 : lossesCount >= 3 ? -14 : dayProfit < 0 ? -6 : 0;
+            runningScore = Math.max(25, Math.min(100, runningScore + slDelta + pnlDelta));
+          }
+        }
+
         pts.push({
           date: d,
-          score: dayScore,
-          equity: hasTrades ? `${dayProfit >= 0 ? "+" : ""}$${dayProfit.toFixed(2)}` : "$0.00",
+          score: runningScore,
+          equity: hasDayTrades ? `${dayProfit >= 0 ? "+" : ""}$${dayProfit.toFixed(2)}` : "$0.00",
           trades: dayTrades.length,
         });
       }
@@ -449,13 +558,20 @@ export default function Rewards() {
         const num = parseFloat(p.equity.replace("$", "").replace("+", "")) || 0;
         return acc + num;
       }, 0);
-      const hasTrades = totalTrades > 0;
+      const activePts = pts.filter((p) => p.trades > 0);
+      const latestScore =
+        activePts.length > 0 ? activePts[activePts.length - 1].score : pts[pts.length - 1]?.score ?? 0;
+      const firstScore = activePts.length > 0 ? activePts[0].score : latestScore;
+      const scoreDelta = latestScore - firstScore;
+      const hasRangeTrades = totalTrades > 0;
 
       return {
-        headline: hasTrades ? `${totalProfit >= 0 ? "+" : ""}$${totalProfit.toFixed(2)}` : "$0.00",
-        delta: hasTrades ? `${totalTrades} verified order${totalTrades === 1 ? "" : "s"}` : "Session Ready",
-        sessions: `${totalTrades} closed session${totalTrades === 1 ? "" : "s"}`,
-        scoreLabel: hasTrades ? `Score: ${avgDisciplineScore || 100}%` : "Score: --",
+        headline: hasRangeTrades ? `${latestScore}/100` : "--",
+        delta: hasRangeTrades
+          ? `${scoreDelta >= 0 ? "+" : ""}${scoreDelta} pts · ${totalProfit >= 0 ? "+" : ""}$${totalProfit.toFixed(2)}`
+          : "Session Ready",
+        sessions: `${totalTrades} closed trade${totalTrades === 1 ? "" : "s"}`,
+        scoreLabel: hasRangeTrades ? `Discipline: ${latestScore}%` : "Score: --",
         points: pts,
       };
     };
@@ -465,21 +581,21 @@ export default function Rewards() {
       "14D": calcDataset(p14),
       All: calcDataset(pAll),
     };
-  }, [recentTrades, avgDisciplineScore]);
+  }, [recentTrades, isConnected, hasTrades]);
 
   // Live Metric States
   const [liveTradesCount, setLiveTradesCount] = useState<number>(() => tradesToday || 0);
   const [liveSessionsCount, setLiveSessionsCount] = useState<number>(() => recentTrades?.length || 0);
   const [liveStopLossPercent, setLiveStopLossPercent] = useState<number>(() => {
     if (recentTrades && recentTrades.length > 0) {
-      const slTrades = recentTrades.filter((t) => t.sl);
+      const slTrades = recentTrades.filter(hasProtectiveSl);
       return Math.round((slTrades.length / recentTrades.length) * 100);
     }
     return 0;
   });
   const [liveViolationsCount, setLiveViolationsCount] = useState<number>(() => breachLogs?.length || 0);
 
-  // Sync with live Supabase telemetry if available
+  // Sync with live Supabase + automatic MT5 telemetry
   useEffect(() => {
     if (tradesToday) setLiveTradesCount(tradesToday);
     if (breachLogs && breachLogs.length > 0) {
@@ -487,12 +603,16 @@ export default function Rewards() {
     }
     if (recentTrades && recentTrades.length > 0) {
       setLiveSessionsCount(recentTrades.length);
-      const slTrades = recentTrades.filter((t) => t.sl);
+      const slTrades = recentTrades.filter(hasProtectiveSl);
       const slPct = Math.round((slTrades.length / recentTrades.length) * 100);
       setLiveStopLossPercent(slPct);
-      if (avgDisciplineScore) {
-        setScore(avgDisciplineScore);
-        setDisplayScore(avgDisciplineScore);
+
+      const latestCurveScore =
+        curveDatasets[activeRange]?.points?.filter((p) => p.trades > 0).slice(-1)[0]?.score ?? null;
+      const effectiveScore = avgDisciplineScore ?? latestCurveScore;
+      if (effectiveScore !== null) {
+        setScore(effectiveScore);
+        setDisplayScore(effectiveScore);
       }
     } else {
       setLiveSessionsCount(0);
@@ -500,10 +620,24 @@ export default function Rewards() {
       setScore(null);
       setDisplayScore(null);
     }
-    if (dailyXpEarned && isConnected) {
-      setTotalXP((prev) => Math.max(prev, dailyXpEarned));
+    const targetXp = Math.max(dailyXpEarned || 0, autoTelemetryRewards.computedXp || 0);
+    if (targetXp > 0 && isConnected) {
+      setTotalXP((prev) => Math.max(prev, targetXp));
     }
-  }, [tradesToday, avgDisciplineScore, breachLogs, recentTrades, dailyXpEarned, isConnected]);
+    if (autoTelemetryRewards.computedStreak > 0 && isConnected) {
+      setStreakDays((prev) => Math.max(prev, autoTelemetryRewards.computedStreak));
+    }
+  }, [
+    tradesToday,
+    avgDisciplineScore,
+    breachLogs,
+    recentTrades,
+    dailyXpEarned,
+    isConnected,
+    autoTelemetryRewards,
+    curveDatasets,
+    activeRange,
+  ]);
 
   const clampedScore = hasTrades && typeof displayScore === "number" ? Math.max(0, Math.min(100, displayScore)) : null;
 
@@ -534,24 +668,33 @@ export default function Rewards() {
     });
   }, [activeDataset.points]);
 
+  const accentHex = isDark ? tradingTheme.profitHexDark : tradingTheme.profitHex;
+
   const DisciplineChartTooltip = ({ active, payload }: any) => {
     if (!active || !payload || !payload.length) return null;
     const pt = payload[0].payload;
     return (
       <div
-        className={`px-3 py-2 rounded-[10px] border text-[12px] shadow-[0_6px_20px_rgba(15,23,42,0.1)] ${
+        className={`px-3.5 py-2.5 rounded-2xl border text-[12px] backdrop-blur-md ${
           isDark
-            ? "bg-[#18181B] border-white/10 text-white"
-            : "bg-white border-slate-200/90 text-slate-900"
+            ? "bg-[#16161B]/95 border-white/12 text-white shadow-[0_14px_32px_rgba(0,0,0,0.45)]"
+            : "bg-white/97 border-slate-200/90 text-slate-900 shadow-[0_12px_30px_-6px_rgba(15,23,42,0.12),0_4px_10px_-2px_rgba(15,23,42,0.05)]"
         }`}
       >
-        <p className="text-[11px] text-slate-400 font-medium">{pt.fullDate}</p>
+        <p className="text-[11px] text-slate-400 font-semibold">{pt.fullDate}</p>
         <div className="flex items-center gap-2 mt-0.5">
-          <span className="text-[14px] font-bold tabular-nums text-[#006DFE] dark:text-blue-400">
+          <span
+            className="text-[14px] font-bold tabular-nums"
+            style={{ color: accentHex }}
+          >
             Discipline: {pt.score}%
           </span>
           <span className="text-slate-300 dark:text-neutral-600">·</span>
-          <span className="text-[12px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+          <span
+            className={`text-[12px] font-semibold tabular-nums ${
+              String(pt.equity).startsWith("-") ? tradingTheme.lossText : tradingTheme.profitText
+            }`}
+          >
             {pt.equity}
           </span>
         </div>
@@ -1541,11 +1684,11 @@ export default function Rewards() {
             <div className="flex items-start justify-between gap-2 pb-2 min-h-[42px]">
               <div>
                 <h3 className="text-[13.5px] font-semibold text-slate-900 dark:text-white tracking-tight leading-tight flex items-center gap-1.5">
-                  <TrendingUp size={14} className="text-[#006DFE] shrink-0" />
-                  <span>Discipline Curve</span>
+                  <TrendingUp size={14} style={{ color: accentHex }} className="shrink-0" />
+                  <span>Discipline Score Curve</span>
                 </h3>
                 <p className="text-[11px] text-slate-400 dark:text-neutral-500 mt-1 flex items-center gap-1.5">
-                  <span>Closed trade performance &amp; discipline curve</span>
+                  <span>Daily rule adherence, stop-loss protection &amp; green session score</span>
                 </p>
               </div>
 
@@ -1575,31 +1718,32 @@ export default function Rewards() {
               <span className="text-2xl font-black tracking-tight text-slate-900 dark:text-white tabular-nums leading-tight transition-all duration-300">
                 {activeDataset.headline}
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-500/20">
+              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${tradingTheme.profitBg} ${tradingTheme.profitText} ${tradingTheme.profitBorder} border`}>
                 <TrendingUp size={11} />
                 <span>{activeDataset.delta}</span>
               </span>
             </div>
 
-            {/* Recharts AreaChart: Exact match to Dashboard PerformanceChart */}
+            {/* Recharts AreaChart */}
             <div className="w-full flex-1 flex flex-col justify-center min-h-[220px] h-[220px] select-none outline-none focus:outline-none">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                   data={rechartsData}
-                  margin={{ top: 10, right: 10, left: -16, bottom: 0 }}
+                  margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
                   accessibilityLayer={false}
                 >
                   <defs>
                     <linearGradient id="tfDisciplineGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#006DFE" stopOpacity={0.25} />
-                      <stop offset="85%" stopColor="#006DFE" stopOpacity={0.03} />
-                      <stop offset="100%" stopColor="#006DFE" stopOpacity={0} />
+                      <stop offset="0%" stopColor={accentHex} stopOpacity={0.25} />
+                      <stop offset="85%" stopColor={accentHex} stopOpacity={0.04} />
+                      <stop offset="100%" stopColor={accentHex} stopOpacity={0} />
                     </linearGradient>
                   </defs>
 
                   <CartesianGrid
                     vertical={false}
-                    stroke={isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.06)"}
+                    stroke={isDark ? "rgba(255,255,255,0.06)" : "rgba(148,163,184,0.16)"}
+                    strokeDasharray="3 3"
                   />
 
                   <XAxis
@@ -1617,11 +1761,11 @@ export default function Rewards() {
                   />
 
                   <YAxis
-                    domain={[75, 100]}
-                    ticks={[75, 80, 85, 90, 95, 100]}
+                    domain={[0, 100]}
+                    ticks={[0, 25, 50, 75, 100]}
                     axisLine={false}
                     tickLine={false}
-                    width={42}
+                    width={46}
                     tick={{
                       fill: isDark ? "#71717A" : "#94A3B8",
                       fontSize: 11,
@@ -1634,7 +1778,7 @@ export default function Rewards() {
                   <Tooltip
                     content={<DisciplineChartTooltip />}
                     cursor={{
-                      stroke: isDark ? "rgba(255,255,255,0.18)" : "rgba(15,23,42,0.18)",
+                      stroke: isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.18)",
                       strokeWidth: 1,
                       strokeDasharray: "3 3",
                     }}
@@ -1643,19 +1787,20 @@ export default function Rewards() {
                   <Area
                     type="monotone"
                     dataKey="score"
-                    stroke="#006DFE"
-                    strokeWidth={2}
+                    stroke={accentHex}
+                    strokeWidth={2.4}
+                    strokeLinecap="round"
                     fillOpacity={1}
                     fill="url(#tfDisciplineGrad)"
                     dot={false}
                     activeDot={{
-                      r: 4,
-                      strokeWidth: 2,
+                      r: 5,
+                      strokeWidth: 2.5,
                       stroke: isDark ? "#17171A" : "#FFFFFF",
-                      fill: "#006DFE",
+                      fill: accentHex,
                     }}
                     isAnimationActive={true}
-                    animationDuration={850}
+                    animationDuration={1050}
                     animationEasing="ease-out"
                   />
                 </AreaChart>

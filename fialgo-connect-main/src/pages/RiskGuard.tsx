@@ -348,6 +348,7 @@ export default function RiskGuard() {
     equity,
     isConnected,
     recentTrades,
+    cashflows,
     lastClosedTrade,
     tradesToday,
     accountMetrics,
@@ -664,8 +665,18 @@ export default function RiskGuard() {
   const [maxLot, setMaxLot] = useState(1.0);
   const [targetCapital, setTargetCapital] = useState(2000);
 
+  const [hasManualStartBaseline, setHasManualStartBaseline] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("fialgo_starting_capital_manual") === "true";
+    } catch {
+      return false;
+    }
+  });
+
   const [startingCapital, setStartingCapital] = useState(() => {
     try {
+      const isManual = localStorage.getItem("fialgo_starting_capital_manual") === "true";
+      if (!isManual) return 0;
       const saved = localStorage.getItem("fialgo_starting_capital");
       if (saved) return parseFloat(saved);
     } catch {
@@ -673,13 +684,6 @@ export default function RiskGuard() {
     }
     return 0;
   });
-
-  useEffect(() => {
-    if (balance > 0 && startingCapital === 0) {
-      setStartingCapital(balance);
-      localStorage.setItem("fialgo_starting_capital", balance.toString());
-    }
-  }, [balance, startingCapital]);
 
   // Expanded RiskGuard States
   const [maxOpenPositions, setMaxOpenPositions] = useState(5);
@@ -785,10 +789,33 @@ export default function RiskGuard() {
   });
 
   const demoBaseBalance = activeMarket === "indian" ? 100000 : 10000;
+  const realizedClosedTradingPnl = useMemo(
+    () =>
+      (recentTrades || [])
+        .filter((t: any) => t && !t.is_pending && Boolean(t.closed_at))
+        .reduce((sum: number, t: any) => sum + Number(t.profit || 0), 0),
+    [recentTrades]
+  );
+  const netSyncedCashflow = useMemo(
+    () => (cashflows || []).reduce((sum: number, c: any) => sum + Number(c.profit || 0), 0),
+    [cashflows]
+  );
+  const autoDetectedStartBalance = useMemo(() => {
+    if ((cashflows || []).length > 0 && netSyncedCashflow > 0) {
+      return Number(netSyncedCashflow.toFixed(2));
+    }
+    if (balance > 0) {
+      return Math.max(0, Number((balance - realizedClosedTradingPnl).toFixed(2)));
+    }
+    return 0;
+  }, [cashflows, netSyncedCashflow, balance, realizedClosedTradingPnl]);
+
   const effectiveStartBalance = useDemoData
     ? demoBaseBalance
-    : startingCapital > 0
+    : hasManualStartBaseline && startingCapital > 0
     ? startingCapital
+    : autoDetectedStartBalance > 0
+    ? autoDetectedStartBalance
     : balance > 0
     ? balance
     : 0;
@@ -800,7 +827,7 @@ export default function RiskGuard() {
 
   const currentProfit = useDemoData
     ? Math.max(0, demoGoalProfit)
-    : Math.max(0, balance - (startingCapital || balance || 0));
+    : Math.max(0, Number((effectiveCurrentBalance - effectiveStartBalance).toFixed(2)));
   const progressPercent =
     effectiveGoalAmount > 0
       ? Math.min(100, (currentProfit / effectiveGoalAmount) * 100)
@@ -2296,17 +2323,17 @@ export default function RiskGuard() {
                   </h2>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="hidden sm:inline text-[11px] text-slate-400 tabular-nums">
-                    <strong className="font-semibold text-slate-700 dark:text-neutral-200">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 tabular-nums">
+                    <strong className="font-semibold text-slate-800 dark:text-neutral-200">
                       {sym}
                       <AnimatedNumber
                         value={effectiveCurrentBalance}
                         duration={800}
-                        format={(v) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        format={(v) => v.toLocaleString(undefined, { minimumFractionDigits: v % 1 !== 0 ? 2 : 0, maximumFractionDigits: 2 })}
                       />
                     </strong>
-                    {" → "}
+                    <span>→</span>
                     <strong className="font-semibold text-[#2563EB] dark:text-blue-400">
                       {sym}
                       <AnimatedNumber
@@ -2315,9 +2342,16 @@ export default function RiskGuard() {
                         delay={60}
                         format={(v) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                       />
-                    </strong>{" "}
-                    {iso}
+                    </strong>
+                    <span className="hidden md:inline">{iso}</span>
                   </span>
+                  {effectiveCurrentBalance > 0 && (
+                    <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10.5px] font-semibold tabular-nums">
+                      +{sym}
+                      {currentProfit.toLocaleString(undefined, { minimumFractionDigits: currentProfit % 1 !== 0 ? 2 : 0, maximumFractionDigits: 2 })}
+                      {" "}({progressPercent.toFixed(0)}%)
+                    </span>
+                  )}
 
                   <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-400">
                     <Trophy size={11} />
@@ -2348,14 +2382,23 @@ export default function RiskGuard() {
                       sideOffset={8}
                     >
                       <div className="space-y-3">
-                        <div className="flex justify-between items-center text-[11.5px]">
-                          <span className="text-slate-400 font-medium">
-                            {useDemoData ? "Demo Balance" : "MT5 Balance"}
-                          </span>
-                          <span className="font-semibold text-slate-800 dark:text-white tabular-nums">
-                            {sym}
-                            {effectiveStartBalance.toLocaleString()}
-                          </span>
+                        <div className="space-y-1.5 text-[11.5px]">
+                          <div className="flex justify-between items-center">
+                            <span className="text-slate-400 font-medium">
+                              {useDemoData ? "Demo Balance" : "Live MT5 Balance"}
+                            </span>
+                            <span className="font-semibold text-slate-800 dark:text-white tabular-nums">
+                              {sym}
+                              {effectiveCurrentBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-center">
+                            <span className="text-slate-400 font-medium">Start Baseline</span>
+                            <span className="font-semibold text-slate-600 dark:text-neutral-300 tabular-nums">
+                              {sym}
+                              {effectiveStartBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
                         </div>
 
                         <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06]">
@@ -2436,17 +2479,36 @@ export default function RiskGuard() {
                             </div>
                           </div>
                         ) : balance > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStartingCapital(balance);
-                              localStorage.setItem("fialgo_starting_capital", balance.toString());
-                              toast.success("Baseline reset to current MT5 balance");
-                            }}
-                            className="w-full py-1.5 rounded-lg text-[11px] font-semibold text-[#2563EB] dark:text-blue-400 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors cursor-pointer"
-                          >
-                            Reset Start to MT5 ({sym}{balance.toLocaleString()})
-                          </button>
+                          <div className="space-y-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHasManualStartBaseline(true);
+                                setStartingCapital(balance);
+                                localStorage.setItem("fialgo_starting_capital_manual", "true");
+                                localStorage.setItem("fialgo_starting_capital", balance.toString());
+                                toast.success("Baseline reset to current MT5 balance");
+                              }}
+                              className="w-full py-1.5 rounded-lg text-[11px] font-semibold text-[#2563EB] dark:text-blue-400 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors cursor-pointer"
+                            >
+                              Reset Start to MT5 ({sym}{balance.toLocaleString(undefined, { maximumFractionDigits: 2 })})
+                            </button>
+                            {hasManualStartBaseline && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHasManualStartBaseline(false);
+                                  setStartingCapital(0);
+                                  localStorage.removeItem("fialgo_starting_capital_manual");
+                                  localStorage.removeItem("fialgo_starting_capital");
+                                  toast.success("Tracking automatic net-deposit baseline");
+                                }}
+                                className="w-full py-1 rounded-lg text-[10.5px] font-medium text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-white transition-colors cursor-pointer"
+                              >
+                                Use Auto Net Deposits
+                              </button>
+                            )}
+                          </div>
                         ) : null}
                       </div>
                     </PopoverContent>
@@ -2466,17 +2528,19 @@ export default function RiskGuard() {
                 </div>
 
                 <div className="flex items-center justify-between gap-1">
-                  {/* Start Star */}
-                  <div className="inline-flex items-center gap-1">
+                  {/* Start Anchor (Net Deposit / Connecting Balance, not $0) */}
+                  <div className="inline-flex items-center gap-1" title="Account starting baseline from net deposits / connection balance">
                     <Star size={9} className="text-[#2563EB] fill-[#2563EB]" />
-                    <span className="text-[10px] font-semibold text-slate-400 dark:text-neutral-400 tabular-nums">
-                      {sym}0
+                    <span className="text-[10px] font-semibold text-slate-600 dark:text-neutral-300 tabular-nums">
+                      {sym}
+                      {effectiveStartBalance.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                     </span>
                   </div>
 
                   {/* 4 Star + XP/Gift Checkpoints */}
                   {goalMilestones.map((m) => {
-                    const targetAmt = Math.round((m.pct / 100) * effectiveGoalAmount);
+                    const profitDeltaAmt = Math.round((m.pct / 100) * effectiveGoalAmount);
+                    const checkpointBalance = Math.round(effectiveStartBalance + profitDeltaAmt);
                     const reached = progressPercent >= m.pct;
                     const claimed = claimedGoalMilestones.includes(m.id);
                     const canClaim = reached && !claimed;
@@ -2492,7 +2556,7 @@ export default function RiskGuard() {
                             ? `${m.rewardTitle} claimed (+${m.xp} XP)`
                             : reached
                             ? `Click to claim ${m.giftLabel} (+${m.xp} XP)`
-                            : `Reach +${sym}${targetAmt.toLocaleString()} profit for +${m.xp} XP`
+                            : `Reach ${sym}${checkpointBalance.toLocaleString()} (+${sym}${profitDeltaAmt.toLocaleString()} profit) for +${m.xp} XP`
                         }
                         className={`inline-flex items-center gap-1 rounded-full transition-all ${
                           canClaim
@@ -2525,10 +2589,10 @@ export default function RiskGuard() {
                         >
                           {canClaim
                             ? `Claim +${m.xp} XP`
-                            : `+${sym}${targetAmt.toLocaleString()}`}
+                            : `${sym}${checkpointBalance.toLocaleString()}`}
                         </span>
                         {!canClaim && (
-                          <span className="hidden sm:inline text-[9px] font-semibold text-slate-300 dark:text-neutral-500 tabular-nums">
+                          <span className="hidden md:inline text-[9px] font-semibold text-slate-300 dark:text-neutral-500 tabular-nums">
                             {claimed ? "✓" : `· ${m.xp}XP`}
                           </span>
                         )}

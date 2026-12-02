@@ -22,8 +22,17 @@ export interface TradeRecordLike {
   discipline_score?: number | null;
 }
 
+export function isCashflowRecord(trade: TradeRecordLike | null | undefined): boolean {
+  if (!trade) return false;
+  const src = String((trade as any).source || '').toLowerCase();
+  const st = String(trade.status || '').toLowerCase();
+  const sym = String(trade.symbol || '').toUpperCase();
+  return src === 'metaapi_cashflow' || st === 'cashflow' || sym === 'DEPOSIT' || sym === 'WITHDRAWAL';
+}
+
 export function isClosedTrade(trade: TradeRecordLike | null | undefined): boolean {
   if (!trade) return false;
+  if (isCashflowRecord(trade)) return false;
   if (trade.is_pending) return false;
   if (String(trade.symbol || '').toUpperCase() === 'DISCIPLINE_HOLD') return false;
   return Boolean(trade.closed_at);
@@ -31,6 +40,7 @@ export function isClosedTrade(trade: TradeRecordLike | null | undefined): boolea
 
 export function isOpenPosition(trade: TradeRecordLike | null | undefined): boolean {
   if (!trade) return false;
+  if (isCashflowRecord(trade)) return false;
   return !trade.closed_at && !trade.is_pending;
 }
 

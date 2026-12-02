@@ -141,24 +141,24 @@ export default function PerformanceChart({
     const pt = payload[0].payload;
     return (
       <div
-        className={`px-3 py-2 rounded-[10px] border text-[12px] shadow-[0_6px_20px_rgba(15,23,42,0.1)] ${
+        className={`px-3.5 py-2.5 rounded-2xl border text-[12px] backdrop-blur-md transition-all ${
           isDark
-            ? "bg-[#18181B] border-white/10 text-white"
-            : "bg-white border-slate-200/90 text-slate-900"
+            ? "bg-[#16161B]/95 border-white/12 text-white shadow-[0_14px_32px_rgba(0,0,0,0.45)]"
+            : "bg-white/95 border-slate-200/90 text-slate-900 shadow-[0_12px_30px_-6px_rgba(15,23,42,0.12),0_4px_10px_-2px_rgba(15,23,42,0.05)]"
         }`}
       >
-        <p className="text-[11px] text-slate-400 font-medium">{pt.fullDate}</p>
-        <p className="text-[14px] font-semibold tabular-nums mt-0.5">
+        <p className="text-[10.5px] text-slate-400 dark:text-neutral-400 font-semibold">{pt.fullDate}</p>
+        <p className="text-[14.5px] font-bold tabular-nums mt-0.5 text-slate-900 dark:text-white">
           {formatTooltipCurrency(pt.profit, currencySymbol)}
         </p>
         {pt.fullDate !== "Start" && (
-          <p className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums mt-0.5">
-            {pt.symbol ? `${pt.symbol} · ` : ""}
+          <p className="text-[11px] text-slate-500 dark:text-neutral-400 tabular-nums mt-0.5 flex items-center gap-1">
+            {pt.symbol ? <span className="font-semibold text-slate-600 dark:text-neutral-300">{pt.symbol} ·</span> : null}
             <span
               className={
                 pt.delta >= 0
-                  ? `${tradingTheme.profitText} font-medium`
-                  : `${tradingTheme.lossText} font-medium`
+                  ? `${tradingTheme.profitText} font-semibold`
+                  : `${tradingTheme.lossText} font-semibold`
               }
             >
               {formatTooltipCurrency(pt.delta, currencySymbol)}
@@ -179,15 +179,17 @@ export default function PerformanceChart({
         >
           <defs>
             <linearGradient id="tfEquityProfit" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.11} />
+              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.22} />
+              <stop offset="65%" stopColor={strokeColor} stopOpacity={0.06} />
               <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
             </linearGradient>
             <linearGradient id="tfEquityLoss" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.11} />
+              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.22} />
+              <stop offset="65%" stopColor={strokeColor} stopOpacity={0.06} />
               <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
             </linearGradient>
             <linearGradient id="tfEquityFlat" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.08} />
+              <stop offset="0%" stopColor={strokeColor} stopOpacity={0.14} />
               <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
             </linearGradient>
           </defs>
@@ -242,22 +244,23 @@ export default function PerformanceChart({
           />
 
           <Area
-            type="linear"
+            type="monotone"
             dataKey="profit"
             stroke={strokeColor}
-            strokeWidth={1.75}
+            strokeWidth={2.4}
+            strokeLinecap="round"
             fillOpacity={1}
             fill={`url(#${gradientId})`}
             dot={false}
             activeDot={{
-              r: 3.5,
-              strokeWidth: 2,
+              r: 5,
+              strokeWidth: 2.5,
               stroke: isDark ? "#17171A" : "#FFFFFF",
               fill: strokeColor,
             }}
             isAnimationActive={true}
-            animationBegin={90}
-            animationDuration={950}
+            animationBegin={60}
+            animationDuration={1150}
             animationEasing="ease-out"
           />
         </AreaChart>
