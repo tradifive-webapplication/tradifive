@@ -539,6 +539,7 @@ export default function JournalCharts({
         date: prevDateStr,
         balance: Number(runningBalance.toFixed(2)),
         deposits: Number(cumDeposited.toFixed(2)),
+        grossDeposits: Number(cumDeposited.toFixed(2)),
         netCapital: Number((cumDeposited - cumWithdrawn).toFixed(2)),
         depositedToday: Number(cumDeposited.toFixed(2)),
         withdrawnToday: 0,
@@ -821,31 +822,24 @@ export default function JournalCharts({
 
   if (cardId === "account-balance") {
     const filteredData = getFilteredData(accountBalance, balFilter);
-    const balValues = filteredData.flatMap((d) => [
-      Number(d.balance || 0),
-      Number(d.netCapital ?? d.deposits ?? 0),
+    const cashflowValues = filteredData.flatMap((d) => [
+      Number(d.grossDeposits ?? d.deposits ?? 0),
+      Number(d.totalWithdrawn ?? 0),
     ]);
-    const minVal = balValues.length ? Math.min(...balValues) : 0;
-    const maxVal = balValues.length ? Math.max(...balValues) : 1000;
-    const span = Math.max(maxVal - minVal, Math.abs(maxVal) * 0.04, 100);
-    const pad = span * 0.24;
+    const maxVal = cashflowValues.length ? Math.max(...cashflowValues, 100) : 1000;
     const niceStep = (() => {
-      const rough = (span + pad * 2) / 4;
+      const rough = (maxVal * 1.18) / 4;
       const mag = Math.pow(10, Math.floor(Math.log10(Math.max(rough, 1))));
       const norm = rough / mag;
       return (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
     })();
-    const domainMin = Math.max(0, Math.floor((minVal - pad) / niceStep) * niceStep);
-    const domainMax = Math.ceil((maxVal + pad) / niceStep) * niceStep;
+    const domainMin = 0;
+    const domainMax = Math.ceil((maxVal * 1.14) / niceStep) * niceStep;
 
     const latestNetCapital =
       filteredData.length > 0
         ? Number(filteredData[filteredData.length - 1].netCapital ?? filteredData[filteredData.length - 1].deposits ?? 0)
         : 0;
-    const latestBalance =
-      filteredData.length > 0 ? Number(filteredData[filteredData.length - 1].balance || 0) : 0;
-    const pctChange =
-      latestNetCapital > 0 ? ((latestBalance - latestNetCapital) / latestNetCapital) * 100 : 0;
 
     const formatCompactAxis = (v: number) => {
       const sample = fmtMoney(0, { raw: true });
@@ -864,9 +858,12 @@ export default function JournalCharts({
       if (!active || !payload || !payload.length) return null;
       const pt = payload[0]?.payload;
       if (!pt) return null;
+      const totalDep = Number(pt.grossDeposits ?? pt.deposits ?? 0);
+      const totalWd = Number(pt.totalWithdrawn ?? 0);
+      const netCap = Number(pt.netCapital ?? totalDep - totalWd);
       return (
         <div
-          className={`px-3.5 py-2.5 rounded-2xl border text-[12px] backdrop-blur-md space-y-1 min-w-[185px] ${
+          className={`px-3.5 py-2.5 rounded-2xl border text-[12px] backdrop-blur-md space-y-1 min-w-[190px] ${
             isDark
               ? "bg-[#16161B]/95 border-white/12 text-white shadow-[0_14px_32px_rgba(0,0,0,0.45)]"
               : "bg-white/97 border-slate-200/90 text-slate-900 shadow-[0_12px_30px_-6px_rgba(15,23,42,0.12),0_4px_10px_-2px_rgba(15,23,42,0.05)]"
@@ -877,33 +874,39 @@ export default function JournalCharts({
           </p>
           <div className="flex items-center justify-between gap-4">
             <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-500 dark:text-neutral-400">
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: profitColor }} />
-              Balance
+              <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
+              Deposits
             </span>
-            <span className="font-bold tabular-nums text-slate-900 dark:text-white">
-              {fmtMoney(Number(pt.balance || 0), { raw: true })}
+            <span className="font-bold tabular-nums text-[#2563EB] dark:text-blue-400">
+              {fmtMoney(totalDep, { raw: true })}
             </span>
           </div>
           <div className="flex items-center justify-between gap-4">
             <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-500 dark:text-neutral-400">
-              <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
-              Net Deposits
+              <span className="w-2 h-2 rounded-full bg-[#F43F5E]" />
+              Withdrawals
             </span>
-            <span className="font-semibold tabular-nums text-[#2563EB] dark:text-blue-400">
-              {fmtMoney(Number(pt.netCapital ?? pt.deposits ?? 0), { raw: true })}
+            <span className="font-bold tabular-nums text-rose-500">
+              {fmtMoney(totalWd, { raw: true })}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100 dark:border-white/[0.06] text-[11px]">
+            <span className="text-slate-500 dark:text-neutral-400 font-medium">Net Deposited</span>
+            <span className="font-bold tabular-nums text-slate-900 dark:text-white">
+              {fmtMoney(netCap, { raw: true })}
             </span>
           </div>
           {pt.depositedToday > 0 && (
-            <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100 dark:border-white/[0.06] text-[11px]">
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium">Deposit</span>
+            <div className="flex items-center justify-between gap-4 text-[11px]">
+              <span className="text-emerald-600 dark:text-emerald-400 font-medium">+ Deposit</span>
               <span className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                 +{fmtMoney(Number(pt.depositedToday), { raw: true })}
               </span>
             </div>
           )}
           {pt.withdrawnToday > 0 && (
-            <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100 dark:border-white/[0.06] text-[11px]">
-              <span className="text-rose-500 font-medium">Withdrawal</span>
+            <div className="flex items-center justify-between gap-4 text-[11px]">
+              <span className="text-rose-500 font-medium">− Withdrawal</span>
               <span className="font-bold tabular-nums text-rose-500">
                 -{fmtMoney(Number(pt.withdrawnToday), { raw: true })}
               </span>
@@ -921,15 +924,11 @@ export default function JournalCharts({
         legend={
           <div className="flex items-center flex-wrap gap-3 text-[11px] font-medium text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: profitColor }} />
-              Balance
-            </span>
-            <span className="inline-flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
               Deposits ({fmtMoney(totalDepositsSum, { raw: true })})
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-rose-500" />
+              <span className="w-2 h-2 rounded-full bg-[#F43F5E]" />
               Withdrawals ({fmtMoney(totalWithdrawalsSum, { raw: true })})
             </span>
           </div>
@@ -946,15 +945,9 @@ export default function JournalCharts({
                   {hasBalanceSeries ? fmtMoney(latestNetCapital, { raw: true }) : "—"}
                 </span>
               </span>
-              <span
-                className={`font-semibold ${
-                  pctChange >= 0
-                    ? tradingTheme.profitText
-                    : tradingTheme.lossText
-                }`}
-              >
+              <span className="font-semibold text-rose-500">
                 {hasBalanceSeries
-                  ? `${fmtMoney(latestBalance, { raw: true })} (${pctChange >= 0 ? "+" : ""}${pctChange.toFixed(1)}%)`
+                  ? `Withdrawn ${fmtMoney(totalWithdrawalsSum, { raw: true })}`
                   : "No activity yet"}
               </span>
             </div>
@@ -964,7 +957,7 @@ export default function JournalCharts({
         {loading ? (
           <ChartSkeleton />
         ) : !hasBalanceSeries ? (
-          <EmptyChartHint message="Syncs broker deposits, withdrawals, and live account balance." />
+          <EmptyChartHint message="Syncs broker deposits and withdrawals directly from MT5." />
         ) : (
           <div
             className={`${frameless ? "min-h-[235px] h-[235px] lg:h-auto flex-1 flex flex-col" : "h-[250px]"} w-full transition-[filter,opacity] duration-200 ${
@@ -979,15 +972,15 @@ export default function JournalCharts({
                 margin={{ top: 8, right: 8, left: -12, bottom: 2 }}
               >
                 <defs>
-                  <linearGradient id="tfBalGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={profitColor} stopOpacity={0.52} />
-                    <stop offset="45%" stopColor={profitColor} stopOpacity={0.26} />
-                    <stop offset="80%" stopColor={profitColor} stopOpacity={0.08} />
-                    <stop offset="100%" stopColor={profitColor} stopOpacity={0.01} />
+                  <linearGradient id="tfDepositsGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#2563EB" stopOpacity={0.44} />
+                    <stop offset="50%" stopColor="#2563EB" stopOpacity={0.18} />
+                    <stop offset="100%" stopColor="#2563EB" stopOpacity={0.01} />
                   </linearGradient>
-                  <linearGradient id="tfNetCapGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#2563EB" stopOpacity={0.22} />
-                    <stop offset="100%" stopColor="#2563EB" stopOpacity={0.02} />
+                  <linearGradient id="tfWithdrawalsGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#F43F5E" stopOpacity={0.38} />
+                    <stop offset="55%" stopColor="#F43F5E" stopOpacity={0.14} />
+                    <stop offset="100%" stopColor="#F43F5E" stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
@@ -1021,11 +1014,11 @@ export default function JournalCharts({
                 />
                 <Area
                   type="monotone"
-                  dataKey="deposits"
+                  dataKey="grossDeposits"
                   stroke="#2563EB"
-                  strokeWidth={1.85}
-                  strokeDasharray="4 4"
-                  fill="url(#tfNetCapGrad)"
+                  strokeWidth={2.3}
+                  strokeLinecap="round"
+                  fill="url(#tfDepositsGrad)"
                   dot={(props: any) => {
                     const { cx, cy, payload, index } = props;
                     if (payload?.depositedToday > 0) {
@@ -1034,30 +1027,17 @@ export default function JournalCharts({
                           key={`dep-${index}`}
                           cx={cx}
                           cy={cy}
-                          r={3.5}
+                          r={4}
                           fill="#2563EB"
                           stroke={isDark ? "#17171A" : "#FFFFFF"}
-                          strokeWidth={1.5}
+                          strokeWidth={1.75}
                         />
                       );
                     }
-                    if (payload?.withdrawnToday > 0) {
-                      return (
-                        <circle
-                          key={`wd-${index}`}
-                          cx={cx}
-                          cy={cy}
-                          r={3.5}
-                          fill="#F43F5E"
-                          stroke={isDark ? "#17171A" : "#FFFFFF"}
-                          strokeWidth={1.5}
-                        />
-                      );
-                    }
-                    return <g key={`empty-${index}`} />;
+                    return <g key={`dep-empty-${index}`} />;
                   }}
                   activeDot={{
-                    r: 4.5,
+                    r: 5,
                     strokeWidth: 2,
                     stroke: isDark ? "#17171A" : "#FFFFFF",
                     fill: "#2563EB",
@@ -1069,21 +1049,37 @@ export default function JournalCharts({
                 />
                 <Area
                   type="monotone"
-                  dataKey="balance"
-                  stroke={profitColor}
-                  strokeWidth={2.4}
+                  dataKey="totalWithdrawn"
+                  stroke="#F43F5E"
+                  strokeWidth={2.2}
                   strokeLinecap="round"
-                  fill="url(#tfBalGrad)"
-                  dot={false}
+                  fill="url(#tfWithdrawalsGrad)"
+                  dot={(props: any) => {
+                    const { cx, cy, payload, index } = props;
+                    if (payload?.withdrawnToday > 0) {
+                      return (
+                        <circle
+                          key={`wd-${index}`}
+                          cx={cx}
+                          cy={cy}
+                          r={4}
+                          fill="#F43F5E"
+                          stroke={isDark ? "#17171A" : "#FFFFFF"}
+                          strokeWidth={1.75}
+                        />
+                      );
+                    }
+                    return <g key={`wd-empty-${index}`} />;
+                  }}
                   activeDot={{
                     r: 5,
-                    strokeWidth: 2.5,
+                    strokeWidth: 2,
                     stroke: isDark ? "#17171A" : "#FFFFFF",
-                    fill: profitColor,
+                    fill: "#F43F5E",
                   }}
                   isAnimationActive={true}
                   animationBegin={110}
-                  animationDuration={1100}
+                  animationDuration={1050}
                   animationEasing="ease-out"
                 />
               </AreaChart>
