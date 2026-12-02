@@ -475,10 +475,10 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
           setMobileUsername(resolvedUsername);
           setMobileAvatarUrl(resolvedAvatar);
           if (typeof profile.xp_total === "number" && profile.xp_total !== 1030 && profile.xp_total !== 3030 && profile.xp_total !== 350) {
-            setTotalXP(profile.xp_total);
+            setTotalXP((prev) => Math.max(prev, Number(profile.xp_total || 0)));
           }
           if (typeof profile.streak_days === "number" && connected && profile.streak_days !== 16 && profile.streak_days !== 18) {
-            setStreakDays(profile.streak_days);
+            setStreakDays((prev) => Math.max(prev, Number(profile.streak_days || 0)));
           } else if (!connected) {
             setStreakDays(0);
           }

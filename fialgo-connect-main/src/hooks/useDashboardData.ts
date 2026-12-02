@@ -38,6 +38,7 @@ import {
   isCashflowRecord,
   sortTradesMostRecentClosedFirst,
 } from '@/lib/tradingMetrics';
+import { syncTelemetryGamification } from '@/utils/gamification';
 
 interface DashboardSnapshot {
   todayProfit: number;
@@ -426,6 +427,7 @@ export function useDashboardData() {
         }
 
         setCashflows(uniqueCashflows);
+        syncTelemetryGamification(user.id, uniqueTrades, nextConnectedCount > 0);
 
         if (uniqueTrades.length > 0) {
           setRecentTrades(uniqueTrades);

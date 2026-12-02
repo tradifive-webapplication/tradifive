@@ -61,7 +61,11 @@ import { useDashboardData } from "@/hooks/useDashboardData";
 import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { supabase } from "@/lib/supabase";
 import { Gauge } from "@/components/ui/charts";
-import { getGamificationState, saveGamificationState } from "@/utils/gamification";
+import {
+  computeTelemetryRewards,
+  getGamificationState,
+  saveGamificationState,
+} from "@/utils/gamification";
 import {
   AreaChart,
   Area,
@@ -420,76 +424,10 @@ export default function Rewards() {
   const hasProtectiveSl = (t: any) =>
     Number(t?.stop_loss ?? t?.sl ?? 0) > 0;
 
-  const autoTelemetryRewards = useMemo(() => {
-    const tradesList = recentTrades || [];
-    const byDay = new Map<
-      string,
-      { pnl: number; count: number; slCount: number; losses: number; date: Date }
-    >();
-
-    for (const t of tradesList) {
-      const rawDate = t?.closed_at || t?.opened_at || t?.created_at;
-      if (!rawDate || t?.is_pending) continue;
-      const d = new Date(rawDate);
-      if (isNaN(d.getTime())) continue;
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-        d.getDate()
-      ).padStart(2, "0")}`;
-      const cur = byDay.get(key) || {
-        pnl: 0,
-        count: 0,
-        slCount: 0,
-        losses: 0,
-        date: new Date(d.getFullYear(), d.getMonth(), d.getDate()),
-      };
-      const p = Number(t.profit || 0);
-      cur.pnl += p;
-      cur.count += 1;
-      if (hasProtectiveSl(t)) cur.slCount += 1;
-      if (p < 0) cur.losses += 1;
-      byDay.set(key, cur);
-    }
-
-    const sortedDays = Array.from(byDay.entries()).sort((a, b) =>
-      a[0].localeCompare(b[0])
-    );
-
-    const slTradesTotal = tradesList.filter(hasProtectiveSl).length;
-    const greenDaysCount = sortedDays.filter(([, v]) => v.pnl > 0).length;
-
-    // Automatic XP from real MT5 activity (no manual daily tasks required)
-    const computedXp =
-      (isConnected ? 100 : 0) +
-      tradesList.length * 10 +
-      slTradesTotal * 15 +
-      greenDaysCount * 20;
-
-    // Consecutive active disciplined trading days (bridging weekends automatically)
-    let computedStreak = 0;
-    let prevDayTime: number | null = null;
-    for (const [, info] of sortedDays) {
-      const isDisciplinedDay = info.pnl >= 0 || info.slCount > 0;
-      if (!isDisciplinedDay) {
-        computedStreak = 0;
-        prevDayTime = null;
-        continue;
-      }
-      if (prevDayTime === null) {
-        computedStreak = 1;
-      } else {
-        const diffDays = Math.round((info.date.getTime() - prevDayTime) / (24 * 60 * 60 * 1000));
-        // Bridge Sat/Sun closures cleanly (up to 3 calendar days between Friday & Monday)
-        computedStreak = diffDays <= 3 ? computedStreak + 1 : 1;
-      }
-      prevDayTime = info.date.getTime();
-    }
-
-    return {
-      byDay,
-      computedXp,
-      computedStreak,
-    };
-  }, [recentTrades, isConnected]);
+  const autoTelemetryRewards = useMemo(
+    () => computeTelemetryRewards(recentTrades || [], isConnected),
+    [recentTrades, isConnected]
+  );
 
   const curveDatasets: Record<"7D" | "14D" | "All", CurveDataset> = useMemo(() => {
     const today = new Date();

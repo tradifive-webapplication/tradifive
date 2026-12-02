@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
+import { isCashflowRecord } from "@/lib/tradingMetrics";
 
 // ── ALLOWED XP EVENT TYPES ──────────────────────────────────────────────────
 // XP is ONLY awarded for trading-related actions and referrals.
@@ -347,4 +348,185 @@ export function verifyJournalAntiCheat(content: string): { valid: boolean; reaso
   localStorage.setItem("tradifive_past_journal_hashes", JSON.stringify(updatedHashes));
 
   return { valid: true };
+}
+
+export interface TelemetryDayBucket {
+  pnl: number;
+  count: number;
+  slCount: number;
+  losses: number;
+  date: Date;
+}
+
+export interface ComputedTelemetryRewards {
+  byDay: Map<string, TelemetryDayBucket>;
+  computedXp: number;
+  computedStreak: number;
+  computedLevel: number;
+}
+
+export function resolveLevelFromTotalXp(xp: number): number {
+  if (xp < 1000) return 1;
+  if (xp < 2500) return 2;
+  if (xp < 5000) return 3;
+  if (xp < 10000) return 4;
+  return 5;
+}
+
+/**
+ * Derives disciplined XP & streak automatically from connected MT5 activity
+ * (broker connection + executed trades + protective stop-losses + green days).
+ */
+export function computeTelemetryRewards(
+  recentTrades: any[],
+  isConnected: boolean
+): ComputedTelemetryRewards {
+  const tradesList = (recentTrades || []).filter(
+    (t) => t && !isCashflowRecord(t) && !t?.is_pending
+  );
+  const byDay = new Map<string, TelemetryDayBucket>();
+
+  let slTradesTotal = 0;
+  for (const t of tradesList) {
+    const hasSl = Number(t?.stop_loss ?? t?.sl ?? 0) > 0;
+    if (hasSl) slTradesTotal += 1;
+
+    const rawDate = t?.closed_at || t?.opened_at || t?.created_at;
+    if (!rawDate) continue;
+    const d = new Date(rawDate);
+    if (isNaN(d.getTime())) continue;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+      d.getDate()
+    ).padStart(2, "0")}`;
+    const cur = byDay.get(key) || {
+      pnl: 0,
+      count: 0,
+      slCount: 0,
+      losses: 0,
+      date: new Date(d.getFullYear(), d.getMonth(), d.getDate()),
+    };
+    const p = Number(t.profit || 0);
+    cur.pnl += p;
+    cur.count += 1;
+    if (hasSl) cur.slCount += 1;
+    if (p < 0) cur.losses += 1;
+    byDay.set(key, cur);
+  }
+
+  const sortedDays = Array.from(byDay.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  const greenDaysCount = sortedDays.filter(([, v]) => v.pnl > 0).length;
+
+  const computedXp = isConnected
+    ? 100 + tradesList.length * 10 + slTradesTotal * 15 + greenDaysCount * 20
+    : 0;
+
+  let computedStreak = 0;
+  let prevDayTime: number | null = null;
+  for (const [, info] of sortedDays) {
+    const isDisciplinedDay = info.pnl >= 0 || info.slCount > 0;
+    if (!isDisciplinedDay) {
+      computedStreak = 0;
+      prevDayTime = null;
+      continue;
+    }
+    if (prevDayTime === null) {
+      computedStreak = 1;
+    } else {
+      const diffDays = Math.round((info.date.getTime() - prevDayTime) / (24 * 60 * 60 * 1000));
+      computedStreak = diffDays <= 3 ? computedStreak + 1 : 1;
+    }
+    prevDayTime = info.date.getTime();
+  }
+
+  return {
+    byDay,
+    computedXp,
+    computedStreak: isConnected ? computedStreak : 0,
+    computedLevel: resolveLevelFromTotalXp(computedXp),
+  };
+}
+
+const lastSyncedTelemetryByUser = new Map<string, string>();
+
+/**
+ * Synchronizes automatically earned MT5 telemetry XP & streak across
+ * localStorage, header/sidebar/RiskGuard event listeners, and `profiles`.
+ */
+export function syncTelemetryGamification(
+  userId: string | undefined,
+  recentTrades: any[],
+  isConnected: boolean
+): ComputedTelemetryRewards {
+  const rewards = computeTelemetryRewards(recentTrades, isConnected);
+  if (!isConnected || rewards.computedXp <= 0) {
+    return rewards;
+  }
+
+  const current = getGamificationState();
+  const nextXp = Math.max(Number(current?.xp || 0), rewards.computedXp);
+  const nextStreak = Math.max(Number(current?.streak || 0), rewards.computedStreak);
+  const nextLevel = Math.max(
+    Number(current?.level || 1),
+    resolveLevelFromTotalXp(nextXp)
+  );
+  const nextXpReq = Math.floor(500 * Math.pow(nextLevel, 1.2));
+
+  const changed =
+    nextXp !== current.xp ||
+    nextStreak !== current.streak ||
+    nextLevel !== current.level;
+
+  try {
+    const discRaw = localStorage.getItem("tradifive_forex_discipline_state");
+    const discParsed = discRaw ? JSON.parse(discRaw) : {};
+    if (discParsed.xp !== nextXp || discParsed.streakDays !== nextStreak) {
+      localStorage.setItem(
+        "tradifive_forex_discipline_state",
+        JSON.stringify({
+          ...discParsed,
+          xp: nextXp,
+          streakDays: nextStreak,
+        })
+      );
+      window.dispatchEvent(
+        new CustomEvent("tradifive_discipline_update", {
+          detail: { streakDays: nextStreak },
+        })
+      );
+    }
+  } catch {
+    /* ignore storage error */
+  }
+
+  if (changed) {
+    saveGamificationState({
+      ...current,
+      xp: nextXp,
+      streak: nextStreak,
+      level: nextLevel,
+      xp_required: nextXpReq,
+    });
+  }
+
+  if (userId) {
+    const sig = `${nextXp}:${nextLevel}:${nextStreak}`;
+    if (lastSyncedTelemetryByUser.get(userId) !== sig) {
+      lastSyncedTelemetryByUser.set(userId, sig);
+      supabase
+        .from("profiles")
+        .update({
+          xp_total: nextXp,
+          xp_level: nextLevel,
+          streak_days: nextStreak,
+        })
+        .eq("id", userId)
+        .then(({ error }) => {
+          if (error) {
+            lastSyncedTelemetryByUser.delete(userId);
+          }
+        });
+    }
+  }
+
+  return rewards;
 }
