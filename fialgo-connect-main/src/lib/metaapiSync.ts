@@ -160,13 +160,18 @@ function clearLocalMt5Cache() {
 
 const inFlightSyncByUser = new Map<string, Promise<any>>();
 
+export interface SyncMetaApiOptions {
+  guardOnly?: boolean;
+}
+
 /**
  * Pulls live balance, equity, open positions, and closed deals from MetaAPI
- * into Supabase (mt5_accounts, trades) and notifies Journal/RiskGuard listeners.
+ * into Supabase (mt5_accounts, trades), enforces active Risk Guard rules
+ * against live positions, and notifies Journal/RiskGuard listeners.
  * Deduplicates concurrent callers for the same user so overlapping UI mounts
  * never fire parallel inserts.
  */
-export async function syncMetaApiAccount(userId?: string) {
+export async function syncMetaApiAccount(userId?: string, options?: SyncMetaApiOptions) {
   const {
     data: { session },
   } = await supabase.auth.getSession();
@@ -186,13 +191,23 @@ export async function syncMetaApiAccount(userId?: string) {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session.access_token}`,
           },
-          body: JSON.stringify({ user_id: userId || session.user.id }),
+          body: JSON.stringify({
+            user_id: userId || session.user.id,
+            guardOnly: Boolean(options?.guardOnly),
+          }),
         });
 
         if (res.status !== 404) {
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
             throw new Error(data?.error || 'MetaAPI sync failed');
+          }
+          if (Array.isArray(data?.enforcedViolations) && data.enforcedViolations.length > 0) {
+            window.dispatchEvent(
+              new CustomEvent('tradifive:risk-breach-enforced', {
+                detail: data.enforcedViolations,
+              })
+            );
           }
           window.dispatchEvent(new Event('tradifive:trades-updated'));
           return data;

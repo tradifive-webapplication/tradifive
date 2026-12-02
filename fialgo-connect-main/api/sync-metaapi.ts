@@ -11,6 +11,351 @@ const PROVISIONING_BASE = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtr
 const AUTO_SLEEP_IDLE_MS = 8 * 60 * 60 * 1000; // 8 hours (exceeds 6.6h MetaAPI deploy break-even)
 const inFlightUserSyncs = new Map<string, Promise<any>>();
 
+function getSystemSettingId(key: string): string {
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) {
+    return key;
+  }
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash << 5) - hash + key.charCodeAt(i);
+    hash |= 0;
+  }
+  const hex = Math.abs(hash).toString(16).padStart(8, '0');
+  return `00000000-0000-4000-8000-${hex.repeat(2).slice(0, 12)}`;
+}
+
+interface EnforcedViolation {
+  ticket: string;
+  symbol: string;
+  volume: number;
+  reason: string;
+  friendlyReason: string;
+  ruleValue: number | null;
+  actualValue: number | null;
+}
+
+/**
+ * Evaluates live MetaAPI open positions against the user's Risk Guard rules
+ * (`user_risk_configs`, `profiles.is_locked_for_today`, and `risk_guard_rules_<userId>`)
+ * and forcefully closes/modifies violating positions via MetaAPI REST `/trade`.
+ */
+async function enforceRiskGuardOnPositions(params: {
+  dbClient: any;
+  adminClient: any;
+  userId: string;
+  metaAccountId: string;
+  clientBase: string;
+  metaApiToken: string;
+  openPositions: any[];
+  accountBalance: number;
+  accountEquity: number;
+}): Promise<{ remainingPositions: any[]; violations: EnforcedViolation[] }> {
+  const {
+    dbClient,
+    adminClient,
+    userId,
+    metaAccountId,
+    clientBase,
+    metaApiToken,
+    openPositions,
+    accountBalance,
+    accountEquity,
+  } = params;
+
+  if (!openPositions || openPositions.length === 0) {
+    return { remainingPositions: [], violations: [] };
+  }
+
+  const [{ data: riskCfg }, { data: profile }, { data: extSettings }] = await Promise.all([
+    dbClient
+      .from('user_risk_configs')
+      .select('max_lot_size, max_open_trades, max_daily_loss_percent')
+      .eq('user_id', userId)
+      .maybeSingle(),
+    dbClient
+      .from('profiles')
+      .select('is_locked_for_today, max_daily_trades')
+      .eq('id', userId)
+      .maybeSingle(),
+    dbClient
+      .from('system_settings')
+      .select('value')
+      .eq('id', getSystemSettingId(`risk_guard_rules_${userId}`))
+      .maybeSingle(),
+  ]);
+
+  const rules =
+    extSettings?.value && typeof extSettings.value === 'object'
+      ? (extSettings.value as Record<string, any>)
+      : {};
+
+  const isLocked = Boolean(profile?.is_locked_for_today) || Boolean(rules.kill_switch_active);
+  const cfgMaxLot = Number(riskCfg?.max_lot_size || 0);
+  const extMaxLot = Number(rules.max_lot || 0);
+  const maxLotActive =
+    rules.max_lot_active !== undefined ? Boolean(rules.max_lot_active) : cfgMaxLot > 0;
+  const activeMaxLot = maxLotActive ? (cfgMaxLot > 0 ? cfgMaxLot : extMaxLot) : 0;
+
+  const oneInstrumentEnabled = Boolean(rules.one_instrument_mode);
+  const allowedTicker = String(rules.allowed_ticker || '').trim().toUpperCase();
+  const noAvgEnabled = Boolean(rules.no_averaging_down) && rules.no_avg_mode !== 'warning';
+  const stopLossRequired = Boolean(rules.stop_loss_required);
+  const stopLossAction = rules.stop_loss_action === 'auto' ? 'auto' : 'block';
+  const stopLossMethod = String(rules.stop_loss_method || 'pips');
+  const defaultStopLossVal = Number(rules.default_stop_loss || 15);
+  const minRrActive = Boolean(rules.min_risk_reward_active);
+  const minRrRatio = Number(rules.min_risk_reward || 1.5);
+  const equityFloorActive = Boolean(rules.equity_hard_stop_active);
+  const equityFloor = Number(rules.equity_hard_stop || 0);
+
+  const ddGuardOn = rules.drawdown_guard_active !== false;
+  const dailyDdPctLimit = ddGuardOn
+    ? Math.max(Number(riskCfg?.max_daily_loss_percent || 0), Number(rules.daily_dd_pct || 0))
+    : 0;
+
+  let dailyDdBreached = false;
+  if (!isLocked && dailyDdPctLimit > 0 && accountBalance > 0) {
+    const nowDt = new Date();
+    const startToday = new Date(
+      Date.UTC(nowDt.getUTCFullYear(), nowDt.getUTCMonth(), nowDt.getUTCDate())
+    );
+    const { data: todayRows } = await dbClient
+      .from('trades')
+      .select('profit, status, source')
+      .eq('user_id', userId)
+      .gte('closed_at', startToday.toISOString());
+    const realizedToday = (todayRows || [])
+      .filter((t: any) => t?.status !== 'cashflow' && t?.source !== 'metaapi_cashflow')
+      .reduce((sum: number, t: any) => sum + Number(t.profit || 0), 0);
+    const floatPnl = accountEquity - accountBalance;
+    const netToday = realizedToday + floatPnl;
+    const refCap = Math.max(1, accountBalance - realizedToday);
+    if (netToday < 0 && (Math.abs(netToday) / refCap) * 100 >= dailyDdPctLimit) {
+      dailyDdBreached = true;
+    }
+  }
+
+  const equityFloorBreached =
+    !isLocked && equityFloorActive && equityFloor > 0 && accountEquity > 0 && accountEquity <= equityFloor;
+
+  if (dailyDdBreached || equityFloorBreached) {
+    await dbClient
+      .from('profiles')
+      .update({ is_locked_for_today: true } as any)
+      .eq('id', userId);
+  }
+
+  // Build losing symbol:dir set for No Averaging Down detection (keep oldest, close newer add-ons)
+  const losingGroupCounts = new Map<string, any[]>();
+  if (noAvgEnabled) {
+    for (const pos of openPositions) {
+      const sym = String(pos.symbol || '').toUpperCase();
+      const dir = String(pos.type || '').toUpperCase().includes('BUY') ? 'BUY' : 'SELL';
+      const key = `${sym}:${dir}`;
+      const list = losingGroupCounts.get(key) || [];
+      list.push(pos);
+      losingGroupCounts.set(key, list);
+    }
+  }
+  const avgDownTicketsToClose = new Set<string>();
+  losingGroupCounts.forEach((group) => {
+    if (group.length > 1 && group.some((p: any) => Number(p.profit ?? 0) < 0)) {
+      const sorted = [...group].sort(
+        (a, b) => Date.parse(a.time || '') - Date.parse(b.time || '')
+      );
+      for (let i = 1; i < sorted.length; i++) {
+        const t = String(sorted[i].id || sorted[i].positionId || '').trim();
+        if (t) avgDownTicketsToClose.add(t);
+      }
+    }
+  });
+
+  const violations: EnforcedViolation[] = [];
+  const remainingPositions: any[] = [];
+
+  for (const pos of openPositions) {
+    const ticket = String(pos.id || pos.positionId || '').trim();
+    const symbol = String(pos.symbol || 'UNKNOWN').trim();
+    const volume = Number(pos.volume ?? 0);
+
+    if (!ticket) {
+      remainingPositions.push(pos);
+      continue;
+    }
+
+    let breachType: string | null = null;
+    let friendlyReason = '';
+    let ruleValue: number | null = null;
+    let actualValue: number | null = null;
+
+    if (isLocked) {
+      breachType = 'ACCOUNT_LOCKED';
+      friendlyReason = 'Account kill switch / daily lock is active';
+    } else if (equityFloorBreached) {
+      breachType = 'EQUITY_FLOOR_BREACHED';
+      friendlyReason = `Equity fell below hard stop (${equityFloor})`;
+      ruleValue = equityFloor;
+      actualValue = accountEquity;
+    } else if (dailyDdBreached) {
+      breachType = 'DAILY_DRAWDOWN_EXCEEDED';
+      friendlyReason = `Daily drawdown limit (${dailyDdPctLimit}%) exceeded`;
+      ruleValue = dailyDdPctLimit;
+    } else if (activeMaxLot > 0 && volume > activeMaxLot + 1e-6) {
+      breachType = 'MAX_LOT_EXCEEDED';
+      friendlyReason = `Lot size ${volume} exceeds ${activeMaxLot} limit`;
+      ruleValue = activeMaxLot;
+      actualValue = volume;
+    } else if (
+      oneInstrumentEnabled &&
+      allowedTicker &&
+      !symbol.toUpperCase().includes(allowedTicker)
+    ) {
+      breachType = 'OFF_INSTRUMENT_BLOCKED';
+      friendlyReason = `${symbol} is outside allowed ticker ${allowedTicker}`;
+    } else if (avgDownTicketsToClose.has(ticket)) {
+      breachType = 'AVERAGING_DOWN_BLOCKED';
+      friendlyReason = `Averaging down blocked on losing ${symbol} position`;
+    } else if (stopLossRequired && (!pos.stopLoss || Number(pos.stopLoss) <= 0)) {
+      if (stopLossAction === 'auto' && Number(pos.openPrice || 0) > 0 && defaultStopLossVal > 0) {
+        const symUpper = symbol.toUpperCase();
+        const isBuy = String(pos.type || '').toUpperCase().includes('BUY');
+        const openPrice = Number(pos.openPrice);
+        const pipSize = symUpper.includes('JPY')
+          ? 0.01
+          : symUpper.includes('XAU') || symUpper.includes('XAG')
+          ? 0.1
+          : openPrice > 5000
+          ? 1.0
+          : 0.0001;
+        const digits =
+          symUpper.includes('JPY') || symUpper.includes('XAU') || openPrice > 500 ? 2 : 5;
+        const offset =
+          stopLossMethod === 'percent'
+            ? (openPrice * defaultStopLossVal) / 100
+            : defaultStopLossVal * pipSize;
+        const computedSl = Number((isBuy ? openPrice - offset : openPrice + offset).toFixed(digits));
+        await fetchJsonSafe(`${clientBase}/users/current/accounts/${metaAccountId}/trade`, metaApiToken, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            actionType: 'POSITION_MODIFY',
+            positionId: ticket,
+            stopLoss: computedSl,
+            ...(pos.takeProfit ? { takeProfit: Number(pos.takeProfit) } : {}),
+          }),
+        }).catch(() => null);
+        pos.stopLoss = computedSl;
+      } else {
+        breachType = 'STOP_LOSS_REQUIRED';
+        friendlyReason = `Missing Stop-Loss on ${symbol}`;
+      }
+    } else if (
+      minRrActive &&
+      minRrRatio > 0 &&
+      Number(pos.stopLoss || 0) > 0 &&
+      Number(pos.takeProfit || 0) > 0 &&
+      Number(pos.openPrice || 0) > 0
+    ) {
+      const riskDist = Math.abs(Number(pos.openPrice) - Number(pos.stopLoss));
+      const rewardDist = Math.abs(Number(pos.takeProfit) - Number(pos.openPrice));
+      if (riskDist > 0 && rewardDist / riskDist < minRrRatio) {
+        breachType = 'MIN_RR_NOT_MET';
+        friendlyReason = `R:R below minimum 1:${minRrRatio}`;
+        ruleValue = minRrRatio;
+        actualValue = Number((rewardDist / riskDist).toFixed(2));
+      }
+    }
+
+    if (!breachType) {
+      remainingPositions.push(pos);
+      continue;
+    }
+
+    const closeRes = await fetchJsonSafe(
+      `${clientBase}/users/current/accounts/${metaAccountId}/trade`,
+      metaApiToken,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          actionType: 'POSITION_CLOSE_ID',
+          positionId: ticket,
+          comment: 'Tradifive RiskGuard',
+        }),
+      }
+    ).catch(() => ({ ok: false, status: 500, data: null }));
+
+    const closedOk =
+      closeRes.ok ||
+      closeRes.data?.numericCode === 10009 ||
+      closeRes.data?.stringCode === 'TRADE_RETCODE_DONE';
+
+    if (closedOk) {
+      violations.push({
+        ticket,
+        symbol,
+        volume,
+        reason: breachType,
+        friendlyReason,
+        ruleValue,
+        actualValue,
+      });
+
+      const logWriter = adminClient || dbClient;
+      await Promise.all([
+        logWriter
+          .from('risk_breach_logs')
+          .insert({
+            user_id: userId,
+            breach_type: breachType,
+            severity: 'critical',
+            rule_value: ruleValue,
+            actual_value: actualValue,
+            resolved: false,
+          })
+          .catch(() => null),
+        logWriter
+          .from('system_logs')
+          .insert({
+            level: 'mt5',
+            user_id: userId,
+            message: `Risk Guard auto-closed #${ticket} (${symbol} ${volume} lots): ${friendlyReason}`,
+            metadata: {
+              ticket,
+              symbol,
+              volume,
+              breach_type: breachType,
+              rule_value: ruleValue,
+              actual_value: actualValue,
+              enforced_at: new Date().toISOString(),
+            },
+          })
+          .catch(() => null),
+      ]);
+
+      if (adminClient) {
+        await dispatchUserAlert(adminClient, {
+          userId,
+          category: 'risk',
+          title: `Risk Guard Closed ${symbol} (#${ticket})`,
+          message: friendlyReason,
+          url: '/risk-guard',
+          tag: `guard-${ticket}-${breachType}`,
+        }).catch(() => {});
+      }
+    } else {
+      console.warn(
+        `[RiskGuard] MetaAPI closePosition failed for ticket ${ticket}:`,
+        closeRes.status,
+        closeRes.data
+      );
+      remainingPositions.push(pos);
+    }
+  }
+
+  return { remainingPositions, violations };
+}
+
 function getClientApiBase(region?: string | null) {
   const clean = (region || '').trim();
   return clean
@@ -171,6 +516,18 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 401, { error: auth.error || 'Authentication required.' });
   }
 
+  let parsedBody: Record<string, any> = {};
+  if (req.body && typeof req.body === 'object') {
+    parsedBody = req.body;
+  } else if (typeof req.body === 'string') {
+    try {
+      parsedBody = JSON.parse(req.body);
+    } catch {
+      parsedBody = {};
+    }
+  }
+  const guardOnly = Boolean(parsedBody?.guardOnly);
+
   const { admin, hasServiceRole } = getSupabaseClients();
   const dbClient = hasServiceRole && admin ? admin : auth.userClient;
 
@@ -198,10 +555,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         ready: true,
         message: 'No active MT5 accounts linked for this user.',
         results: [],
+        enforcedViolations: [],
       };
     }
 
     const syncResults: any[] = [];
+    const allEnforcedViolations: EnforcedViolation[] = [];
     let latestBalance: number | null = null;
     let latestEquity: number | null = null;
     let totalOpenSynced = 0;
@@ -230,14 +589,16 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
         if (accountData.state === 'UNDEPLOYED' || accountData.state === 'UNDEPLOYING') {
           allReady = false;
-          await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}/deploy`, {
-            method: 'POST',
-            headers: { 'auth-token': metaApiToken },
-          }).catch(() => {});
-          await dbClient
-            .from('mt5_accounts')
-            .update({ connection_status: 'pending' } as any)
-            .eq('id', account.id);
+          if (!guardOnly) {
+            await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}/deploy`, {
+              method: 'POST',
+              headers: { 'auth-token': metaApiToken },
+            }).catch(() => {});
+            await dbClient
+              .from('mt5_accounts')
+              .update({ connection_status: 'pending' } as any)
+              .eq('id', account.id);
+          }
           syncResults.push({
             id: account.id,
             status: 'deploying',
@@ -282,9 +643,13 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           metaApiToken
         );
 
+        let currentAccountBalance = Number(account.balance ?? 0);
+        let currentAccountEquity = Number(account.equity ?? currentAccountBalance);
         if (infoOk && infoData) {
           const balance = Number(infoData.balance ?? 0);
           const equity = Number(infoData.equity ?? balance);
+          currentAccountBalance = balance;
+          currentAccountEquity = equity;
           latestBalance = balance;
           latestEquity = equity;
 
@@ -303,13 +668,30 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             .eq('id', account.id);
         }
 
-        // 3. Fetch live OPEN positions from MetaAPI
+        // 3. Fetch live OPEN positions from MetaAPI & enforce active Risk Guard rules
         const { ok: posOk, data: positionsData } = await fetchJsonSafe(
           `${clientBase}/users/current/accounts/${metaAccountId}/positions`,
           metaApiToken
         );
 
-        const openPositions = posOk && Array.isArray(positionsData) ? positionsData : [];
+        const rawOpenPositions = posOk && Array.isArray(positionsData) ? positionsData : [];
+        const guardOutcome = await enforceRiskGuardOnPositions({
+          dbClient,
+          adminClient: hasServiceRole ? admin : null,
+          userId: auth.user.id,
+          metaAccountId,
+          clientBase,
+          metaApiToken,
+          openPositions: rawOpenPositions,
+          accountBalance: currentAccountBalance,
+          accountEquity: currentAccountEquity,
+        });
+
+        const openPositions = guardOutcome.remainingPositions;
+        if (guardOutcome.violations.length > 0) {
+          allEnforcedViolations.push(...guardOutcome.violations);
+        }
+
         const liveOpenTickets = new Set<string>();
         const tradeRowsToUpsert: any[] = [];
 
@@ -344,114 +726,136 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           });
         }
 
-        // 4. Fetch recent closed history & balance cashflow deals (90 days)
-        const endIso = new Date().toISOString();
-        const startIso = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-        let dealsRes = await fetchJsonSafe(
-          `${clientBase}/users/current/accounts/${metaAccountId}/history-deals/time/${encodeURIComponent(startIso)}/${encodeURIComponent(endIso)}`,
-          metaApiToken
-        );
-        if (!dealsRes.ok || !Array.isArray(dealsRes.data)) {
+        // Skip heavy 90-day /history-deals query during fast 8s Risk Guard polls unless open count changed or a violation was force-closed
+        let shouldSyncHistory = !guardOnly || guardOutcome.violations.length > 0;
+        if (!shouldSyncHistory && posOk) {
+          const { count: dbOpenCount } = await dbClient
+            .from('trades')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', auth.user.id)
+            .eq('source', 'metaapi')
+            .is('closed_at', null);
+          if ((dbOpenCount ?? 0) !== openPositions.length) {
+            shouldSyncHistory = true;
+          }
+        }
+
+        let dealsRes: { ok: boolean; status: number; data: any } = {
+          ok: false,
+          status: 200,
+          data: [],
+        };
+
+        if (shouldSyncHistory) {
+          // 4. Fetch recent closed history & balance cashflow deals (90 days)
+          const endIso = new Date().toISOString();
+          const startIso = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
           dealsRes = await fetchJsonSafe(
-            `${clientBase}/users/current/accounts/${metaAccountId}/history-deals?startTime=${encodeURIComponent(startIso)}`,
+            `${clientBase}/users/current/accounts/${metaAccountId}/history-deals/time/${encodeURIComponent(startIso)}/${encodeURIComponent(endIso)}`,
             metaApiToken
           );
-        }
-
-        const deals = dealsRes.ok && Array.isArray(dealsRes.data) ? dealsRes.data : [];
-        const entryByPosition = new Map<string, any>();
-        const outCountByPosition = new Map<string, number>();
-        for (const d of deals) {
-          if (d.entryType === 'DEAL_ENTRY_IN' && d.positionId) {
-            entryByPosition.set(String(d.positionId), d);
-          } else if (d.entryType === 'DEAL_ENTRY_OUT' && d.positionId) {
-            const pId = String(d.positionId);
-            outCountByPosition.set(pId, (outCountByPosition.get(pId) || 0) + 1);
+          if (!dealsRes.ok || !Array.isArray(dealsRes.data)) {
+            dealsRes = await fetchJsonSafe(
+              `${clientBase}/users/current/accounts/${metaAccountId}/history-deals?startTime=${encodeURIComponent(startIso)}`,
+              metaApiToken
+            );
           }
-        }
 
-        const entryAppliedPositions = new Set<string>();
-        for (const deal of deals) {
-          if (deal.type === 'DEAL_TYPE_BALANCE' || deal.type === 'DEAL_TYPE_CREDIT') {
-            const amount = Number(deal.profit ?? 0);
-            if (!Number.isFinite(amount) || amount === 0) continue;
-            const dealId = String(deal.id || deal.time || '').trim();
-            if (!dealId) continue;
-            const isDeposit = amount > 0;
+          const deals = dealsRes.ok && Array.isArray(dealsRes.data) ? dealsRes.data : [];
+          const entryByPosition = new Map<string, any>();
+          const outCountByPosition = new Map<string, number>();
+          for (const d of deals) {
+            if (d.entryType === 'DEAL_ENTRY_IN' && d.positionId) {
+              entryByPosition.set(String(d.positionId), d);
+            } else if (d.entryType === 'DEAL_ENTRY_OUT' && d.positionId) {
+              const pId = String(d.positionId);
+              outCountByPosition.set(pId, (outCountByPosition.get(pId) || 0) + 1);
+            }
+          }
+
+          const entryAppliedPositions = new Set<string>();
+          for (const deal of deals) {
+            if (deal.type === 'DEAL_TYPE_BALANCE' || deal.type === 'DEAL_TYPE_CREDIT') {
+              const amount = Number(deal.profit ?? 0);
+              if (!Number.isFinite(amount) || amount === 0) continue;
+              const dealId = String(deal.id || deal.time || '').trim();
+              if (!dealId) continue;
+              const isDeposit = amount > 0;
+              tradeRowsToUpsert.push({
+                user_id: auth.user.id,
+                ticket: `cashflow:${dealId}`,
+                symbol: isDeposit ? 'DEPOSIT' : 'WITHDRAWAL',
+                profit: Number(amount.toFixed(2)),
+                trade_type: isDeposit ? 'DEPOSIT' : 'WITHDRAWAL',
+                lot_size: 0,
+                open_price: null,
+                entry_price: null,
+                close_price: null,
+                exit_price: null,
+                stop_loss: null,
+                take_profit: null,
+                commission: 0,
+                swap: 0,
+                opened_at: deal.time || new Date().toISOString(),
+                closed_at: deal.time || new Date().toISOString(),
+                is_pending: false,
+                status: 'cashflow',
+                source: 'metaapi_cashflow',
+                notes: String(deal.brokerComment || deal.comment || '').slice(0, 240) || null,
+              });
+              continue;
+            }
+
+            if (deal.entryType !== 'DEAL_ENTRY_OUT') continue;
+            const posId = deal.positionId ? String(deal.positionId) : '';
+            const dealId = deal.id ? String(deal.id) : '';
+            const isPartialOrStillOpen =
+              Boolean(posId) &&
+              (liveOpenTickets.has(posId) || (outCountByPosition.get(posId) || 0) > 1);
+            const ticket =
+              isPartialOrStillOpen && dealId ? `${posId}:${dealId}` : String(posId || dealId).trim();
+            if (!ticket) continue;
+
+            const entryDeal = posId ? entryByPosition.get(posId) : null;
+            const applyEntryFees = Boolean(entryDeal) && (!posId || !entryAppliedPositions.has(posId));
+            if (posId && applyEntryFees) entryAppliedPositions.add(posId);
+
+            const isBuy = entryDeal
+              ? String(entryDeal.type || '').toUpperCase().includes('BUY')
+              : !String(deal.type || '').toUpperCase().includes('BUY');
+            const totalProfit =
+              Number(deal.profit ?? 0) +
+              Number(deal.commission ?? 0) +
+              Number(deal.swap ?? 0) +
+              (applyEntryFees ? Number(entryDeal?.commission ?? 0) + Number(entryDeal?.swap ?? 0) : 0);
+
+            totalClosedSynced++;
             tradeRowsToUpsert.push({
               user_id: auth.user.id,
-              ticket: `cashflow:${dealId}`,
-              symbol: isDeposit ? 'DEPOSIT' : 'WITHDRAWAL',
-              profit: Number(amount.toFixed(2)),
-              trade_type: isDeposit ? 'DEPOSIT' : 'WITHDRAWAL',
-              lot_size: 0,
-              open_price: null,
-              entry_price: null,
-              close_price: null,
-              exit_price: null,
-              stop_loss: null,
-              take_profit: null,
-              commission: 0,
-              swap: 0,
-              opened_at: deal.time || new Date().toISOString(),
-              closed_at: deal.time || new Date().toISOString(),
+              ticket,
+              symbol: String(deal.symbol || entryDeal?.symbol || 'UNKNOWN'),
+              profit: Number(totalProfit.toFixed(2)),
+              trade_type: isBuy ? 'BUY' : 'SELL',
+              lot_size: Number(deal.volume ?? entryDeal?.volume ?? 0.01),
+              open_price: entryDeal?.price ?? deal.openPrice ?? null,
+              entry_price: entryDeal?.price ?? deal.openPrice ?? null,
+              close_price: deal.price ?? null,
+              exit_price: deal.price ?? null,
+              stop_loss: deal.stopLoss ?? entryDeal?.stopLoss ?? null,
+              take_profit: deal.takeProfit ?? entryDeal?.takeProfit ?? null,
+              commission: Number(
+                (Number(deal.commission ?? 0) + (applyEntryFees ? Number(entryDeal?.commission ?? 0) : 0)).toFixed(2)
+              ),
+              swap: Number(
+                (Number(deal.swap ?? 0) + (applyEntryFees ? Number(entryDeal?.swap ?? 0) : 0)).toFixed(2)
+              ),
+              opened_at: entryDeal?.time || deal.time,
+              closed_at: deal.time,
               is_pending: false,
-              status: 'cashflow',
-              source: 'metaapi_cashflow',
-              notes: String(deal.brokerComment || deal.comment || '').slice(0, 240) || null,
+              status: 'closed',
+              source: 'metaapi',
             });
-            continue;
           }
-
-          if (deal.entryType !== 'DEAL_ENTRY_OUT') continue;
-          const posId = deal.positionId ? String(deal.positionId) : '';
-          const dealId = deal.id ? String(deal.id) : '';
-          const isPartialOrStillOpen =
-            Boolean(posId) &&
-            (liveOpenTickets.has(posId) || (outCountByPosition.get(posId) || 0) > 1);
-          const ticket =
-            isPartialOrStillOpen && dealId ? `${posId}:${dealId}` : String(posId || dealId).trim();
-          if (!ticket) continue;
-
-          const entryDeal = posId ? entryByPosition.get(posId) : null;
-          const applyEntryFees = Boolean(entryDeal) && (!posId || !entryAppliedPositions.has(posId));
-          if (posId && applyEntryFees) entryAppliedPositions.add(posId);
-
-          const isBuy = entryDeal
-            ? String(entryDeal.type || '').toUpperCase().includes('BUY')
-            : !String(deal.type || '').toUpperCase().includes('BUY');
-          const totalProfit =
-            Number(deal.profit ?? 0) +
-            Number(deal.commission ?? 0) +
-            Number(deal.swap ?? 0) +
-            (applyEntryFees ? Number(entryDeal?.commission ?? 0) + Number(entryDeal?.swap ?? 0) : 0);
-
-          totalClosedSynced++;
-          tradeRowsToUpsert.push({
-            user_id: auth.user.id,
-            ticket,
-            symbol: String(deal.symbol || entryDeal?.symbol || 'UNKNOWN'),
-            profit: Number(totalProfit.toFixed(2)),
-            trade_type: isBuy ? 'BUY' : 'SELL',
-            lot_size: Number(deal.volume ?? entryDeal?.volume ?? 0.01),
-            open_price: entryDeal?.price ?? deal.openPrice ?? null,
-            entry_price: entryDeal?.price ?? deal.openPrice ?? null,
-            close_price: deal.price ?? null,
-            exit_price: deal.price ?? null,
-            stop_loss: deal.stopLoss ?? entryDeal?.stopLoss ?? null,
-            take_profit: deal.takeProfit ?? entryDeal?.takeProfit ?? null,
-            commission: Number(
-              (Number(deal.commission ?? 0) + (applyEntryFees ? Number(entryDeal?.commission ?? 0) : 0)).toFixed(2)
-            ),
-            swap: Number(
-              (Number(deal.swap ?? 0) + (applyEntryFees ? Number(entryDeal?.swap ?? 0) : 0)).toFixed(2)
-            ),
-            opened_at: entryDeal?.time || deal.time,
-            closed_at: deal.time,
-            is_pending: false,
-            status: 'closed',
-            source: 'metaapi',
-          });
         }
 
         // 5. Close any previously open MetaAPI trades only when both /positions and /history-deals succeeded
@@ -575,6 +979,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           connectionStatus: 'CONNECTED',
           openPositions: openPositions.length,
           closedDeals: totalClosedSynced,
+          enforcedViolations: guardOutcome.violations,
         });
       } catch (err: any) {
         allReady = false;
@@ -590,6 +995,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       openPositions: totalOpenSynced,
       closedDeals: totalClosedSynced,
       results: syncResults,
+      enforcedViolations: allEnforcedViolations,
     };
   };
 

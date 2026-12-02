@@ -349,11 +349,10 @@ export default function JournalCharts({
       };
     }
     return {
-      backgroundColor: "rgba(255, 255, 255, 0.97)",
-      backdropFilter: "blur(12px)",
-      border: "1px solid rgba(226, 232, 240, 0.95)",
+      backgroundColor: "#FFFFFF",
+      border: "1px solid #CBD5E1",
       borderRadius: "14px",
-      boxShadow: "0 12px 30px -6px rgba(15, 23, 42, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.05)",
+      boxShadow: "0 16px 36px -6px rgba(15, 23, 42, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.08)",
       fontSize: "12px",
       fontWeight: "600",
       color: "#0F172A",
@@ -482,10 +481,12 @@ export default function JournalCharts({
           )
         );
       }
-      if (Number(t.profit || 0) >= 0) {
-        sData.profit.push({ dur: durationSec, pnl: Number(t.profit || 0) });
+      const ptPnl = Number(t.profit || 0);
+      const ptObj = { dur: durationSec, pnl: ptPnl, symbol: t.symbol || "MT5" };
+      if (ptPnl >= 0) {
+        sData.profit.push(ptObj);
       } else {
-        sData.loss.push({ dur: durationSec, pnl: Number(t.profit || 0) });
+        sData.loss.push(ptObj);
       }
     });
 
@@ -1309,27 +1310,54 @@ export default function JournalCharts({
                   tickFormatter={(v) => fmtMoney(v, { raw: true })}
                 />
                 <Tooltip
-                  cursor={{ strokeDasharray: "3 3" }}
-                  contentStyle={dynamicTooltipStyle}
-                  itemStyle={tooltipItemStyle}
-                  labelStyle={tooltipLabelStyle}
-                  formatter={(value: any, name: string) => {
-                    if (name === "pnl") {
-                      return [
-                        fmtMoney(Number(value), { showSign: true, raw: true }),
-                        "Trade P&L",
-                      ];
-                    }
-                    if (name === "dur") {
-                      const val = Number(value);
-                      return [
-                        val < 60
-                          ? `${val}s`
-                          : `${Math.floor(val / 60)}m ${val % 60}s`,
-                        "Duration",
-                      ];
-                    }
-                    return [value, name];
+                  cursor={{ strokeDasharray: "3 3", stroke: isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.22)" }}
+                  content={({ active, payload }: any) => {
+                    if (!active || !payload || !payload.length) return null;
+                    const pt = payload[0]?.payload;
+                    if (!pt) return null;
+                    const durVal = Number(pt.dur || 0);
+                    const durFormatted =
+                      durVal < 60
+                        ? `${durVal}s`
+                        : durVal < 3600
+                        ? `${Math.floor(durVal / 60)}m ${durVal % 60}s`
+                        : `${Math.floor(durVal / 3600)}h ${Math.floor((durVal % 3600) / 60)}m`;
+                    const pnlVal = Number(pt.pnl || 0);
+                    const isPositive = pnlVal >= 0;
+                    return (
+                      <div
+                        className={`px-3.5 py-2.5 rounded-2xl border text-[12px] space-y-1.5 min-w-[168px] ${
+                          isDark
+                            ? "bg-[#16161B] border-white/15 text-white shadow-[0_16px_36px_rgba(0,0,0,0.55)]"
+                            : "bg-white border-slate-300 text-slate-900 shadow-[0_16px_36px_-6px_rgba(15,23,42,0.18),0_4px_12px_-2px_rgba(15,23,42,0.08)]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-neutral-200">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: isPositive ? profitColor : lossColor }}
+                            />
+                            {pt.symbol || "Trade"}
+                          </span>
+                          <span className="text-[10.5px] font-semibold text-slate-400 tabular-nums">
+                            {durFormatted}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100 dark:border-white/[0.08]">
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
+                            Trade P&amp;L
+                          </span>
+                          <span
+                            className={`text-[13.5px] font-extrabold tabular-nums ${
+                              isPositive ? tradingTheme.profitText : tradingTheme.lossText
+                            }`}
+                          >
+                            {fmtMoney(pnlVal, { showSign: true, raw: true })}
+                          </span>
+                        </div>
+                      </div>
+                    );
                   }}
                 />
                 <ReferenceLine

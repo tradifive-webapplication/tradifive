@@ -129,6 +129,9 @@ describe("MetaAPI connection, Cloud G2 cost controls & Vercel limits", () => {
 
     expect(syncApiSrc).toContain("DEAL_TYPE_BALANCE");
     expect(syncApiSrc).toContain("metaapi_cashflow");
+    expect(syncApiSrc).toContain("enforceRiskGuardOnPositions");
+    expect(syncApiSrc).toContain("POSITION_CLOSE_ID");
+    expect(syncApiSrc).toContain("MAX_LOT_EXCEEDED");
     expect(dashboardSrc).toContain("hasReachedBrokerLimit");
     expect(tradesTableSrc).not.toContain("Close All");
   });

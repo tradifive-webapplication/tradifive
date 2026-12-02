@@ -608,11 +608,7 @@ function TactileCalendarCell({
 
       {pnl !== undefined && (
         <div className="mt-auto pt-1.5 w-full">
-          <p
-            className={`text-[12px] sm:text-[14.5px] lg:text-[15.5px] font-black tracking-tight leading-none tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${
-              pnl < 0 ? tradingTheme.lossText : tradingTheme.profitText
-            }`}
-          >
+          <p className="text-[12px] sm:text-[14.5px] lg:text-[15.5px] font-black tracking-tight leading-none tabular-nums whitespace-nowrap overflow-hidden text-ellipsis text-[#141414] dark:text-white">
             {formattedPnl}
           </p>
         </div>

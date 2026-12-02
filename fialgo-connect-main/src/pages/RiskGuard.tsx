@@ -822,8 +822,22 @@ export default function RiskGuard() {
   const effectiveCurrentBalance = useDemoData
     ? demoBaseBalance + demoGoalProfit
     : balance;
-  const effectiveGoalAmount = Math.max(100, Number(targetCapital) || 1000);
-  const effectiveTargetBalance = effectiveStartBalance + effectiveGoalAmount;
+  const fallbackTargetBalance = useMemo(() => {
+    const step = activeMarket === "indian" ? 50000 : 5000;
+    const minNeeded = effectiveStartBalance + step;
+    return Math.ceil(minNeeded / step) * step;
+  }, [effectiveStartBalance, activeMarket]);
+
+  // `targetCapital` represents direct Target Account Balance (e.g. $20,000 total).
+  // Legacy small profit-delta values (<= start) promote smoothly to the next round balance milestone.
+  const effectiveTargetBalance =
+    Number(targetCapital) > effectiveStartBalance
+      ? Number(targetCapital)
+      : fallbackTargetBalance;
+  const effectiveGoalAmount = Math.max(
+    100,
+    Number((effectiveTargetBalance - effectiveStartBalance).toFixed(2))
+  );
 
   const currentProfit = useDemoData
     ? Math.max(0, demoGoalProfit)
@@ -832,6 +846,25 @@ export default function RiskGuard() {
     effectiveGoalAmount > 0
       ? Math.min(100, (currentProfit / effectiveGoalAmount) * 100)
       : 0;
+
+  const [goalPopoverOpen, setGoalPopoverOpen] = useState(false);
+  const [targetBalanceDraft, setTargetBalanceDraft] = useState<string>(() =>
+    String(Math.round(effectiveTargetBalance))
+  );
+  useEffect(() => {
+    setTargetBalanceDraft(String(Math.round(effectiveTargetBalance)));
+  }, [effectiveTargetBalance]);
+
+  const [maxLotDraft, setMaxLotDraft] = useState<string>(() => String(maxLot));
+  useEffect(() => {
+    setMaxLotDraft((prev) => {
+      const prevNum = Number(prev);
+      if (Number.isFinite(prevNum) && Math.abs(prevNum - maxLot) < 1e-6 && prev !== "") {
+        return prev;
+      }
+      return String(maxLot);
+    });
+  }, [maxLot]);
 
   const goalMilestones = useMemo(
     () => [
@@ -1091,7 +1124,6 @@ export default function RiskGuard() {
       await Promise.all([
         (supabase.from("profiles") as any)
           .update({
-            max_lot_size: activeLotCap,
             is_locked_for_today: effectiveKillSwitch,
           })
           .eq("id", userId),
@@ -1099,6 +1131,8 @@ export default function RiskGuard() {
           id: getSystemSettingId(`risk_guard_rules_${userId}`),
           value: {
             kill_switch_active: effectiveKillSwitch,
+            max_lot_active: maxLotActive,
+            max_lot: maxLot,
             no_averaging_down: noAveragingDown,
             no_avg_mode: noAvgMode,
             martingale_detection: martingaleDetection,
@@ -1168,7 +1202,7 @@ export default function RiskGuard() {
             .eq("id", getSystemSettingId(`risk_guard_rules_${user.id}`))
             .maybeSingle(),
           (supabase.from("profiles") as any)
-            .select("is_locked_for_today, max_lot_size")
+            .select("is_locked_for_today")
             .eq("id", user.id)
             .maybeSingle(),
         ]);
@@ -1182,6 +1216,8 @@ export default function RiskGuard() {
 
         if (r) {
           if (r.kill_switch_active !== undefined) setKillSwitchActive(Boolean(r.kill_switch_active));
+          if (r.max_lot_active !== undefined) setMaxLotActive(Boolean(r.max_lot_active));
+          if (r.max_lot !== undefined && Number(r.max_lot) > 0) setMaxLot(Number(r.max_lot));
           if (r.no_averaging_down !== undefined) setNoAveragingDown(Boolean(r.no_averaging_down));
           if (r.no_avg_mode) setNoAvgMode(r.no_avg_mode);
           if (r.martingale_detection !== undefined) setMartingaleDetection(Boolean(r.martingale_detection));
@@ -1220,9 +1256,6 @@ export default function RiskGuard() {
 
         if (profRow?.is_locked_for_today !== undefined && profRow?.is_locked_for_today !== null) {
           setKillSwitchActive(Boolean(profRow.is_locked_for_today));
-        }
-        if (profRow?.max_lot_size && Number(profRow.max_lot_size) > 0) {
-          setMaxLot(Number(profRow.max_lot_size));
         }
       } catch {
         // Fallback smoothly to local state
@@ -1298,13 +1331,31 @@ export default function RiskGuard() {
 
       if (user?.id) {
         const activeLotCap = maxLotActive ? maxLot : 0;
-        saveConfig({
-          max_lot_size: activeLotCap,
-          target_capital: targetCapital,
-          max_daily_loss_percent: drawdownGuardActive ? maxDrawdown : 0,
-          max_open_trades: disciplineActive ? tradeLimit : 0,
-        }).catch(console.error);
-        syncProfileLotCap(user.id, activeLotCap);
+        Promise.all([
+          saveConfig({
+            max_lot_size: activeLotCap,
+            target_capital: targetCapital,
+            max_daily_loss_percent: drawdownGuardActive ? maxDrawdown : 0,
+            max_open_trades: disciplineActive ? tradeLimit : 0,
+          }).catch(console.error),
+          syncProfileLotCap(user.id, activeLotCap),
+        ]).then(() => {
+          if (
+            activeMarket !== "indian" &&
+            (isConnected || balance > 0) &&
+            (maxLotActive ||
+              killSwitchActive ||
+              oneInstrumentMode ||
+              noAveragingDown ||
+              stopLossRequired ||
+              drawdownGuardActive ||
+              equityHardStopActive)
+          ) {
+            syncMetaApiAccount(user.id, { guardOnly: true })
+              .then(() => refetchDashboardData())
+              .catch(() => {});
+          }
+        });
       }
     }, 800);
 
@@ -2366,133 +2417,236 @@ export default function RiskGuard() {
                     </span>
                   </div>
 
-                  <Popover>
+                  <Popover
+                    open={goalPopoverOpen}
+                    onOpenChange={(open) => {
+                      setGoalPopoverOpen(open);
+                      if (open) {
+                        setTargetBalanceDraft(String(Math.round(effectiveTargetBalance)));
+                      }
+                    }}
+                  >
                     <PopoverTrigger asChild>
                       <button
                         type="button"
                         className="tactile-white-pill w-7 h-7 rounded-[9px] flex items-center justify-center cursor-pointer"
-                        title="Set your MT5 profit goal"
+                        title="Set your target account balance"
                       >
                         <Pencil size={12} />
                       </button>
                     </PopoverTrigger>
                     <PopoverContent
-                      className="w-64 p-3.5 rounded-2xl bg-white dark:bg-[#1C1C20] border border-slate-200 dark:border-white/10 shadow-xl"
+                      className="w-[276px] p-4 rounded-xl bg-white dark:bg-[#1C1C20] border border-slate-200 dark:border-white/10 shadow-lg"
                       align="end"
                       sideOffset={8}
                     >
-                      <div className="space-y-3">
-                        <div className="space-y-1.5 text-[11.5px]">
+                      <div className="space-y-3.5">
+                        <div className="space-y-1 text-[12px]">
                           <div className="flex justify-between items-center">
-                            <span className="text-slate-400 font-medium">
-                              {useDemoData ? "Demo Balance" : "Live MT5 Balance"}
+                            <span className="text-slate-500 dark:text-neutral-400">
+                              {useDemoData ? "Demo balance" : "Current balance"}
                             </span>
-                            <span className="font-semibold text-slate-800 dark:text-white tabular-nums">
+                            <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
                               {sym}
                               {effectiveCurrentBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </div>
                           <div className="flex justify-between items-center">
-                            <span className="text-slate-400 font-medium">Start Baseline</span>
-                            <span className="font-semibold text-slate-600 dark:text-neutral-300 tabular-nums">
+                            <span className="text-slate-500 dark:text-neutral-400">Start baseline</span>
+                            <span className="font-medium text-slate-700 dark:text-neutral-300 tabular-nums">
                               {sym}
                               {effectiveStartBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06]">
-                          <label className={FIELD_LABEL}>Select Profit Goal</label>
-                          <div className="grid grid-cols-4 gap-1.5 mt-1">
+                        <div className="pt-3 border-t border-slate-100 dark:border-white/[0.08] space-y-2">
+                          <label className="block text-[12px] font-medium text-slate-700 dark:text-neutral-200">
+                            Target balance
+                          </label>
+                          <div className="grid grid-cols-3 gap-1.5">
                             {(activeMarket === "indian"
-                              ? [5000, 10000, 25000, 50000]
-                              : [500, 1000, 2500, 5000]
-                            ).map((preset) => (
-                              <button
-                                key={preset}
-                                type="button"
-                                onClick={() => setTargetCapital(preset)}
-                                className={`py-1 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer tabular-nums ${
-                                  effectiveGoalAmount === preset
-                                    ? "bg-[#2563EB] text-white border-[#2563EB]"
-                                    : "bg-slate-50 dark:bg-white/[0.05] text-slate-600 dark:text-neutral-300 border-slate-200/80 dark:border-white/10 hover:border-blue-300"
-                                }`}
-                              >
-                                +{sym}
-                                {preset >= 1000 ? `${preset / 1000}k` : preset}
-                              </button>
-                            ))}
+                              ? [5000, 10000, 25000, 50000, 100000, 250000]
+                              : [500, 1000, 2000, 5000, 10000, 20000]
+                            ).map((preset) => {
+                              const draftNum = Number(targetBalanceDraft);
+                              const isSelected = Number.isFinite(draftNum) && Math.round(draftNum) === preset;
+                              const isBelowStart = preset <= effectiveStartBalance;
+                              const formattedLabel =
+                                activeMarket === "indian" && preset >= 100000
+                                  ? `${sym}${preset / 100000}L`
+                                  : preset >= 2000
+                                  ? `${sym}${preset / 1000}k`
+                                  : `${sym}${preset.toLocaleString()}`;
+
+                              return (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  disabled={isBelowStart}
+                                  title={
+                                    isBelowStart
+                                      ? `Target must be above ${sym}${effectiveStartBalance.toLocaleString(undefined, { maximumFractionDigits: 0 })} start`
+                                      : `Set target to ${sym}${preset.toLocaleString()}`
+                                  }
+                                  onClick={() => setTargetBalanceDraft(String(preset))}
+                                  className={`py-1.5 px-2 rounded-lg text-[12px] font-medium border transition-colors tabular-nums ${
+                                    isBelowStart
+                                      ? "opacity-40 cursor-not-allowed bg-slate-50 dark:bg-white/[0.02] text-slate-400 border-slate-200/70 dark:border-white/[0.05]"
+                                      : isSelected
+                                      ? "bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white cursor-pointer"
+                                      : "bg-white dark:bg-white/[0.04] text-slate-700 dark:text-neutral-200 border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.08] cursor-pointer"
+                                  }`}
+                                >
+                                  {formattedLabel}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
 
-                        <div>
-                          <label className={FIELD_LABEL}>Custom Profit Goal</label>
+                        <div className="space-y-1.5">
+                          <label className="block text-[12px] font-medium text-slate-700 dark:text-neutral-200">
+                            Custom amount
+                          </label>
                           <div className="relative">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-semibold text-[12px]">
-                              +{sym}
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-medium text-[12.5px]">
+                              {sym}
                             </span>
                             <input
-                              type="number"
+                              type="text"
+                              inputMode="numeric"
                               autoFocus
                               onFocus={(e) => e.target.select()}
-                              value={targetCapital}
-                              onChange={(e) =>
-                                setTargetCapital(Math.max(100, Number(e.target.value) || 0))
-                              }
-                              className={`w-full pl-9 pr-2.5 h-[34px] ${INPUT_BASE}`}
+                              value={targetBalanceDraft}
+                              onChange={(e) => {
+                                const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+                                setTargetBalanceDraft(cleaned);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  const parsed = Math.round(Number(targetBalanceDraft));
+                                  if (!Number.isFinite(parsed) || parsed <= effectiveStartBalance) {
+                                    toast.error(
+                                      `Enter an amount above ${sym}${effectiveStartBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+                                    );
+                                    return;
+                                  }
+                                  setTargetCapital(parsed);
+                                  setTargetBalanceDraft(String(parsed));
+                                  if (user?.id) {
+                                    saveConfig({ target_capital: parsed }).catch(console.error);
+                                  }
+                                  setGoalPopoverOpen(false);
+                                  toast.success("Target balance saved");
+                                }
+                              }}
+                              className="w-full pl-7 pr-3 h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] text-[13px] font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 tabular-nums"
                             />
                           </div>
                         </div>
 
                         {useDemoData ? (
-                          <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
-                            <span className="text-[11px] text-slate-400 font-medium">
-                              Demo Profit Preview
-                            </span>
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDemoGoalProfit((p) =>
-                                    Math.max(0, p - (activeMarket === "indian" ? 1000 : 250))
-                                  )
-                                }
-                                className="w-6 h-6 rounded-md bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-slate-600 dark:text-neutral-300 cursor-pointer"
-                              >
-                                <Minus size={11} />
-                              </button>
-                              <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums min-w-[48px] text-center">
-                                +{sym}
-                                {demoGoalProfit.toLocaleString()}
+                          <div className="pt-2.5 border-t border-slate-100 dark:border-white/[0.08] space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11.5px] text-slate-500 font-medium">
+                                Demo profit preview
                               </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDemoGoalProfit(
-                                    (p) => p + (activeMarket === "indian" ? 1000 : 250)
-                                  )
-                                }
-                                className="w-6 h-6 rounded-md bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-slate-600 dark:text-neutral-300 cursor-pointer"
-                              >
-                                <Plus size={11} />
-                              </button>
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDemoGoalProfit((p) =>
+                                      Math.max(0, p - (activeMarket === "indian" ? 1000 : 250))
+                                    )
+                                  }
+                                  className="w-6 h-6 rounded-md bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-slate-600 dark:text-neutral-300 cursor-pointer"
+                                >
+                                  <Minus size={11} />
+                                </button>
+                                <span className="text-[11.5px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums min-w-[48px] text-center">
+                                  +{sym}
+                                  {demoGoalProfit.toLocaleString()}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDemoGoalProfit(
+                                      (p) => p + (activeMarket === "indian" ? 1000 : 250)
+                                    )
+                                  }
+                                  className="w-6 h-6 rounded-md bg-slate-100 dark:bg-white/[0.08] flex items-center justify-center text-slate-600 dark:text-neutral-300 cursor-pointer"
+                                >
+                                  <Plus size={11} />
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        ) : balance > 0 ? (
-                          <div className="space-y-1.5">
                             <button
                               type="button"
                               onClick={() => {
-                                setHasManualStartBaseline(true);
-                                setStartingCapital(balance);
-                                localStorage.setItem("fialgo_starting_capital_manual", "true");
-                                localStorage.setItem("fialgo_starting_capital", balance.toString());
-                                toast.success("Baseline reset to current MT5 balance");
+                                const parsed = Math.round(Number(targetBalanceDraft));
+                                if (!Number.isFinite(parsed) || parsed <= effectiveStartBalance) {
+                                  toast.error(
+                                    `Enter an amount above ${sym}${effectiveStartBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+                                  );
+                                  return;
+                                }
+                                setTargetCapital(parsed);
+                                setTargetBalanceDraft(String(parsed));
+                                if (user?.id) {
+                                  saveConfig({ target_capital: parsed }).catch(console.error);
+                                }
+                                setGoalPopoverOpen(false);
+                                toast.success("Target balance saved");
                               }}
-                              className="w-full py-1.5 rounded-lg text-[11px] font-semibold text-[#2563EB] dark:text-blue-400 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors cursor-pointer"
+                              className="w-full h-8 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-slate-900 text-[12px] font-medium transition-colors cursor-pointer"
                             >
-                              Reset Start to MT5 ({sym}{balance.toLocaleString(undefined, { maximumFractionDigits: 2 })})
+                              Save
                             </button>
+                          </div>
+                        ) : (
+                          <div className="pt-2.5 border-t border-slate-100 dark:border-white/[0.08] space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              {balance > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setHasManualStartBaseline(true);
+                                    setStartingCapital(balance);
+                                    localStorage.setItem("fialgo_starting_capital_manual", "true");
+                                    localStorage.setItem("fialgo_starting_capital", balance.toString());
+                                    toast.success("Start baseline reset to current balance");
+                                  }}
+                                  className="text-[11.5px] font-medium text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white transition-colors cursor-pointer"
+                                >
+                                  Reset to {sym}{balance.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                                </button>
+                              ) : (
+                                <span />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const parsed = Math.round(Number(targetBalanceDraft));
+                                  if (!Number.isFinite(parsed) || parsed <= effectiveStartBalance) {
+                                    toast.error(
+                                      `Enter an amount above ${sym}${effectiveStartBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+                                    );
+                                    return;
+                                  }
+                                  setTargetCapital(parsed);
+                                  setTargetBalanceDraft(String(parsed));
+                                  if (user?.id) {
+                                    saveConfig({ target_capital: parsed }).catch(console.error);
+                                  }
+                                  setGoalPopoverOpen(false);
+                                  toast.success("Target balance saved");
+                                }}
+                                className="h-8 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-slate-900 text-[12px] font-medium transition-colors cursor-pointer"
+                              >
+                                Save
+                              </button>
+                            </div>
                             {hasManualStartBaseline && (
                               <button
                                 type="button"
@@ -2501,15 +2655,15 @@ export default function RiskGuard() {
                                   setStartingCapital(0);
                                   localStorage.removeItem("fialgo_starting_capital_manual");
                                   localStorage.removeItem("fialgo_starting_capital");
-                                  toast.success("Tracking automatic net-deposit baseline");
+                                  toast.success("Tracking automatic deposit baseline");
                                 }}
-                                className="w-full py-1 rounded-lg text-[10.5px] font-medium text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-white transition-colors cursor-pointer"
+                                className="w-full py-1 rounded-md text-[11px] font-medium text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer text-left"
                               >
-                                Use Auto Net Deposits
+                                Switch back to auto deposits
                               </button>
                             )}
                           </div>
-                        ) : null}
+                        )}
                       </div>
                     </PopoverContent>
                   </Popover>
@@ -2826,13 +2980,38 @@ export default function RiskGuard() {
                           <div className="flex items-center gap-3">
                             <div className="relative flex items-center w-[112px] shrink-0">
                               <input
-                                type="number"
-                                step={activeMarket === "indian" ? "1" : "0.01"}
-                                min={activeMarket === "indian" ? "1" : "0.01"}
-                                value={maxLot}
-                                onChange={(e) =>
-                                  setMaxLot(Number(e.target.value))
-                                }
+                                type="text"
+                                inputMode="decimal"
+                                value={maxLotDraft}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => {
+                                  const cleaned = e.target.value.replace(/[^0-9.]/g, "");
+                                  setMaxLotDraft(cleaned);
+                                  const parsed = Number(cleaned);
+                                  const minAllowed = activeMarket === "indian" ? 1 : 0.01;
+                                  if (cleaned !== "" && Number.isFinite(parsed) && parsed >= minAllowed) {
+                                    setMaxLot(parsed);
+                                  }
+                                }}
+                                onBlur={() => {
+                                  const minAllowed = activeMarket === "indian" ? 1 : 0.01;
+                                  const parsed = Number(maxLotDraft);
+                                  if (Number.isFinite(parsed) && parsed >= minAllowed) {
+                                    const normalized =
+                                      activeMarket === "indian"
+                                        ? Math.round(parsed)
+                                        : Number(parsed.toFixed(2));
+                                    setMaxLot(normalized);
+                                    setMaxLotDraft(String(normalized));
+                                  } else {
+                                    setMaxLotDraft(String(maxLot));
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    (e.currentTarget as HTMLInputElement).blur();
+                                  }
+                                }}
                                 className={`w-full pl-2.5 pr-9 h-[30px] ${INPUT_BASE}`}
                               />
                               <span className="absolute right-2.5 text-[10px] font-semibold text-slate-400">
@@ -2845,12 +3024,19 @@ export default function RiskGuard() {
                               max={activeMarket === "indian" ? "500" : "10.00"}
                               step={activeMarket === "indian" ? "1" : "0.01"}
                               value={maxLot}
-                              onChange={(e) =>
-                                setMaxLot(Number(e.target.value))
-                              }
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setMaxLot(val);
+                                setMaxLotDraft(String(val));
+                              }}
                               className="flex-1 h-1.5 bg-slate-200 dark:bg-white/10 rounded-lg appearance-none cursor-pointer accent-[#2563EB]"
                             />
                           </div>
+                          {maxLotActive && !useDemoData && activeMarket !== "indian" && (
+                            <p className="text-[10.5px] text-slate-400 dark:text-neutral-500">
+                              Auto-closes live MT5 trades above {lotTelemetry.fmt(lotTelemetry.safeCap)} {lotTelemetry.unit} while synced.
+                            </p>
+                          )}
                         </div>
                       </RiskGuardCard>
 

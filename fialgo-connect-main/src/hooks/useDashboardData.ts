@@ -1,10 +1,37 @@
 import { useState, useEffect } from 'react';
+import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { recordUserActivity } from '@/lib/activity';
 import { createNotification } from '@/lib/notifications';
 import { useTrading } from '@/contexts/TradingContext';
 import { useMarket } from '@/contexts/MarketContext';
 import { syncMetaApiAccount } from '@/lib/metaapiSync';
+
+let lastGuardWatchdogAt = 0;
+let activeGuardWatchdogOwners = 0;
+let guardWatchdogTimer: ReturnType<typeof setInterval> | null = null;
+let latestDbRiskActive = false;
+const notifiedViolationTickets = new Set<string>();
+
+function hasActiveRiskGuardRules(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem('fialgo_risk_config');
+    if (!raw) return false;
+    const cfg = JSON.parse(raw);
+    return Boolean(
+      cfg?.killSwitchActive ||
+        (cfg?.maxLotActive && Number(cfg?.maxLot || 0) > 0) ||
+        cfg?.drawdownGuardActive ||
+        cfg?.oneInstrumentMode ||
+        cfg?.noAveragingDown ||
+        cfg?.stopLossRequired ||
+        cfg?.equityHardStopActive
+    );
+  } catch {
+    return false;
+  }
+}
 import {
   computeOpenRiskPct,
   computeTradingMetrics,
@@ -147,14 +174,14 @@ export function useDashboardData() {
     return () => clearInterval(interval);
   }, [activeMarket]);
 
-  // Auto-sync Global MT5 accounts via MetaAPI -> Journal & Risk Guard
+  // Auto-sync Global MT5 accounts via MetaAPI -> Journal & live 8s Risk Guard Watchdog
   useEffect(() => {
     if (activeMarket === 'indian') return;
 
-    const triggerMetaApiSync = async (force = false) => {
+    const triggerMetaApiSync = async (force = false, guardOnly = false) => {
       try {
         const lastRun = Number(sessionStorage.getItem('tradifive_last_metaapi_sync') || 0);
-        if (!force && Date.now() - lastRun < 45_000) return;
+        if (!force && !guardOnly && Date.now() - lastRun < 45_000) return;
 
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.user) return;
@@ -167,10 +194,14 @@ export function useDashboardData() {
           .limit(3);
 
         if (mt5Rows && mt5Rows.some((r: any) => r.metaapi_account_id)) {
-          sessionStorage.setItem('tradifive_last_metaapi_sync', String(Date.now()));
-          syncMetaApiAccount(session.user.id)
-            .then(() => {
-              fetchData();
+          if (!guardOnly) {
+            sessionStorage.setItem('tradifive_last_metaapi_sync', String(Date.now()));
+          }
+          syncMetaApiAccount(session.user.id, { guardOnly })
+            .then((res) => {
+              if (!guardOnly || (res?.enforcedViolations && res.enforcedViolations.length > 0)) {
+                fetchData();
+              }
             })
             .catch(() => {});
         }
@@ -179,10 +210,62 @@ export function useDashboardData() {
       }
     };
 
-    triggerMetaApiSync(false);
-    const interval = setInterval(() => triggerMetaApiSync(true), 2 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, [activeMarket]);
+    latestDbRiskActive =
+      Number(riskConfig?.max_lot_size || 0) > 0 ||
+      Number(riskConfig?.max_daily_loss_percent || 0) > 0;
+
+    const handleBreachEnforced = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (!Array.isArray(detail)) return;
+      for (const v of detail) {
+        const key = `${v?.ticket || ''}:${v?.reason || ''}`;
+        if (!key || notifiedViolationTickets.has(key)) continue;
+        notifiedViolationTickets.add(key);
+        toast.error(`Risk Guard Closed ${v?.symbol || 'MT5'} (#${v?.ticket || 'Trade'})`, {
+          description: v?.friendlyReason || 'Trade violated an active Risk Guard rule.',
+          duration: 7000,
+        });
+      }
+      fetchData();
+    };
+
+    const runGuardTickIfNeeded = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastGuardWatchdogAt < 7_500) return;
+      if (!hasActiveRiskGuardRules() && !latestDbRiskActive) return;
+      lastGuardWatchdogAt = now;
+      triggerMetaApiSync(true, true);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && (hasActiveRiskGuardRules() || latestDbRiskActive)) {
+        lastGuardWatchdogAt = Date.now();
+        triggerMetaApiSync(true, true);
+      }
+    };
+
+    window.addEventListener('tradifive:risk-breach-enforced', handleBreachEnforced);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    triggerMetaApiSync(false, false);
+
+    activeGuardWatchdogOwners += 1;
+    if (!guardWatchdogTimer) {
+      guardWatchdogTimer = setInterval(runGuardTickIfNeeded, 8_000);
+    }
+
+    const fullInterval = setInterval(() => triggerMetaApiSync(true, false), 2 * 60 * 1000);
+    return () => {
+      window.removeEventListener('tradifive:risk-breach-enforced', handleBreachEnforced);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      clearInterval(fullInterval);
+      activeGuardWatchdogOwners = Math.max(0, activeGuardWatchdogOwners - 1);
+      if (activeGuardWatchdogOwners === 0 && guardWatchdogTimer) {
+        clearInterval(guardWatchdogTimer);
+        guardWatchdogTimer = null;
+      }
+    };
+  }, [activeMarket, riskConfig?.max_lot_size, riskConfig?.max_daily_loss_percent]);
 
   const fetchData = async () => {
     const existingSnap = readDashboardSnapshot(activeMarket);
