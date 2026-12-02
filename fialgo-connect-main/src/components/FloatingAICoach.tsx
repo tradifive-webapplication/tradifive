@@ -24,6 +24,8 @@ import { useMarket } from '@/contexts/MarketContext';
 import { APP_WALKTHROUGH_CONTENT } from '@/utils/WalkthroughData';
 import { buildCoachSystemInstruction } from '@/utils/aiCoachPrompt';
 import { createQuotaAwareChatFetch, parseQuotaLimitText } from '@/lib/aiCoachQuotaStream';
+import { awardGamificationXP, fetchGamificationOverview, type GamificationOverview } from '@/services/gamificationService';
+import { formatDateInTimezone } from '@/lib/gamificationEngine';
 
 interface FloatingAICoachProps {
   isOpen: boolean;
@@ -133,8 +135,26 @@ export default function FloatingAICoach({
 
   const { creditsLeft, maxCredits, syncCredits, refreshCredits } = useAICoachData(user?.id);
   const { plan: activePlanTier } = usePlan();
-  const { isConnected, balance, equity, drawdown, isDemoMode, recentTrades, accountMetrics } =
+  const { isConnected, balance, equity, drawdown, isDemoMode, recentTrades, breachLogs, accountMetrics } =
     useDashboardData();
+  const [gamificationContext, setGamificationContext] = useState<GamificationOverview | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!user?.id || !isOpen) return;
+    fetchGamificationOverview({
+      userId: user.id,
+      trades: recentTrades || [],
+      breaches: breachLogs || [],
+    })
+      .then((res) => {
+        if (active) setGamificationContext(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.id, isOpen, recentTrades, breachLogs]);
 
   useEffect(() => {
     if (isOpen && initialMessage?.text) {
@@ -158,6 +178,31 @@ export default function FloatingAICoach({
       drawdown: canSeeLiveTradeData ? drawdown : null,
       trades: canSeeLiveTradeData ? (recentTrades || []).slice(0, 10) : [],
       journal: canSeeLiveTradeData && isDemoMode ? DEMO_JOURNAL_ENTRIES : [],
+      gamification: gamificationContext
+        ? {
+            totalXp: gamificationContext.totalXp,
+            level: gamificationContext.levelInfo.level,
+            levelName: gamificationContext.levelInfo.name,
+            xpNeededForNextLevel: gamificationContext.levelInfo.xpNeeded,
+            disciplineScore: gamificationContext.discipline.overallScore,
+            scoreDelta7d: gamificationContext.discipline.scoreDelta7d,
+            scoreExplanation: gamificationContext.discipline.explanation,
+            recommendations: gamificationContext.discipline.recommendations,
+            pillars: {
+              riskManagement: gamificationContext.discipline.pillars.riskManagement.score,
+              stopLoss: gamificationContext.discipline.pillars.stopLoss.score,
+              planAdherence: gamificationContext.discipline.pillars.planAdherence.score,
+              emotionalControl: gamificationContext.discipline.pillars.emotionalControl.score,
+              consistency: gamificationContext.discipline.pillars.consistency.score,
+            },
+            streaks: {
+              disciplineCurrent: gamificationContext.streaks.disciplineCurrent,
+              journalCurrent: gamificationContext.streaks.journalCurrent,
+              riskCurrent: gamificationContext.streaks.riskCurrent,
+            },
+            unlockedBadges: gamificationContext.achievements.filter((a) => a.unlocked).map((a) => a.name),
+          }
+        : null,
       isDemo: isDemoMode,
       isConnected,
       appWalkthrough: APP_WALKTHROUGH_CONTENT,
@@ -184,6 +229,7 @@ export default function FloatingAICoach({
     equity,
     drawdown,
     recentTrades,
+    gamificationContext,
     isDemoMode,
     isConnected,
     activePersona,
@@ -266,6 +312,15 @@ export default function FloatingAICoach({
       }
       if (refreshCredits) {
         await refreshCredits();
+      }
+      if (user?.id && userText.trim().length >= 8) {
+        const todayStr = formatDateInTimezone(new Date(), gamificationContext?.timeZone);
+        awardGamificationXP({
+          activityType: 'AI_COACH_REFLECTION',
+          sourceEventKey: `ai_coach_${todayStr}`,
+          description: 'completing an AI Coach reflection',
+          metadata: { date: todayStr, source: 'mini_coach' },
+        });
       }
     },
     onError: handleMiniError,

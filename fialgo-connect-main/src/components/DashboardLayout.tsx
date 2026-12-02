@@ -419,8 +419,14 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
         setStreakDays(e.detail.streakDays);
       }
     };
-    const handleXPUpdated = () => {
+    const handleXPUpdated = (e?: any) => {
       try {
+        if (typeof e?.detail?.xpTotal === "number") {
+          setTotalXP(e.detail.xpTotal);
+        }
+        if (typeof e?.detail?.streakDays === "number") {
+          setStreakDays(e.detail.streakDays);
+        }
         const gam = getGamificationState();
         if (gam?.xp) setTotalXP(gam.xp);
         const raw = localStorage.getItem("tradifive_forex_discipline_state");
@@ -438,11 +444,13 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
     window.addEventListener("tradifive_profile_update", fetchAICredits);
     window.addEventListener("tradifive_discipline_update", handleDisciplineUpdated);
     window.addEventListener("tradifive_xp_update", handleXPUpdated);
+    window.addEventListener("tradifive_gamification_updated", handleXPUpdated);
     return () => {
       window.removeEventListener("tradifive_credits_updated", handleCreditsUpdated);
       window.removeEventListener("tradifive_profile_update", fetchAICredits);
       window.removeEventListener("tradifive_discipline_update", handleDisciplineUpdated);
       window.removeEventListener("tradifive_xp_update", handleXPUpdated);
+      window.removeEventListener("tradifive_gamification_updated", handleXPUpdated);
     };
   }, [fetchAICredits]);
 
@@ -477,10 +485,8 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
           if (typeof profile.xp_total === "number" && profile.xp_total !== 1030 && profile.xp_total !== 3030 && profile.xp_total !== 350) {
             setTotalXP((prev) => Math.max(prev, Number(profile.xp_total || 0)));
           }
-          if (typeof profile.streak_days === "number" && connected && profile.streak_days !== 16 && profile.streak_days !== 18) {
+          if (typeof profile.streak_days === "number" && profile.streak_days !== 16 && profile.streak_days !== 18) {
             setStreakDays((prev) => Math.max(prev, Number(profile.streak_days || 0)));
-          } else if (!connected) {
-            setStreakDays(0);
           }
           localStorage.setItem("tradifive_cached_username", resolvedUsername);
           if (resolvedAvatar) localStorage.setItem("tradifive_cached_avatar_url", resolvedAvatar);

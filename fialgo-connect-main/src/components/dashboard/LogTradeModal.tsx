@@ -23,6 +23,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import FileUpload from "@/components/ui/FileUpload";
+import { awardGamificationXP } from "@/services/gamificationService";
 
 export interface LogTradeModalProps {
   isOpen?: boolean;
@@ -250,27 +251,41 @@ export const LogTradeModal: React.FC<LogTradeModalProps> = ({
 
         const fullNotes = fullNotesArray.join("\n\n");
 
-        const { error } = await supabase.from("trades").insert({
-          user_id: user.id,
-          ticket: `MANUAL-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          symbol: symbol.trim().toUpperCase(),
-          trade_type: direction,
-          lot_size: lotNum,
-          profit: pnlNum,
-          risk_reward_ratio: !isNaN(rrNum) ? rrNum : null,
-          setup: setupTag.trim() || (logMode === "advanced" ? selectedPlaybook : null),
-          notes: fullNotes,
-          opened_at: openedIso,
-          closed_at: openedIso,
-          status: "closed",
-          source: "manual",
-          is_pending: false,
-        });
+        const { data: insertedTrade, error } = await supabase
+          .from("trades")
+          .insert({
+            user_id: user.id,
+            ticket: `MANUAL-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            symbol: symbol.trim().toUpperCase(),
+            trade_type: direction,
+            lot_size: lotNum,
+            profit: pnlNum,
+            risk_reward_ratio: !isNaN(rrNum) ? rrNum : null,
+            setup: setupTag.trim() || (logMode === "advanced" ? selectedPlaybook : null),
+            notes: fullNotes,
+            opened_at: openedIso,
+            closed_at: openedIso,
+            status: "closed",
+            source: "manual",
+            is_pending: false,
+          })
+          .select("id")
+          .single();
 
         if (error) throw error;
         toast.success(
           `Logged ${symbol.trim().toUpperCase()} (${pnlNum >= 0 ? "+" : "-"}${currencySymbol}${Math.abs(pnlNum).toFixed(2)})`
         );
+
+        // Award XP when the user records a trade with complete context (notes + setup + planned R:R)
+        if (insertedTrade?.id && notes.trim().length >= 10 && (setupTag.trim() || logMode === "advanced")) {
+          await awardGamificationXP({
+            activityType: "COMPLETE_TRADE",
+            sourceEventKey: `complete_trade_${insertedTrade.id}`,
+            description: "recording a trade with complete details",
+            metadata: { trade_id: insertedTrade.id, symbol: symbol.trim().toUpperCase() },
+          });
+        }
       }
 
       notifyComplete();

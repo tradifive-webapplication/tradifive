@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useJournalSettings } from "@/contexts/JournalSettingsContext";
@@ -14,6 +14,7 @@ import {
 import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { awardGamificationXP } from "@/services/gamificationService";
 import tradifiveLogo from "@/assets/tradifive-logo.png";
 import tradifiveDarkLogo from "@/assets/tradifive-login-logo.png";
 import TradeSlideOver from "./TradeSlideOver";
@@ -131,6 +132,7 @@ export default function DailyJournalModal({ isOpen, onClose, date, trades, accou
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [currentPage, setCurrentPage] = useState(1);
+  const dbSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== "undefined") {
@@ -196,7 +198,41 @@ export default function DailyJournalModal({ isOpen, onClose, date, trades, accou
 
       const storageKey = `fialgo_journal_log_${activeUserId}_${dateKey}`;
       const savedData = localStorage.getItem(storageKey);
-      if (savedData) {
+
+      // Try Supabase journal_entries first for cross-device sync
+      let loadedFromDb = false;
+      if (activeUserId !== "demo") {
+        try {
+          const { data: dbRow } = await supabase
+            .from("journal_entries")
+            .select("emotion, notes, mistakes, what_went_well, summary, manual_rr, market_condition")
+            .eq("user_id", activeUserId)
+            .eq("entry_date", dateKey)
+            .eq("entry_type", "daily")
+            .maybeSingle();
+
+          if (dbRow) {
+            const row = dbRow as any;
+            setEntry({
+              emotion: row.emotion || "Neutral",
+              notes: formatWithBullets(row.notes || ""),
+              mistakes: formatWithBullets(row.mistakes || ""),
+              whatWentWell: formatWithBullets(row.what_went_well || ""),
+              summary: formatWithBullets(row.summary || ""),
+              manualRR: row.manual_rr || "",
+              marketCondition: row.market_condition || "Volatile",
+              marketDescription: formatWithBullets("High volatility in London session created good opportunities."),
+              isManualEmotion: Boolean(row.emotion),
+              isManualMarket: Boolean(row.market_condition),
+            });
+            loadedFromDb = true;
+          }
+        } catch {
+          /* fallback cleanly to localStorage */
+        }
+      }
+
+      if (!loadedFromDb && savedData) {
         try {
           const parsed = JSON.parse(savedData);
           setEntry({
@@ -214,7 +250,7 @@ export default function DailyJournalModal({ isOpen, onClose, date, trades, accou
         } catch (e) {
           console.error("Failed to parse saved journal entry", e);
         }
-      } else {
+      } else if (!loadedFromDb) {
         // Reset to default if not saved
         setEntry({
           emotion: "Neutral",
@@ -237,11 +273,81 @@ export default function DailyJournalModal({ isOpen, onClose, date, trades, accou
     }
   }, [isOpen, dateKey]);
 
-  // Persistent Autosave function
+  // Persistent Autosave function (localStorage + debounced Supabase sync + idempotent XP)
   const saveJournalEntry = (updatedEntry: JournalEntry) => {
     setSaveStatus("saving");
     const storageKey = `fialgo_journal_log_${userId}_${dateKey}`;
     localStorage.setItem(storageKey, JSON.stringify(updatedEntry));
+
+    if (userId && userId !== "demo") {
+      if (dbSyncTimerRef.current) clearTimeout(dbSyncTimerRef.current);
+      dbSyncTimerRef.current = setTimeout(() => {
+        const cleanNotes = updatedEntry.notes.replace(/•/g, "").trim();
+        const cleanWell = updatedEntry.whatWentWell.replace(/•/g, "").trim();
+        const cleanMistakes = updatedEntry.mistakes.replace(/•/g, "").trim();
+        const cleanSummary = updatedEntry.summary.replace(/•/g, "").trim();
+        const totalChars = cleanNotes.length + cleanWell.length + cleanMistakes.length + cleanSummary.length;
+
+        supabase
+          .from("journal_entries")
+          .upsert(
+            {
+              user_id: userId,
+              entry_date: dateKey,
+              entry_type: "daily",
+              title: `Daily Journal — ${dateKey}`,
+              emotion: updatedEntry.emotion,
+              mood: updatedEntry.emotion,
+              notes: updatedEntry.notes,
+              mistakes: updatedEntry.mistakes,
+              what_went_well: updatedEntry.whatWentWell,
+              summary: updatedEntry.summary,
+              manual_rr: updatedEntry.manualRR,
+              market_condition: updatedEntry.marketCondition,
+              verified_char_count: totalChars,
+              updated_at: new Date().toISOString(),
+            } as any,
+            { onConflict: "user_id,entry_date,entry_type" }
+          )
+          .then(async ({ error }) => {
+            if (!error) {
+              if (totalChars >= 20) {
+                await awardGamificationXP({
+                  activityType: "DAILY_JOURNAL",
+                  sourceEventKey: `daily_journal_${dateKey}`,
+                  description: "completing your daily journal",
+                  metadata: { entry_date: dateKey, chars: totalChars },
+                });
+              }
+              if ((cleanWell.length + cleanSummary.length) >= 25 && totalChars >= 45) {
+                await supabase.from("journal_entries").upsert(
+                  {
+                    user_id: userId,
+                    entry_date: dateKey,
+                    entry_type: "post_market",
+                    title: `Post-Market Review — ${dateKey}`,
+                    emotion: updatedEntry.emotion,
+                    what_went_well: updatedEntry.whatWentWell,
+                    mistakes: updatedEntry.mistakes,
+                    summary: updatedEntry.summary,
+                    verified_char_count: cleanWell.length + cleanSummary.length + cleanMistakes.length,
+                    updated_at: new Date().toISOString(),
+                  } as any,
+                  { onConflict: "user_id,entry_date,entry_type" }
+                );
+                await awardGamificationXP({
+                  activityType: "POST_MARKET_REVIEW",
+                  sourceEventKey: `post_market_${dateKey}`,
+                  description: "completing your post-market review",
+                  metadata: { entry_date: dateKey },
+                });
+              }
+              window.dispatchEvent(new CustomEvent("tradifive:gamification-action"));
+            }
+          });
+      }, 650);
+    }
+
     setTimeout(() => {
       setSaveStatus("saved");
     }, 400);

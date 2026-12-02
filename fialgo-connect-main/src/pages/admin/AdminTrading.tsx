@@ -16,24 +16,39 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { DEFAULT_XP_REWARDS, DAILY_XP_CAP_DEFAULT, type GamificationActivityType } from "@/lib/gamificationEngine";
+import { updateAdminXpConfig } from "@/services/gamificationService";
 
 export default function AdminTrading() {
   const [globalKillSwitch, setGlobalKillSwitch] = useState(false);
   const [tradeCap, setTradeCap] = useState(3);
   const [loading, setLoading] = useState(true);
+  const [xpRewards, setXpRewards] = useState<Record<GamificationActivityType, number>>(DEFAULT_XP_REWARDS);
+  const [dailyXpCap, setDailyXpCap] = useState<number>(DAILY_XP_CAP_DEFAULT);
+  const [savingXp, setSavingXp] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
       setLoading(true);
-      const { data } = await supabase
-        .from('system_settings')
-        .select('*');
+      const [{ data }, { data: xpCfg }] = await Promise.all([
+        supabase.from('system_settings').select('*'),
+        supabase.from('xp_config' as any).select('rewards, daily_xp_cap').eq('config_key', 'default').maybeSingle(),
+      ]);
       
       const killSwitch = data?.find(s => s.id === 'global_kill_switch');
       const capSetting = data?.find(s => s.id === 'trade_cap');
 
       if (killSwitch) setGlobalKillSwitch(killSwitch.value === 'true' || killSwitch.value === true);
       if (capSetting) setTradeCap(parseInt(capSetting.value as string) || 3);
+      if (xpCfg) {
+        const c = xpCfg as any;
+        if (c.rewards && typeof c.rewards === 'object') {
+          setXpRewards({ ...DEFAULT_XP_REWARDS, ...c.rewards });
+        }
+        if (typeof c.daily_xp_cap === 'number') {
+          setDailyXpCap(c.daily_xp_cap);
+        }
+      }
       setLoading(false);
     };
 
@@ -223,6 +238,69 @@ export default function AdminTrading() {
                     </Button>
                 </div>
             </div>
+        </div>
+      </div>
+
+      {/* Gamification 2.0 Admin XP Config */}
+      <div className="bg-slate-900 border border-slate-800 p-8 rounded-3xl shadow-xl space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div>
+            <h2 className="text-xl font-bold text-white">Gamification 2.0 · XP Rewards Configuration</h2>
+            <p className="text-xs text-slate-400 mt-1">
+              Server-authoritative XP reward schedule and daily XP earning cap enforced by <code>award_gamification_xp</code>.
+            </p>
+          </div>
+          <Button
+            disabled={savingXp}
+            onClick={async () => {
+              setSavingXp(true);
+              const ok = await updateAdminXpConfig(xpRewards, dailyXpCap);
+              setSavingXp(false);
+              if (ok) toast.success("Admin XP configuration updated");
+              else toast.error("Failed to save XP config (verify admin role & migration)");
+            }}
+            className="bg-blue-600 hover:bg-blue-700 text-white"
+          >
+            <Save size={15} className="mr-2" />
+            {savingXp ? "Saving..." : "Save XP Config"}
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {(Object.keys(xpRewards) as GamificationActivityType[]).map((key) => (
+            <div key={key} className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-1.5">
+              <label className="text-[11px] font-mono font-bold text-slate-400 block">
+                {key}
+              </label>
+              <Input
+                type="number"
+                min={0}
+                max={500}
+                value={xpRewards[key]}
+                onChange={(e) =>
+                  setXpRewards((prev) => ({
+                    ...prev,
+                    [key]: Math.max(0, parseInt(e.target.value, 10) || 0),
+                  }))
+                }
+                className="bg-slate-900 border-slate-700 text-white font-mono"
+              />
+            </div>
+          ))}
+
+          <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-blue-500/30 space-y-1.5">
+            <label className="text-[11px] font-mono font-bold text-blue-400 block">
+              DAILY_XP_CAP
+            </label>
+            <Input
+              type="number"
+              min={50}
+              max={5000}
+              value={dailyXpCap}
+              onChange={(e) => setDailyXpCap(Math.max(50, parseInt(e.target.value, 10) || 250))}
+              className="bg-slate-900 border-slate-700 text-white font-mono"
+            />
+          </div>
         </div>
       </div>
     </div>

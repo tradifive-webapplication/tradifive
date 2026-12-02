@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { createChart, ColorType, CrosshairMode, CandlestickSeries, AreaSeries, createSeriesMarkers } from 'lightweight-charts';
 import { useJournalSettings } from "@/contexts/JournalSettingsContext";
 import RichTextEditor from "./RichTextEditor";
+import { awardGamificationXP } from "@/services/gamificationService";
 
 interface Trade {
   id: number | string;
@@ -722,25 +723,47 @@ export default function TradeSlideOver({ trade, isOpen, onClose }: TradeSlideOve
                   setIsSaving(true);
                   try {
                     const tradeId = trade.rawTrade?.id || trade.id;
+                    const updatedNotes = mistakes.length > 0 && !notes.includes("[Mistakes:")
+                      ? `${notes.trim()}\n\n[Mistakes: ${mistakes.join(", ")}]`.trim()
+                      : notes;
                     const { error } = await supabase
                       .from("trades")
                       .update({
-                        notes: notes,
-                        tags: setups,
+                        notes: updatedNotes,
+                        tags: Array.from(new Set([...setups, ...mistakes])),
                         setup: setups[0] || null
                       })
                       .eq("id", tradeId);
 
                     if (error) throw error;
                     toast.success("Trade journal entry saved successfully!");
+
+                    const cleanNotesText = notes.replace(/<[^>]+>/g, " ").trim();
+                    if (tradeId && cleanNotesText.length >= 15 && setups.length > 0) {
+                      await awardGamificationXP({
+                        activityType: "COMPLETE_TRADE",
+                        sourceEventKey: `complete_trade_${tradeId}`,
+                        description: "documenting a trade with setup and review notes",
+                        metadata: { trade_id: tradeId },
+                      });
+                    }
+                    if (tradeId && Number(trade.entryPrice || 0) > 0 && Number(trade.stopLoss || 0) > 0 && Number(trade.takeProfit || 0) > 0) {
+                      await awardGamificationXP({
+                        activityType: "TRADE_ENTRY_SL_TP",
+                        sourceEventKey: `trade_sl_tp_${tradeId}`,
+                        description: "recording Entry, SL, and TP on a trade",
+                        metadata: { trade_id: tradeId },
+                      });
+                    }
                     
                     if (trade.rawTrade) {
-                      trade.rawTrade.notes = notes;
-                      trade.rawTrade.tags = setups;
+                      trade.rawTrade.notes = updatedNotes;
+                      trade.rawTrade.tags = Array.from(new Set([...setups, ...mistakes]));
                       trade.rawTrade.setup = setups[0] || null;
                     }
                     if (typeof window !== "undefined") {
                       window.dispatchEvent(new CustomEvent("tradifive:trades-updated"));
+                      window.dispatchEvent(new CustomEvent("tradifive:gamification-action"));
                     }
                     onClose();
                   } catch (err: any) {

@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import defaultAvatar from '@/assets/default-avatar.svg';
+import { updateUserTimezone } from '@/services/gamificationService';
+import { sanitizeTimezone } from '@/lib/gamificationEngine';
 
 export const TactileBoxButton = ({ children, onClick, className = "", disabled = false, style = {}, type = "button", ...props }: any) => {
    return (
@@ -143,28 +145,72 @@ export function ProfileAccountPreferencesCard({
    const [timeFormat, setTimeFormat] = useState(() => localStorage.getItem('tradifive_time_format') || '24h');
    const [dateFormat, setDateFormat] = useState(() => localStorage.getItem('tradifive_date_format') || 'Automatic');
    const [selectedLanguage, setSelectedLanguage] = useState(() => localStorage.getItem('tradifive_language') || 'English');
+   const [selectedTimezone, setSelectedTimezone] = useState(() =>
+      sanitizeTimezone(profile?.timezone || localStorage.getItem('tradifive_user_timezone') || Intl.DateTimeFormat().resolvedOptions().timeZone)
+   );
+
+   useEffect(() => {
+      if (profile?.timezone) {
+         const clean = sanitizeTimezone(profile.timezone);
+         setSelectedTimezone(clean);
+         try {
+            localStorage.setItem('tradifive_user_timezone', clean);
+         } catch { /* ignore */ }
+      }
+   }, [profile?.timezone]);
+
+   const timezoneOptions = useMemo(() => {
+      const deviceTz = sanitizeTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const base = [
+         deviceTz,
+         'Asia/Kolkata',
+         'America/New_York',
+         'Europe/London',
+         'Asia/Singapore',
+         'Asia/Tokyo',
+         'Australia/Sydney',
+         'Europe/Berlin',
+         'Asia/Dubai',
+         'America/Chicago',
+         'America/Los_Angeles',
+         'UTC',
+      ];
+      return Array.from(new Set(base));
+   }, []);
 
    const timezoneSummary = useMemo(() => {
       try {
-         const tzName = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Calcutta';
-         const city = tzName.split('/').pop()?.replace(/_/g, ' ') || 'Calcutta';
+         const tzName = selectedTimezone;
+         const city = tzName.split('/').pop()?.replace(/_/g, ' ') || tzName;
          const now = new Date();
-         const offsetMin = -now.getTimezoneOffset();
-         const sign = offsetMin >= 0 ? '+' : '-';
-         const absMin = Math.abs(offsetMin);
-         const hrs = Math.floor(absMin / 60);
-         const mins = absMin % 60;
-         const utcLabel = mins === 0 ? `UTC${sign}${hrs}` : `UTC${sign}${hrs}:${String(mins).padStart(2, '0')}`;
          const timeLabel = now.toLocaleTimeString([], {
+            timeZone: tzName,
             hour: '2-digit',
             minute: '2-digit',
             hour12: timeFormat === '12h',
          });
-         return { city, right: `${utcLabel} · ${timeLabel}` };
+         return { tzName, city, right: timeLabel };
       } catch {
-         return { city: 'Calcutta', right: 'UTC+5:30 · 18:24' };
+         return { tzName: 'Asia/Kolkata', city: 'Kolkata', right: '18:24' };
       }
-   }, [timeFormat]);
+   }, [timeFormat, selectedTimezone]);
+
+   const handleSelectTimezone = async (newTz: string) => {
+      const clean = sanitizeTimezone(newTz);
+      setSelectedTimezone(clean);
+      try {
+         localStorage.setItem('tradifive_user_timezone', clean);
+      } catch { /* ignore */ }
+      if (profile?.id) {
+         const ok = await updateUserTimezone(profile.id, clean);
+         if (ok) {
+            toast.success(`Trading timezone updated to ${clean}`);
+            window.dispatchEvent(new CustomEvent('tradifive:gamification-action'));
+         } else {
+            toast.success(`Timezone saved locally (${clean})`);
+         }
+      }
+   };
 
    const handleSetTimeFormat = (fmt: string) => {
       setTimeFormat(fmt);
@@ -238,17 +284,27 @@ export function ProfileAccountPreferencesCard({
          {/* TIMEZONE */}
          <div>
             <label className="text-[10.5px] font-bold text-slate-400 dark:text-neutral-400 uppercase tracking-wider block mb-1.5 px-1">
-               TIMEZONE
+               TRADING TIMEZONE (STREAKS &amp; MISSIONS)
             </label>
-            <div className="w-full bg-[#F2F4F7] dark:bg-[#202024] rounded-xl px-4 py-3 flex items-center justify-between text-[13px] font-medium text-slate-800 dark:text-white border border-transparent">
-               <span>This device · {timezoneSummary.city}</span>
-               <span className="text-slate-400 dark:text-neutral-500 flex items-center gap-1 tabular-nums">
+            <div className="relative">
+               <select
+                  value={selectedTimezone}
+                  onChange={(e) => handleSelectTimezone(e.target.value)}
+                  className="w-full appearance-none bg-[#F2F4F7] dark:bg-[#202024] rounded-xl pl-4 pr-24 py-3 text-[13px] font-medium text-slate-800 dark:text-white border border-transparent focus:border-[#006DFE]/50 outline-none cursor-pointer"
+               >
+                  {timezoneOptions.map((tz) => (
+                     <option key={tz} value={tz}>
+                        {tz.replace(/_/g, ' ')}
+                     </option>
+                  ))}
+               </select>
+               <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-neutral-500 flex items-center gap-1 text-[12px] tabular-nums">
                   {timezoneSummary.right}
                   <ChevronDown size={14} />
                </span>
             </div>
             <p className="text-[11.5px] text-slate-400 dark:text-neutral-500 mt-1.5 px-1">
-               New trades are logged in this timezone. You can still change it on a single trade.
+               Used for daily streak cutoffs, pre-market plans, and trading calendar dates ({timezoneSummary.city}).
             </p>
          </div>
 

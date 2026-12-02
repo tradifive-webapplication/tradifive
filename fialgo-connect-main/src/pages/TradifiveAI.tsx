@@ -68,6 +68,8 @@ import { formatDistanceToNowStrict } from "date-fns";
 import Assistant, { type AssistantSeedMessage } from "@/assistant";
 import { QuotaBanner, getNextISTMidnight } from "@/components/assistant-ui/elements/quota-banner";
 import { buildCoachSystemInstruction, normalizeGeminiContents, requestCoachCompletion } from "@/utils/aiCoachPrompt";
+import { awardGamificationXP, fetchGamificationOverview, type GamificationOverview } from "@/services/gamificationService";
+import { formatDateInTimezone } from "@/lib/gamificationEngine";
 
 interface Message {
   role: "user" | "ai";
@@ -199,8 +201,61 @@ export default function TradifiveAI() {
   const plusMenuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
-  const { accountMetrics, recentTrades, isDemoMode, balance, equity, drawdown, isConnected } = useDashboardData();
+  const { accountMetrics, recentTrades, breachLogs, isDemoMode, balance, equity, drawdown, isConnected } = useDashboardData();
   const { activeMarket } = useMarket();
+  const [gamificationContext, setGamificationContext] = useState<GamificationOverview | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!user?.id) return;
+    fetchGamificationOverview({
+      userId: user.id,
+      trades: recentTrades || [],
+      breaches: breachLogs || [],
+    })
+      .then((res) => {
+        if (active) setGamificationContext(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.id, recentTrades, breachLogs]);
+
+  const coachGamificationSummary = useMemo(() => {
+    if (!gamificationContext) return null;
+    return {
+      totalXp: gamificationContext.totalXp,
+      level: gamificationContext.levelInfo.level,
+      levelName: gamificationContext.levelInfo.name,
+      nextLevelName: gamificationContext.levelInfo.nextLevelName,
+      xpNeededForNextLevel: gamificationContext.levelInfo.xpNeeded,
+      dailyXpEarnedToday: gamificationContext.dailyXpEarnedToday,
+      dailyXpCap: gamificationContext.dailyXpCap,
+      disciplineScore: gamificationContext.discipline.overallScore,
+      scoreConfidence: gamificationContext.discipline.confidenceLevel,
+      eligibleSessions: gamificationContext.discipline.eligibleSessions,
+      scoreDelta7d: gamificationContext.discipline.scoreDelta7d,
+      scoreExplanation: gamificationContext.discipline.explanation,
+      recommendations: gamificationContext.discipline.recommendations,
+      pillars: {
+        riskManagement: gamificationContext.discipline.pillars.riskManagement.score,
+        stopLoss: gamificationContext.discipline.pillars.stopLoss.score,
+        planAdherence: gamificationContext.discipline.pillars.planAdherence.score,
+        emotionalControl: gamificationContext.discipline.pillars.emotionalControl.score,
+        consistency: gamificationContext.discipline.pillars.consistency.score,
+      },
+      streaks: {
+        disciplineCurrent: gamificationContext.streaks.disciplineCurrent,
+        disciplineBest: gamificationContext.streaks.disciplineBest,
+        journalCurrent: gamificationContext.streaks.journalCurrent,
+        riskCurrent: gamificationContext.streaks.riskCurrent,
+      },
+      unlockedBadges: gamificationContext.achievements.filter((a) => a.unlocked).map((a) => a.name),
+      todayCompletedMissions: gamificationContext.completedActivityKeysToday,
+      riskBreachCount: (breachLogs || []).length,
+    };
+  }, [gamificationContext, breachLogs]);
 
   const {
     sessions: dbSessions,
@@ -1010,6 +1065,7 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
       drawdown: isLiveTradeReviewAllowed ? drawdown : null,
       trades: isLiveTradeReviewAllowed ? recentTrades : [],
       journal: isLiveTradeReviewAllowed && isDemoMode ? DEMO_JOURNAL_ENTRIES : [],
+      gamification: coachGamificationSummary,
       isDemo: isDemoMode,
       appWalkthrough: APP_WALKTHROUGH_CONTENT
     };
@@ -1236,6 +1292,7 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
       drawdown: isLiveTradeReviewAllowed ? drawdown : null,
       trades: isLiveTradeReviewAllowed ? recentTrades : [],
       journal: isLiveTradeReviewAllowed && isDemoMode ? DEMO_JOURNAL_ENTRIES : [],
+      gamification: coachGamificationSummary,
       isDemo: isDemoMode,
       appWalkthrough: APP_WALKTHROUGH_CONTENT,
     };
@@ -1262,6 +1319,7 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
     equity,
     drawdown,
     recentTrades,
+    coachGamificationSummary,
     isDemoMode,
     activePersona,
     customDrawdown,
@@ -1309,8 +1367,17 @@ Our AI servers are currently busy or experiencing an error. Please try again lat
       if (refreshCredits) {
         await refreshCredits();
       }
+      if (user?.id && userText.trim().length >= 8 && assistantText.trim().length > 0) {
+        const todayStr = formatDateInTimezone(new Date(), gamificationContext?.timeZone);
+        awardGamificationXP({
+          activityType: "AI_COACH_REFLECTION",
+          sourceEventKey: `ai_coach_${todayStr}`,
+          description: "completing an AI Coach reflection",
+          metadata: { date: todayStr },
+        });
+      }
     },
-    [activePersona, createSession, creditsLeft, maxCredits, refreshCredits, saveMessage, syncCredits]
+    [activePersona, createSession, creditsLeft, gamificationContext?.timeZone, maxCredits, refreshCredits, saveMessage, syncCredits, user?.id]
   );
 
   const handleAssistantError = useCallback(

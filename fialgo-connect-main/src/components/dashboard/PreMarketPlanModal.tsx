@@ -4,6 +4,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Check, ListChecks, TrendingUp, TrendingDown, Minus, ArrowRight, Calendar, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useTradingTheme } from "@/hooks/useTradingTheme";
+import { supabase } from "@/lib/supabase";
+import { formatDateInTimezone, sanitizeTimezone } from "@/lib/gamificationEngine";
+import { awardGamificationXP } from "@/services/gamificationService";
 
 export interface DailyPreMarketPlan {
   dateKey: string;
@@ -25,12 +28,21 @@ const CHECKLIST_ITEMS = [
 
 const POPULAR_PAIRS = ["XAUUSD", "EURUSD", "GBPUSD", "NAS100", "US30", "BTCUSD", "USDJPY", "NIFTY"];
 
+export function getTodayPlanDateStr(): string {
+  try {
+    const tz = sanitizeTimezone(localStorage.getItem("tradifive_user_timezone"));
+    return formatDateInTimezone(new Date(), tz);
+  } catch {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+}
+
 export function getTodayPlanKey(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `tf_premarket_plan_${y}-${m}-${d}`;
+  return `tf_premarket_plan_${getTodayPlanDateStr()}`;
 }
 
 export function loadTodayPlan(): DailyPreMarketPlan | null {
@@ -90,6 +102,35 @@ export const PreMarketPlanModal: React.FC<PreMarketPlanModalProps> = ({
       setChecklist(saved.checklist || {});
       setNotes(saved.notes || "");
     }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user || cancelled) return;
+        const planDate = getTodayPlanDateStr();
+        const { data } = await supabase
+          .from("pre_market_plans" as any)
+          .select("bias, focus_pairs, max_risk_usd, max_trades, checklist, notes")
+          .eq("user_id", session.user.id)
+          .eq("plan_date", planDate)
+          .maybeSingle();
+        if (data && !cancelled) {
+          const d = data as any;
+          setBias((d.bias as any) || "neutral");
+          if (Array.isArray(d.focus_pairs) && d.focus_pairs.length > 0) setFocusPairs(d.focus_pairs);
+          if (d.max_risk_usd != null) setMaxRiskUsd(String(d.max_risk_usd));
+          if (d.max_trades != null) setMaxTrades(String(d.max_trades));
+          if (d.checklist) setChecklist(d.checklist);
+          if (typeof d.notes === "string") setNotes(d.notes);
+        }
+      } catch {
+        /* fallback to local cache silently */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -104,7 +145,9 @@ export const PreMarketPlanModal: React.FC<PreMarketPlanModalProps> = ({
     setChecklist((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    const planDate = getTodayPlanDateStr();
+    const tz = sanitizeTimezone(localStorage.getItem("tradifive_user_timezone"));
     const plan: DailyPreMarketPlan = {
       dateKey: getTodayPlanKey(),
       bias,
@@ -117,6 +160,37 @@ export const PreMarketPlanModal: React.FC<PreMarketPlanModalProps> = ({
     };
     try {
       localStorage.setItem(getTodayPlanKey(), JSON.stringify(plan));
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        const { error: dbError } = await supabase
+          .from("pre_market_plans" as any)
+          .upsert(
+            {
+              user_id: session.user.id,
+              plan_date: planDate,
+              timezone: tz,
+              bias,
+              focus_pairs: focusPairs,
+              max_risk_usd: Number(maxRiskUsd) || 100,
+              max_trades: Number(maxTrades) || 3,
+              checklist,
+              notes: notes.trim(),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id,plan_date" }
+          );
+        if (dbError) {
+          console.warn("Pre-market plan DB save skipped:", dbError.message);
+        } else {
+          await awardGamificationXP({
+            activityType: "PRE_MARKET_PLAN",
+            sourceEventKey: `pre_market_plan_${planDate}`,
+            description: "completing your pre-market plan",
+            metadata: { plan_date: planDate, bias, pairs: focusPairs },
+          });
+        }
+        window.dispatchEvent(new CustomEvent("tradifive:gamification-action"));
+      }
       toast.success("Today's pre-market plan saved");
       onSaved?.(plan);
       onClose();
