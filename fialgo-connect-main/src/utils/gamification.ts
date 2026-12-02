@@ -38,6 +38,23 @@ export interface GamificationState {
 }
 
 const STORAGE_KEY = "tradifive_gamification_state";
+const USER_ID_STORAGE_KEY = "tradifive_gamification_user_id";
+const DISCIPLINE_STORAGE_KEY = "tradifive_forex_discipline_state";
+
+export function clearGamificationCache(nextUserId?: string) {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(DISCIPLINE_STORAGE_KEY);
+    localStorage.removeItem("tradifive_past_journal_hashes");
+    if (nextUserId) {
+      localStorage.setItem(USER_ID_STORAGE_KEY, nextUserId);
+    } else {
+      localStorage.removeItem(USER_ID_STORAGE_KEY);
+    }
+  } catch {
+    /* ignore storage error */
+  }
+}
 
 const DEFAULT_STATE: GamificationState = {
   level: 1,
@@ -259,20 +276,30 @@ export function completeMission(missionId: number, xpReward: number, text: strin
 }
 
 // Loads live database stats and XP history to seed local states
-export async function syncGamificationWithSupabase() {
+export async function syncGamificationWithSupabase(expectedUserId?: string): Promise<GamificationState> {
   try {
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return;
-    const userId = session.user.id;
+    if (!session?.user) return getGamificationState();
+    const userId = expectedUserId || session.user.id;
 
-    // 1. Fetch profile level and XP
+    // Purge previous user's cached XP/streak/discipline if account switched
+    try {
+      const prevUid = localStorage.getItem(USER_ID_STORAGE_KEY);
+      if (prevUid !== userId) {
+        clearGamificationCache(userId);
+      }
+    } catch {
+      /* ignore */
+    }
+
+    // 1. Fetch profile level and XP authoritatively from DB
     const { data: profile } = await supabase
       .from('profiles')
       .select('xp_total, xp_level, streak_days')
       .eq('id', userId)
       .maybeSingle();
 
-    // 2. Fetch ledger history
+    // 2. Fetch transaction / ledger history
     const { data: dbLedger } = await supabase
       .from('user_xp_ledger')
       .select('*')
@@ -282,42 +309,33 @@ export async function syncGamificationWithSupabase() {
 
     const localState = getGamificationState();
 
-    // DB values ALWAYS take priority over localStorage
-    let mergedLevel = 1;
-    let mergedXP = 0;
-    let mergedStreak = 0;
+    // DB values ALWAYS take priority over localStorage (including 0 XP on fresh accounts!)
+    const mergedXP = profile ? Math.max(0, Number(profile.xp_total ?? 0)) : 0;
+    const mergedLevel = profile
+      ? Math.max(resolveLevelFromTotalXp(mergedXP), Number(profile.xp_level ?? 1))
+      : 1;
+    const mergedStreak = profile ? Math.max(0, Number(profile.streak_days ?? 0)) : 0;
 
-    if (profile) {
-      if (profile.xp_level !== null && profile.xp_level > 0) mergedLevel = profile.xp_level;
-      if (profile.xp_total !== null && profile.xp_total >= 0) mergedXP = profile.xp_total;
-      if (profile.streak_days !== null && profile.streak_days >= 0) mergedStreak = profile.streak_days;
-    } else {
-      // No DB profile yet — fall back to localStorage values
-      mergedLevel = localState.level;
-      mergedXP = localState.xp;
-      mergedStreak = localState.streak;
-    }
+    const mergedLedger: LedgerEntry[] =
+      dbLedger && dbLedger.length > 0
+        ? dbLedger.map((row) => {
+            const dateObj = row.created_at ? new Date(row.created_at) : new Date();
+            const dateStr = dateObj.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            });
 
-    let mergedLedger = localState.ledger;
-    if (dbLedger && dbLedger.length > 0) {
-      mergedLedger = dbLedger.map(row => {
-        const dateObj = row.created_at ? new Date(row.created_at) : new Date();
-        const dateStr = dateObj.toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        });
+            return {
+              event: row.description || 'Discipline Event',
+              date: dateStr,
+              mult: row.xp_amount >= 0 ? "1.0x" : "Spend",
+              xp: row.xp_amount >= 0 ? `+${row.xp_amount} XP` : `${row.xp_amount} Coins`,
+            };
+          })
+        : [];
 
-        return {
-          event: row.description || 'Discipline Event',
-          date: dateStr,
-          mult: row.xp_amount >= 0 ? "1.0x" : "Spend",
-          xp: row.xp_amount >= 0 ? `+${row.xp_amount} XP` : `${row.xp_amount} Coins`
-        };
-      });
-    }
-
-    const nextXpRequired = Math.floor(500 * Math.pow(mergedLevel, 1.2));
+    const nextXpRequired = resolveLevelProgress(mergedXP).nextXp;
 
     const updatedState: GamificationState = {
       ...localState,
@@ -325,12 +343,29 @@ export async function syncGamificationWithSupabase() {
       xp: mergedXP,
       xp_required: nextXpRequired,
       streak: mergedStreak,
-      ledger: mergedLedger
+      ledger: mergedLedger,
     };
 
+    try {
+      const discRaw = localStorage.getItem(DISCIPLINE_STORAGE_KEY);
+      const discParsed = discRaw ? JSON.parse(discRaw) : {};
+      localStorage.setItem(
+        DISCIPLINE_STORAGE_KEY,
+        JSON.stringify({
+          ...discParsed,
+          xp: mergedXP,
+          streakDays: mergedStreak,
+        })
+      );
+    } catch {
+      /* ignore */
+    }
+
     saveGamificationState(updatedState);
+    return updatedState;
   } catch (err) {
     console.error('Error synchronizing gamification state:', err);
+    return getGamificationState();
   }
 }
 

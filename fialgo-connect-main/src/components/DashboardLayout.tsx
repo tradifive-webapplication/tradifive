@@ -18,7 +18,7 @@ import NotificationHub from "./NotificationHub";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import FiAlgoLayout from "./FiAlgoLayout";
-import { getGamificationState } from "@/utils/gamification";
+import { clearGamificationCache, getGamificationState, saveGamificationState } from "@/utils/gamification";
 import { WhatsNewModal } from "./WhatsNewModal";
 import { fetchChangelogReleases, hasUnseenChangelog } from "@/lib/changelog";
 
@@ -327,15 +327,11 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
 
   const [streakDays, setStreakDays] = useState<number>(() => {
     try {
-      const raw = localStorage.getItem("tradifive_forex_discipline_state");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed?.streakDays === "number" && parsed.streakDays !== 16 && parsed.streakDays !== 18) return parsed.streakDays;
-      }
-      const gam = localStorage.getItem("tradifive_gamification_state");
-      if (gam) {
-        const parsed = JSON.parse(gam);
-        if (typeof parsed?.streak === "number") return parsed.streak;
+      const uid = localStorage.getItem("tradifive_gamification_user_id");
+      if (!uid) return 0;
+      const gam = getGamificationState();
+      if (typeof gam?.streak === "number" && gam.streak !== 16 && gam.streak !== 18) {
+        return Math.max(0, gam.streak);
       }
       return 0;
     } catch {
@@ -353,12 +349,11 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
 
   const [totalXP, setTotalXP] = useState<number>(() => {
     try {
+      const uid = localStorage.getItem("tradifive_gamification_user_id");
+      if (!uid) return 0;
       const gam = getGamificationState();
-      if (typeof gam?.xp === "number" && gam.xp > 0 && gam.xp !== 1030 && gam.xp !== 3030 && gam.xp !== 350) return gam.xp;
-      const raw = localStorage.getItem("tradifive_forex_discipline_state");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed?.xp === "number" && parsed.xp > 0 && parsed.xp !== 1030 && parsed.xp !== 3030 && parsed.xp !== 350) return parsed.xp;
+      if (typeof gam?.xp === "number" && gam.xp !== 1030 && gam.xp !== 3030 && gam.xp !== 350) {
+        return Math.max(0, gam.xp);
       }
       return 0;
     } catch {
@@ -422,18 +417,16 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
     const handleXPUpdated = (e?: any) => {
       try {
         if (typeof e?.detail?.xpTotal === "number") {
-          setTotalXP(e.detail.xpTotal);
+          setTotalXP(Math.max(0, e.detail.xpTotal));
+        } else {
+          const gam = getGamificationState();
+          if (typeof gam?.xp === "number") setTotalXP(Math.max(0, gam.xp));
         }
         if (typeof e?.detail?.streakDays === "number") {
-          setStreakDays(e.detail.streakDays);
-        }
-        const gam = getGamificationState();
-        if (gam?.xp) setTotalXP(gam.xp);
-        const raw = localStorage.getItem("tradifive_forex_discipline_state");
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed.xp) setTotalXP(parsed.xp);
-          if (parsed.streakDays) setStreakDays(parsed.streakDays);
+          setStreakDays(Math.max(0, e.detail.streakDays));
+        } else {
+          const gam = getGamificationState();
+          if (typeof gam?.streak === "number") setStreakDays(Math.max(0, gam.streak));
         }
       } catch {
         /* ignore storage error */
@@ -460,6 +453,19 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user || !isMounted) return;
+
+        // Purge stale cached XP / streak whenever a different user logs in (or no owner tag existed)
+        try {
+          const cachedGamUid = localStorage.getItem("tradifive_gamification_user_id");
+          if (cachedGamUid !== user.id) {
+            clearGamificationCache(user.id);
+            setTotalXP(0);
+            setStreakDays(0);
+          }
+        } catch {
+          /* ignore */
+        }
+
         const defaultUsername = user.email?.split('@')[0]?.toLowerCase().replace(/[^a-z0-9]/g, '') || "trader";
         
         const { data: profile } = await supabase
@@ -482,12 +488,19 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
           const resolvedAvatar = profile.avatar_url || "";
           setMobileUsername(resolvedUsername);
           setMobileAvatarUrl(resolvedAvatar);
-          if (typeof profile.xp_total === "number" && profile.xp_total !== 1030 && profile.xp_total !== 3030 && profile.xp_total !== 350) {
-            setTotalXP((prev) => Math.max(prev, Number(profile.xp_total || 0)));
-          }
-          if (typeof profile.streak_days === "number" && profile.streak_days !== 16 && profile.streak_days !== 18) {
-            setStreakDays((prev) => Math.max(prev, Number(profile.streak_days || 0)));
-          }
+
+          const authoritativeXp = Math.max(0, Number(profile.xp_total ?? 0));
+          const authoritativeStreak = Math.max(0, Number(profile.streak_days ?? 0));
+          setTotalXP(authoritativeXp);
+          setStreakDays(authoritativeStreak);
+
+          const curGam = getGamificationState();
+          saveGamificationState({
+            ...curGam,
+            xp: authoritativeXp,
+            streak: authoritativeStreak,
+          });
+
           localStorage.setItem("tradifive_cached_username", resolvedUsername);
           if (resolvedAvatar) localStorage.setItem("tradifive_cached_avatar_url", resolvedAvatar);
         } else if (isMounted) {
