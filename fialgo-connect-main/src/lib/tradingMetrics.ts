@@ -134,3 +134,89 @@ export function computeOpenRiskPct(openPositions: TradeRecordLike[]): number | n
 export function resolveTradeDirection(trade: TradeRecordLike | null | undefined): string {
   return String(trade?.trade_type || trade?.type || trade?.direction || '').toUpperCase();
 }
+
+export interface StreakStats {
+  currentDayCount: number;
+  currentDayType: 'win' | 'loss' | 'none';
+  maxWinDays: number;
+  maxLossDays: number;
+  currentTradeCount: number;
+  currentTradeType: 'win' | 'loss' | 'none';
+  maxWinTrades: number;
+  maxLossTrades: number;
+}
+
+/**
+ * Computes consecutive winning/losing streaks by trading day and by closed trade.
+ * Excludes pending orders, cashflows, open positions, and breakeven (0 P&L) fills.
+ */
+export function computeStreakStats<T extends TradeRecordLike>(trades: T[]): StreakStats {
+  const closed = trades
+    .filter(isClosedTrade)
+    .sort((a, b) => {
+      const aMs = new Date(a.closed_at || a.opened_at || a.created_at || 0).getTime();
+      const bMs = new Date(b.closed_at || b.opened_at || b.created_at || 0).getTime();
+      return aMs - bMs;
+    });
+
+  let currentTradeCount = 0;
+  let currentTradeType: 'win' | 'loss' | 'none' = 'none';
+  let maxWinTrades = 0;
+  let maxLossTrades = 0;
+
+  const dailyTotals = new Map<string, number>();
+
+  for (const t of closed) {
+    const p = Number(t.profit || 0);
+    if (p !== 0) {
+      const kind: 'win' | 'loss' = p > 0 ? 'win' : 'loss';
+      if (currentTradeType === kind) {
+        currentTradeCount += 1;
+      } else {
+        currentTradeType = kind;
+        currentTradeCount = 1;
+      }
+      if (kind === 'win' && currentTradeCount > maxWinTrades) maxWinTrades = currentTradeCount;
+      if (kind === 'loss' && currentTradeCount > maxLossTrades) maxLossTrades = currentTradeCount;
+    }
+
+    const rawDate = t.closed_at || t.opened_at || t.created_at;
+    if (!rawDate) continue;
+    const d = new Date(rawDate);
+    if (isNaN(d.getTime())) continue;
+    const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+    dailyTotals.set(dayKey, (dailyTotals.get(dayKey) || 0) + p);
+  }
+
+  let currentDayCount = 0;
+  let currentDayType: 'win' | 'loss' | 'none' = 'none';
+  let maxWinDays = 0;
+  let maxLossDays = 0;
+
+  const sortedDays = Array.from(dailyTotals.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  for (const [, dayPnl] of sortedDays) {
+    if (dayPnl === 0) continue;
+    const kind: 'win' | 'loss' = dayPnl > 0 ? 'win' : 'loss';
+    if (currentDayType === kind) {
+      currentDayCount += 1;
+    } else {
+      currentDayType = kind;
+      currentDayCount = 1;
+    }
+    if (kind === 'win' && currentDayCount > maxWinDays) maxWinDays = currentDayCount;
+    if (kind === 'loss' && currentDayCount > maxLossDays) maxLossDays = currentDayCount;
+  }
+
+  return {
+    currentDayCount,
+    currentDayType,
+    maxWinDays,
+    maxLossDays,
+    currentTradeCount,
+    currentTradeType,
+    maxWinTrades,
+    maxLossTrades,
+  };
+}

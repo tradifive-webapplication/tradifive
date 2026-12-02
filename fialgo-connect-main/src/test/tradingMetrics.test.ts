@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeOpenRiskPct,
+  computeStreakStats,
   computeTradingMetrics,
   isCashflowRecord,
   isClosedTrade,
@@ -97,5 +98,23 @@ describe('tradingMetrics', () => {
     expect(resolveTradeDirection({ trade_type: 'sell' })).toBe('SELL');
     expect(resolveTradeDirection({ type: 'buy' })).toBe('BUY');
     expect(resolveTradeDirection({ direction: 'Short' })).toBe('SHORT');
+  });
+
+  it('computes active & max win/loss streaks across days and closed trades', () => {
+    const streaks = computeStreakStats([
+      { profit: 50, closed_at: '2026-11-24T10:00:00Z' },
+      { profit: 30, closed_at: '2026-11-24T11:00:00Z' },
+      { profit: 20, closed_at: '2026-11-25T10:00:00Z' },
+      { profit: -10, closed_at: '2026-11-26T10:00:00Z' },
+      { profit: -25, closed_at: '2026-11-26T11:00:00Z' },
+    ]);
+    expect(streaks.maxWinTrades).toBe(3);
+    expect(streaks.maxLossTrades).toBe(2);
+    expect(streaks.currentTradeCount).toBe(2);
+    expect(streaks.currentTradeType).toBe('loss');
+    expect(streaks.maxWinDays).toBe(2);
+    expect(streaks.maxLossDays).toBe(1);
+    expect(streaks.currentDayCount).toBe(1);
+    expect(streaks.currentDayType).toBe('loss');
   });
 });

@@ -28,7 +28,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useDashboardData } from "@/hooks/useDashboardData";
-import { computeTradingMetrics } from "@/lib/tradingMetrics";
+import { computeStreakStats, computeTradingMetrics } from "@/lib/tradingMetrics";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJournalSettings, CURRENCIES, CurrencyCode } from "@/contexts/JournalSettingsContext";
 import { usePlan } from "@/hooks/usePlan";
@@ -344,7 +344,6 @@ export default function JournalMetrics({
   const {
     totalProfit: rawTotalProfit,
     winRate: rawWinRate,
-    drawdown: rawDrawdown,
     recentTrades: rawRecentTrades,
     lastImportTime: rawLastImportTime,
     refetch,
@@ -354,7 +353,6 @@ export default function JournalMetrics({
 
   const totalProfit = demoData ? demoData.totalProfit : rawTotalProfit || 0;
   const winRate = demoData ? demoData.winRate : rawWinRate || 0;
-  const drawdown = demoData ? demoData.drawdown : rawDrawdown || 0;
   const balance = demoData ? demoData.balance : rawBalance || 0;
   const recentTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
   const lastImportTime = demoData ? demoData.lastImportTime : rawLastImportTime;
@@ -427,6 +425,7 @@ export default function JournalMetrics({
     profitFactor: computedProfitFactor,
   } = computeTradingMetrics(recentTrades);
   const profitFactor = computedProfitFactor ?? 0;
+  const streakStats = computeStreakStats(recentTrades);
 
   const metrics: Record<string, React.ReactNode> = {
     pnl: isPageLoading ? (
@@ -548,71 +547,115 @@ export default function JournalMetrics({
       <>
         <div className="flex items-center justify-between w-full">
           <p className="text-[11px] font-semibold text-slate-400 tracking-tight">
-            Drawdown &amp; W/L
+            Current Streak
           </p>
-          <MetricTooltip content="Your current drawdown risk level alongside total executed wins and losses." />
+          <MetricTooltip content="Your active consecutive win or loss streak by trading days and individual trades, along with your all-time best and worst streaks." />
         </div>
-        <div className="flex items-end justify-between mt-2">
-          <Skeleton className="h-6 w-14 bg-slate-200 dark:bg-white/10" />
-          <Skeleton className="h-5 w-24 bg-slate-200 dark:bg-white/10" />
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          <Skeleton className="h-10 w-full rounded-lg bg-slate-200 dark:bg-white/10" />
+          <Skeleton className="h-10 w-full rounded-lg bg-slate-200 dark:bg-white/10" />
         </div>
       </>
     ) : (
       (() => {
-        const totalWL = totalWins + totalLosses;
-        const winPctBar = totalWL > 0 ? Math.min(100, Math.max(0, (totalWins / totalWL) * 100)) : 50;
         const lossHex = isDark ? tradingTheme.lossHexDark : tradingTheme.lossHex;
+        const dayRingColor =
+          streakStats.currentDayType === "win"
+            ? profitColor
+            : streakStats.currentDayType === "loss"
+            ? lossHex
+            : isDark
+            ? "rgba(255,255,255,0.2)"
+            : "#CBD5E1";
+        const tradeRingColor =
+          streakStats.currentTradeType === "win"
+            ? profitColor
+            : streakStats.currentTradeType === "loss"
+            ? lossHex
+            : isDark
+            ? "rgba(255,255,255,0.2)"
+            : "#CBD5E1";
+
         return (
           <>
             <div className="flex items-center justify-between w-full">
               <p className="text-[11px] font-semibold text-slate-400 tracking-tight">
-                Drawdown &amp; W/L
+                Current Streak
               </p>
-              <MetricTooltip content="Your current drawdown risk level alongside total executed wins and losses." />
+              <MetricTooltip content="Your active consecutive win or loss streak by trading days and individual trades, along with your all-time best and worst streaks." />
             </div>
-            <div className="flex items-center justify-between gap-2 min-h-[52px]">
+            <div className="grid grid-cols-2 gap-2 items-center min-h-[52px]">
+              {/* DAYS Column */}
               <div className="min-w-0">
-                <h3
-                  className={`text-[20px] sm:text-[22px] font-bold tracking-tight leading-none tabular-nums ${
-                    drawdown > 0 ? tradingTheme.lossText : "text-slate-900 dark:text-white"
-                  }`}
-                >
-                  <AnimatedNumber
-                    value={drawdown}
-                    duration={900}
-                    delay={120}
-                    format={(v) => `${v.toFixed(1)}%`}
-                  />
-                </h3>
-                <p className="text-[10px] font-semibold text-slate-400 mt-1">
-                  {drawdown <= 0 ? "0% risk · Clean" : "Live drawdown"}
+                <p className="text-[8.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-neutral-300 mb-1">
+                  DAYS
                 </p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div
+                    className="w-8 h-8 rounded-full border-[2.5px] flex items-center justify-center shrink-0 text-[12px] font-bold tabular-nums"
+                    style={{
+                      borderColor: dayRingColor,
+                      color:
+                        streakStats.currentDayType === "none"
+                          ? isDark
+                            ? "#94A3B8"
+                            : "#64748B"
+                          : dayRingColor,
+                    }}
+                  >
+                    <AnimatedNumber value={streakStats.currentDayCount} duration={850} />
+                  </div>
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <div
+                      className={`px-1.5 py-[1px] rounded-full text-[8.5px] font-semibold tabular-nums truncate text-center ${tradingTheme.lossBg} ${tradingTheme.lossText}`}
+                      title={`Longest losing days streak: ${streakStats.maxLossDays}`}
+                    >
+                      {streakStats.maxLossDays} {streakStats.maxLossDays === 1 ? "day" : "days"}
+                    </div>
+                    <div
+                      className={`px-1.5 py-[1px] rounded-full text-[8.5px] font-semibold tabular-nums truncate text-center ${tradingTheme.profitBg} ${tradingTheme.profitText}`}
+                      title={`Longest winning days streak: ${streakStats.maxWinDays}`}
+                    >
+                      {streakStats.maxWinDays} {streakStats.maxWinDays === 1 ? "day" : "days"}
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-1.5 w-full max-w-[96px] sm:max-w-[116px] shrink-0">
-                <div className="flex h-[6px] rounded-full overflow-hidden bg-slate-100 dark:bg-white/[0.08]">
-                  <motion.div
-                    className="rounded-l-full"
-                    style={{ backgroundColor: profitColor }}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${winPctBar}%` }}
-                    transition={{ duration: 0.95, delay: 0.14, ease: EXPO_OUT }}
-                  />
-                  <motion.div
-                    className="rounded-r-full"
-                    style={{ backgroundColor: lossHex }}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${100 - winPctBar}%` }}
-                    transition={{ duration: 0.95, delay: 0.2, ease: EXPO_OUT }}
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums">
-                  <span className={`px-1.5 py-0.5 rounded-md ${tradingTheme.profitBg} ${tradingTheme.profitText}`}>
-                    <AnimatedNumber value={totalWins} duration={850} delay={140} />W
-                  </span>
-                  <span className={`px-1.5 py-0.5 rounded-md ${tradingTheme.lossBg} ${tradingTheme.lossText}`}>
-                    <AnimatedNumber value={totalLosses} duration={850} delay={160} />L
-                  </span>
+              {/* TRADES Column */}
+              <div className="min-w-0">
+                <p className="text-[8.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-neutral-300 mb-1">
+                  TRADES
+                </p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div
+                    className="w-8 h-8 rounded-full border-[2.5px] flex items-center justify-center shrink-0 text-[12px] font-bold tabular-nums"
+                    style={{
+                      borderColor: tradeRingColor,
+                      color:
+                        streakStats.currentTradeType === "none"
+                          ? isDark
+                            ? "#94A3B8"
+                            : "#64748B"
+                          : tradeRingColor,
+                    }}
+                  >
+                    <AnimatedNumber value={streakStats.currentTradeCount} duration={850} delay={60} />
+                  </div>
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <div
+                      className={`px-1.5 py-[1px] rounded-full text-[8.5px] font-semibold tabular-nums truncate text-center ${tradingTheme.lossBg} ${tradingTheme.lossText}`}
+                      title={`Longest losing trade streak: ${streakStats.maxLossTrades}`}
+                    >
+                      {streakStats.maxLossTrades} {streakStats.maxLossTrades === 1 ? "trade" : "trades"}
+                    </div>
+                    <div
+                      className={`px-1.5 py-[1px] rounded-full text-[8.5px] font-semibold tabular-nums truncate text-center ${tradingTheme.profitBg} ${tradingTheme.profitText}`}
+                      title={`Longest winning trade streak: ${streakStats.maxWinTrades}`}
+                    >
+                      {streakStats.maxWinTrades} {streakStats.maxWinTrades === 1 ? "trade" : "trades"}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
