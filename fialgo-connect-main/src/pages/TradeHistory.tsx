@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { EXISTING_OFFICIAL_ALGOS } from "@/pages/Discover";
 import { formatUTCDate, formatHoldDuration } from "@/utils/tradeUtils";
 import { usePlan } from "@/hooks/usePlan";
+import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { toast } from "sonner";
 
 const EXPO_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -104,6 +105,7 @@ function TradeHistoryContent() {
   const { isStarter } = usePlan();
   const { isConnected, isAlgoRunning, recentTrades, accountMetrics, refetch } = useDashboardData();
   const { currency, formatMoney } = useJournalSettings();
+  const { config: tradingTheme } = useTradingTheme();
 
   // Primary Tab: "trades" (Default full-page trade history view) | "purchases" | "terminal"
   const [activeModule, setActiveModule] = useState<"trades" | "purchases" | "terminal">("trades");
@@ -520,44 +522,73 @@ function TradeHistoryContent() {
           </div>
         </motion.div>
 
-        {/* ── 4 Consistency Metric Cards (Matching Reports & Referrals) ── */}
-        <motion.div variants={sectionVariants} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {/* Card 1: Total Closed Trades */}
-          <motion.div variants={cardItemVariants} className="p-4 sm:p-5 rounded-2xl relative overflow-hidden group transition-all duration-300 shadow-[0_2px_8px_rgba(0,0,0,0.03)] border bg-sky-500/[0.04] dark:bg-sky-500/[0.08] border-sky-500/25">
-            <div className="absolute top-4 right-4 text-sky-600/30 group-hover:text-sky-600/60 transition-colors">
-              <Activity size={18} />
+        {/* ── 4 Consistent Metric Cards ── */}
+        <motion.div variants={sectionVariants} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+          {/* Card 1: Closed Trades */}
+          <motion.div
+            variants={cardItemVariants}
+            className="bg-white dark:bg-[#17171A] rounded-[18px] border border-slate-200/75 dark:border-white/[0.07] shadow-[0_2px_10px_rgba(15,23,42,0.035),0_8px_22px_-10px_rgba(15,23,42,0.06)] dark:shadow-none px-4 sm:px-5 py-4 flex flex-col justify-between min-h-[118px]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold text-slate-400 dark:text-neutral-400 tracking-tight truncate">
+                Closed Trades
+              </span>
+              <span className="w-7 h-7 rounded-lg bg-slate-100/90 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 flex items-center justify-center shrink-0">
+                <Activity size={14} />
+              </span>
             </div>
-            <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-400 uppercase tracking-widest block mb-1.5 truncate">
-              Total Closed Trades
-            </span>
-            <h3 className="text-[20px] sm:text-[22px] xl:text-[24px] font-bold text-slate-900 dark:text-white tracking-tight leading-none tabular-nums">
+            <h3 className="text-[22px] sm:text-[24px] font-bold text-slate-900 dark:text-white tracking-tight leading-none tabular-nums mt-1.5">
               <AnimatedNumber value={totalClosedCount} duration={750} format={(v) => String(Math.round(v))} />
             </h3>
-            <p className="text-[11px] font-semibold mt-2 text-sky-600/90 dark:text-sky-400/90 truncate">
-              {winningTrades.length} Wins · {losingTrades.length} Losses
-            </p>
+            <div className="mt-2.5 space-y-1.5">
+              <div className="h-[5px] rounded-full overflow-hidden bg-slate-100 dark:bg-white/[0.08] flex">
+                <div
+                  className="h-full transition-all duration-500"
+                  style={{
+                    width: `${totalClosedCount > 0 ? Math.round((winningTrades.length / totalClosedCount) * 100) : 50}%`,
+                    backgroundColor: tradingTheme.profitHex,
+                  }}
+                />
+                {losingTrades.length > 0 && (
+                  <div
+                    className="h-full transition-all duration-500"
+                    style={{
+                      width: `${totalClosedCount > 0 ? Math.max(0, 100 - Math.round((winningTrades.length / totalClosedCount) * 100)) : 50}%`,
+                      backgroundColor: tradingTheme.lossHex,
+                    }}
+                  />
+                )}
+              </div>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 tabular-nums truncate">
+                <span className={`font-semibold ${tradingTheme.profitText}`}>{winningTrades.length} wins</span>
+                {" · "}
+                <span className={`font-semibold ${tradingTheme.lossText}`}>{losingTrades.length} losses</span>
+              </p>
+            </div>
           </motion.div>
 
           {/* Card 2: Realized Net P&L */}
           <motion.div
             variants={cardItemVariants}
-            className={`p-4 sm:p-5 rounded-2xl relative overflow-hidden group transition-all duration-300 shadow-[0_2px_8px_rgba(0,0,0,0.03)] border ${
-              totalProfit < 0
-                ? "bg-rose-500/[0.04] dark:bg-rose-500/[0.08] border-rose-500/25"
-                : "bg-emerald-500/[0.04] dark:bg-emerald-500/[0.08] border-emerald-500/25"
-            }`}
+            className="bg-white dark:bg-[#17171A] rounded-[18px] border border-slate-200/75 dark:border-white/[0.07] shadow-[0_2px_10px_rgba(15,23,42,0.035),0_8px_22px_-10px_rgba(15,23,42,0.06)] dark:shadow-none px-4 sm:px-5 py-4 flex flex-col justify-between min-h-[118px]"
           >
-            <div className={`absolute top-4 right-4 transition-colors ${
-              totalProfit < 0 ? "text-rose-600/30 group-hover:text-rose-600/60" : "text-emerald-600/30 group-hover:text-emerald-600/60"
-            }`}>
-              <TrendingUp size={18} />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold text-slate-400 dark:text-neutral-400 tracking-tight truncate">
+                Realized Net P&amp;L
+              </span>
+              <span className="w-7 h-7 rounded-lg bg-slate-100/90 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 flex items-center justify-center shrink-0">
+                <TrendingUp size={14} />
+              </span>
             </div>
-            <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-400 uppercase tracking-widest block mb-1.5 truncate">
-              Realized Net P&amp;L
-            </span>
-            <h3 className={`text-[20px] sm:text-[22px] xl:text-[24px] font-bold tracking-tight leading-none tabular-nums truncate ${
-              totalProfit > 0 ? "text-emerald-600 dark:text-emerald-400" : totalProfit < 0 ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-white"
-            }`}>
+            <h3
+              className={`text-[22px] sm:text-[24px] font-bold tracking-tight leading-none tabular-nums truncate mt-1.5 ${
+                totalProfit > 0
+                  ? tradingTheme.profitText
+                  : totalProfit < 0
+                  ? tradingTheme.lossText
+                  : "text-slate-900 dark:text-white"
+              }`}
+            >
               <AnimatedNumber
                 value={totalProfit}
                 duration={850}
@@ -565,22 +596,47 @@ function TradeHistoryContent() {
                 format={(v) => formatMoney(v, { showSign: true })}
               />
             </h3>
-            <p className={`text-[11px] font-semibold mt-2 truncate ${
-              totalProfit < 0 ? "text-rose-600/90 dark:text-rose-400/90" : "text-emerald-600/90 dark:text-emerald-400/90"
-            }`}>
-              Across connected brokers &amp; manual logs
-            </p>
+            <div className="mt-2.5 space-y-1.5">
+              <div className="h-[5px] rounded-full overflow-hidden bg-slate-100 dark:bg-white/[0.08] flex">
+                <div
+                  className="h-full transition-all duration-500"
+                  style={{
+                    width: `${grossProfit + grossLoss > 0 ? Math.round((grossProfit / (grossProfit + grossLoss)) * 100) : 50}%`,
+                    backgroundColor: tradingTheme.profitHex,
+                  }}
+                />
+                {grossLoss > 0 && (
+                  <div
+                    className="h-full transition-all duration-500"
+                    style={{
+                      width: `${grossProfit + grossLoss > 0 ? Math.max(0, 100 - Math.round((grossProfit / (grossProfit + grossLoss)) * 100)) : 50}%`,
+                      backgroundColor: tradingTheme.lossHex,
+                    }}
+                  />
+                )}
+              </div>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 tabular-nums truncate">
+                <span className={tradingTheme.profitText}>+{formatMoney(grossProfit, { raw: true })}</span>
+                {" / "}
+                <span className={tradingTheme.lossText}>-{formatMoney(grossLoss, { raw: true }).replace("-", "")}</span>
+              </p>
+            </div>
           </motion.div>
 
-          {/* Card 3: Trade Win Rate */}
-          <motion.div variants={cardItemVariants} className="p-4 sm:p-5 rounded-2xl relative overflow-hidden group transition-all duration-300 shadow-[0_2px_8px_rgba(0,0,0,0.03)] border bg-violet-500/[0.04] dark:bg-violet-500/[0.08] border-violet-500/25">
-            <div className="absolute top-4 right-4 text-violet-600/30 group-hover:text-violet-600/60 transition-colors">
-              <FileText size={18} />
+          {/* Card 3: Win Rate */}
+          <motion.div
+            variants={cardItemVariants}
+            className="bg-white dark:bg-[#17171A] rounded-[18px] border border-slate-200/75 dark:border-white/[0.07] shadow-[0_2px_10px_rgba(15,23,42,0.035),0_8px_22px_-10px_rgba(15,23,42,0.06)] dark:shadow-none px-4 sm:px-5 py-4 flex flex-col justify-between min-h-[118px]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold text-slate-400 dark:text-neutral-400 tracking-tight truncate">
+                Win Rate
+              </span>
+              <span className="w-7 h-7 rounded-lg bg-slate-100/90 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 flex items-center justify-center shrink-0">
+                <FileText size={14} />
+              </span>
             </div>
-            <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-400 uppercase tracking-widest block mb-1.5 truncate">
-              Trade Win Rate
-            </span>
-            <h3 className="text-[20px] sm:text-[22px] xl:text-[24px] font-bold text-slate-900 dark:text-white tracking-tight leading-none tabular-nums">
+            <h3 className="text-[22px] sm:text-[24px] font-bold text-slate-900 dark:text-white tracking-tight leading-none tabular-nums mt-1.5">
               <AnimatedNumber
                 value={winRate}
                 duration={800}
@@ -588,22 +644,38 @@ function TradeHistoryContent() {
                 format={(v) => `${v % 1 === 0 ? Math.round(v) : v.toFixed(1)}%`}
               />
             </h3>
-            <p className="text-[11px] font-semibold mt-2 text-violet-600/90 dark:text-violet-400/90 truncate">
-              {winningTrades.length} of {totalClosedCount} profitable
-            </p>
+            <div className="mt-2.5 space-y-1.5">
+              <div className="h-[5px] rounded-full overflow-hidden bg-slate-100 dark:bg-white/[0.08]">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, winRate))}%`,
+                    backgroundColor: tradingTheme.profitHex,
+                  }}
+                />
+              </div>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 tabular-nums truncate">
+                {winningTrades.length} of {totalClosedCount} profitable
+              </p>
+            </div>
           </motion.div>
 
           {/* Card 4: Profit Factor */}
-          <motion.div variants={cardItemVariants} className="p-4 sm:p-5 rounded-2xl relative overflow-hidden group transition-all duration-300 shadow-[0_2px_8px_rgba(0,0,0,0.03)] border bg-indigo-500/[0.04] dark:bg-indigo-500/[0.08] border-indigo-500/25">
-            <div className="absolute top-4 right-4 text-indigo-600/30 group-hover:text-indigo-600/60 transition-colors">
-              <Sliders size={18} />
+          <motion.div
+            variants={cardItemVariants}
+            className="bg-white dark:bg-[#17171A] rounded-[18px] border border-slate-200/75 dark:border-white/[0.07] shadow-[0_2px_10px_rgba(15,23,42,0.035),0_8px_22px_-10px_rgba(15,23,42,0.06)] dark:shadow-none px-4 sm:px-5 py-4 flex flex-col justify-between min-h-[118px]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold text-slate-400 dark:text-neutral-400 tracking-tight truncate">
+                Profit Factor
+              </span>
+              <span className="w-7 h-7 rounded-lg bg-slate-100/90 dark:bg-white/[0.06] text-slate-500 dark:text-neutral-400 flex items-center justify-center shrink-0">
+                <Sliders size={14} />
+              </span>
             </div>
-            <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-400 uppercase tracking-widest block mb-1.5 truncate">
-              Profit Factor
-            </span>
-            <h3 className="text-[20px] sm:text-[22px] xl:text-[24px] font-bold text-indigo-600 dark:text-indigo-400 tracking-tight leading-none tabular-nums">
+            <h3 className="text-[22px] sm:text-[24px] font-bold text-slate-900 dark:text-white tracking-tight leading-none tabular-nums mt-1.5">
               {profitFactor === "MAX" ? (
-                "MAX"
+                "∞"
               ) : (
                 <AnimatedNumber
                   value={Number(profitFactor) || 0}
@@ -613,9 +685,27 @@ function TradeHistoryContent() {
                 />
               )}
             </h3>
-            <p className="text-[11px] font-semibold mt-2 text-indigo-600/90 dark:text-indigo-400/90 truncate">
-              Gross Wins / Gross Losses
-            </p>
+            <div className="mt-2.5 space-y-1.5">
+              <div className="h-[5px] rounded-full overflow-hidden bg-slate-100 dark:bg-white/[0.08]">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${
+                      profitFactor === "MAX"
+                        ? 100
+                        : Math.min(100, Math.max(6, ((Number(profitFactor) || 0) / 3) * 100))
+                    }%`,
+                    backgroundColor:
+                      profitFactor === "MAX" || Number(profitFactor) >= 1
+                        ? tradingTheme.profitHex
+                        : tradingTheme.lossHex,
+                  }}
+                />
+              </div>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 truncate">
+                Gross wins / gross losses
+              </p>
+            </div>
           </motion.div>
         </motion.div>
 
