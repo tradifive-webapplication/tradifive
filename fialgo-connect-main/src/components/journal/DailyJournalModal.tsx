@@ -9,8 +9,9 @@ import {
   Star, Pin, Download, Trash2
 } from "lucide-react";
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine
 } from "recharts";
+import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import tradifiveLogo from "@/assets/tradifive-logo.png";
@@ -87,6 +88,7 @@ const formatWithBullets = (text: string) => {
 
 export default function DailyJournalModal({ isOpen, onClose, date, trades, accountBalance }: DailyJournalModalProps) {
   const { formatMoney, hideBalance, percentageOnly } = useJournalSettings();
+  const { config: tradingTheme } = useTradingTheme();
   const [userId, setUserId] = useState<string>("demo");
   const [showShareModal, setShowShareModal] = useState(false);
   const [selectedTrade, setSelectedTrade] = useState<any>(null);
@@ -334,16 +336,44 @@ export default function DailyJournalModal({ isOpen, onClose, date, trades, accou
       return aTime - bTime;
     });
 
-    const chartData: { name: string; pnl: number }[] = [{ name: "Start", pnl: 0 }];
+    const chartData: {
+      name: string;
+      timeLabel: string;
+      fullTime: string;
+      symbol: string;
+      tradePnl: number;
+      pnl: number;
+    }[] = [
+      {
+        name: "Open",
+        timeLabel: "Open",
+        fullTime: "Session Open",
+        symbol: "",
+        tradePnl: 0,
+        pnl: 0,
+      },
+    ];
     let cumulativePnl = 0;
 
     sortedTrades.forEach((t, index) => {
-      const p = t.profit || 0;
+      const p = Number(t.profit || 0);
       netPnl += p;
       cumulativePnl += p;
+      const closeDt = t.closed_at ? new Date(t.closed_at) : null;
+      const validTime = closeDt && !isNaN(closeDt.getTime());
+      const timeLabel = validTime
+        ? closeDt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
+        : `#${index + 1}`;
+      const fullTime = validTime
+        ? closeDt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+        : `Trade ${index + 1}`;
       chartData.push({
         name: `Trade ${index + 1}`,
-        pnl: Number(cumulativePnl.toFixed(2))
+        timeLabel,
+        fullTime,
+        symbol: t.symbol || "MT5",
+        tradePnl: Number(p.toFixed(2)),
+        pnl: Number(cumulativePnl.toFixed(2)),
       });
 
       // Direction check
@@ -997,54 +1027,182 @@ export default function DailyJournalModal({ isOpen, onClose, date, trades, accou
                     </div>
                   </div>
 
-                  {/* Right block: P&L Chart over time */}
-                  <div className="col-span-1 lg:col-span-2 bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/[0.08] p-5 sm:p-6 rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.04)] flex flex-col min-h-[240px] sm:min-h-[290px] transition-all duration-300 hover:scale-[1.01] relative">
-                    <div className="mb-3 sm:mb-4 flex items-center justify-between">
-                      <h4 className="text-[10px] font-bold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
-                        <TrendingUp size={13} className="text-indigo-500" /> Intraday P&L Over Time
-                      </h4>
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                        stats.netPnl >= 0 
-                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20" 
-                          : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20"
-                      }`}>
-                        {fmtDailyValue(stats.netPnl, { showSign: true })}
-                      </span>
-                    </div>
-                    <div className="w-full relative min-h-[160px] flex-1" style={{ height: 160, minHeight: 160 }}>
-                      {stats.chartData.length > 1 ? (
-                        <ResponsiveContainer width="100%" height={160} minWidth={0} minHeight={160}>
-                          <AreaChart data={stats.chartData} margin={{ top: 5, right: 5, left: 10, bottom: 0 }}>
-                            <defs>
-                              <linearGradient id="modalPnlGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#6366f1" stopOpacity={0.2} />
-                                <stop offset="95%" stopColor="#6366f1" stopOpacity={0.01} />
-                              </linearGradient>
-                            </defs>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" className="dark:stroke-white/[0.02]" />
-                            <XAxis dataKey="name" tick={false} axisLine={false} tickLine={false} />
-                            <YAxis tick={{ ...tickStyle, filter: hideBalance ? 'blur(2px)' : 'none', opacity: hideBalance ? 0.4 : 1 }} axisLine={false} tickLine={false} tickFormatter={(v) => { let s = ""; if (percentageOnly) { const pct = accountBalance > 0 ? (v / accountBalance) * 100 : 0; s = `${pct >= 0 ? "+" : "-"}${Math.abs(pct).toFixed(2)}%`; } else { s = formatMoney(v, { raw: true }); } return s; }} />
-                            <Tooltip
-                              contentStyle={{
-                                backgroundColor: isDark ? "#2C2C2E" : "#fff",
-                                border: isDark ? "1px solid rgba(255,255,255,0.1)" : "1px solid #e2e8f0",
-                                borderRadius: "8px",
-                                boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)",
-                                fontSize: "11px",
-                                fontWeight: "600",
-                                color: isDark ? "#fff" : "#0f172a" }}
-                              formatter={(value: any) => [fmtDailyValue(Number(value), { showSign: true }), "Cumulative P&L"]}
-                            />
-                            <Area type="monotone" dataKey="pnl" stroke="#6366f1" strokeWidth={2} fill="url(#modalPnlGrad)" />
-                          </AreaChart>
-                        </ResponsiveContainer>
-                      ) : (
-                        <div className="h-full flex items-center justify-center text-slate-400 text-[11px] font-semibold">
-                          Need closed trades to calculate intraday curve
+                  {/* Right block: Systematic Intraday P&L Chart over time */}
+                  {(() => {
+                    const intradayStroke =
+                      stats.netPnl >= 0
+                        ? isDark
+                          ? tradingTheme.profitHexDark
+                          : tradingTheme.profitHex
+                        : isDark
+                        ? tradingTheme.lossHexDark
+                        : tradingTheme.lossHex;
+                    const maxPeak = stats.chartData.reduce((m, pt) => Math.max(m, pt.pnl), 0);
+                    const minTrough = stats.chartData.reduce((m, pt) => Math.min(m, pt.pnl), 0);
+
+                    const IntradayTooltip = ({ active, payload }: any) => {
+                      if (!active || !payload || !payload.length) return null;
+                      const pt = payload[0]?.payload;
+                      if (!pt) return null;
+                      return (
+                        <div
+                          className={`px-3.5 py-2.5 rounded-2xl border text-[12px] backdrop-blur-md space-y-1 min-w-[175px] ${
+                            isDark
+                              ? "bg-[#16161B]/95 border-white/12 text-white shadow-[0_14px_32px_rgba(0,0,0,0.45)]"
+                              : "bg-white/97 border-slate-200/90 text-slate-900 shadow-[0_12px_30px_-6px_rgba(15,23,42,0.12),0_4px_10px_-2px_rgba(15,23,42,0.05)]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-[10.5px] font-semibold text-slate-400">
+                              {pt.fullTime}
+                            </span>
+                            {pt.symbol && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-neutral-200">
+                                {pt.symbol}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-4">
+                            <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
+                              Day Cumulative
+                            </span>
+                            <span
+                              className={`text-[13px] font-bold tabular-nums ${
+                                pt.pnl >= 0 ? tradingTheme.profitText : tradingTheme.lossText
+                              }`}
+                            >
+                              {fmtDailyValue(Number(pt.pnl), { showSign: true })}
+                            </span>
+                          </div>
+                          {pt.name !== "Open" && (
+                            <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100 dark:border-white/[0.06] text-[11px]">
+                              <span className="text-slate-400">{pt.name} P&amp;L</span>
+                              <span
+                                className={`font-semibold tabular-nums ${
+                                  pt.tradePnl >= 0 ? tradingTheme.profitText : tradingTheme.lossText
+                                }`}
+                              >
+                                {fmtDailyValue(Number(pt.tradePnl), { showSign: true })}
+                              </span>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </div>
+                      );
+                    };
+
+                    return (
+                      <div className="col-span-1 lg:col-span-2 bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/[0.08] p-5 sm:p-6 rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.04)] flex flex-col min-h-[260px] sm:min-h-[300px] transition-all duration-300 relative">
+                        <div className="mb-3 flex items-start justify-between gap-2 flex-wrap">
+                          <div>
+                            <h4 className="text-[10.5px] font-bold uppercase tracking-widest text-slate-500 dark:text-neutral-400 flex items-center gap-1.5">
+                              <TrendingUp size={13} style={{ color: intradayStroke }} />
+                              <span>Intraday P&amp;L Over Time</span>
+                            </h4>
+                            <p className="text-[11px] text-slate-400 dark:text-neutral-500 mt-0.5 tabular-nums">
+                              Peak {fmtDailyValue(maxPeak, { showSign: true })} · Trough{" "}
+                              {fmtDailyValue(minTrough, { showSign: true })}
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                              stats.netPnl >= 0 ? tradingTheme.profitBadge : tradingTheme.lossBadge
+                            }`}
+                          >
+                            {fmtDailyValue(stats.netPnl, { showSign: true })}
+                          </span>
+                        </div>
+                        <div className="w-full relative flex-1 min-h-[195px]">
+                          {stats.chartData.length > 1 ? (
+                            <ResponsiveContainer width="100%" height={205} minWidth={0} minHeight={195}>
+                              <AreaChart
+                                data={stats.chartData}
+                                margin={{ top: 10, right: 12, left: -4, bottom: 2 }}
+                              >
+                                <defs>
+                                  <linearGradient id="modalPnlGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor={intradayStroke} stopOpacity={0.24} />
+                                    <stop offset="70%" stopColor={intradayStroke} stopOpacity={0.05} />
+                                    <stop offset="100%" stopColor={intradayStroke} stopOpacity={0} />
+                                  </linearGradient>
+                                </defs>
+                                <CartesianGrid
+                                  vertical={false}
+                                  strokeDasharray="3 3"
+                                  stroke={isDark ? "rgba(255,255,255,0.06)" : "rgba(148,163,184,0.18)"}
+                                />
+                                <ReferenceLine
+                                  y={0}
+                                  stroke={isDark ? "rgba(255,255,255,0.16)" : "#cbd5e1"}
+                                  strokeDasharray="3 3"
+                                />
+                                <XAxis
+                                  dataKey="timeLabel"
+                                  tick={{ ...tickStyle, fontSize: 10 }}
+                                  axisLine={false}
+                                  tickLine={false}
+                                  minTickGap={26}
+                                  dy={6}
+                                />
+                                <YAxis
+                                  width={54}
+                                  tick={{
+                                    ...tickStyle,
+                                    fontSize: 10,
+                                    filter: hideBalance ? "blur(2px)" : "none",
+                                    opacity: hideBalance ? 0.4 : 1,
+                                  }}
+                                  axisLine={false}
+                                  tickLine={false}
+                                  tickFormatter={(v) => {
+                                    if (percentageOnly) {
+                                      const pct = accountBalance > 0 ? (v / accountBalance) * 100 : 0;
+                                      return `${pct >= 0 ? "+" : "-"}${Math.abs(pct).toFixed(2)}%`;
+                                    }
+                                    return formatMoney(v, { raw: true });
+                                  }}
+                                />
+                                <Tooltip
+                                  cursor={{
+                                    stroke: isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.18)",
+                                    strokeWidth: 1,
+                                    strokeDasharray: "3 3",
+                                  }}
+                                  content={<IntradayTooltip />}
+                                />
+                                <Area
+                                  type="monotone"
+                                  dataKey="pnl"
+                                  stroke={intradayStroke}
+                                  strokeWidth={2.4}
+                                  strokeLinecap="round"
+                                  fill="url(#modalPnlGrad)"
+                                  dot={{
+                                    r: 3,
+                                    strokeWidth: 1.5,
+                                    stroke: isDark ? "#18181B" : "#FFFFFF",
+                                    fill: intradayStroke,
+                                  }}
+                                  activeDot={{
+                                    r: 5.5,
+                                    strokeWidth: 2.5,
+                                    stroke: isDark ? "#18181B" : "#FFFFFF",
+                                    fill: intradayStroke,
+                                  }}
+                                  isAnimationActive={true}
+                                  animationDuration={950}
+                                  animationEasing="ease-out"
+                                />
+                              </AreaChart>
+                            </ResponsiveContainer>
+                          ) : (
+                            <div className="h-full min-h-[195px] flex items-center justify-center text-slate-400 text-[11px] font-semibold">
+                              Need closed trades to calculate intraday curve
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* 4. Interactive Inputs Panel */}

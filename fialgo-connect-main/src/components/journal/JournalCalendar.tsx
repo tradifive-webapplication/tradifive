@@ -548,27 +548,43 @@ function TactileCalendarCell({
   const tileStyle: React.CSSProperties | undefined = isWin
     ? {
         background: isDark
-          ? `linear-gradient(180deg, ${profitColor}1c 0%, ${profitColor}0c 100%)`
-          : `linear-gradient(180deg, ${profitColor}10 0%, ${profitColor}1a 100%)`,
-        borderColor: `${profitColor}42`,
+          ? `linear-gradient(180deg, ${profitColor}24 0%, ${profitColor}10 100%)`
+          : `linear-gradient(180deg, ${profitColor}14 0%, ${profitColor}2e 100%)`,
+        borderColor: isDark ? `${profitColor}55` : `${profitColor}66`,
       }
     : isLoss
     ? {
         background: isDark
-          ? `linear-gradient(180deg, ${lossColor}1c 0%, ${lossColor}0c 100%)`
-          : `linear-gradient(180deg, ${lossColor}10 0%, ${lossColor}1a 100%)`,
-        borderColor: `${lossColor}42`,
+          ? `linear-gradient(180deg, ${lossColor}24 0%, ${lossColor}10 100%)`
+          : `linear-gradient(180deg, ${lossColor}16 0%, ${lossColor}30 100%)`,
+        borderColor: isDark ? `${lossColor}55` : `${lossColor}66`,
       }
     : undefined;
+
+  const heroPnlStyle: React.CSSProperties | undefined =
+    pnl !== undefined
+      ? {
+          backgroundImage: isLoss
+            ? isDark
+              ? `linear-gradient(180deg, ${lossColor} 15%, ${lossColor}99 100%)`
+              : `linear-gradient(180deg, #DC2626 10%, ${lossColor}b8 100%)`
+            : isDark
+            ? `linear-gradient(180deg, ${profitColor} 15%, ${profitColor}99 100%)`
+            : `linear-gradient(180deg, ${profitColor} 10%, ${profitColor}b0 100%)`,
+          WebkitBackgroundClip: "text",
+          backgroundClip: "text",
+          color: "transparent",
+        }
+      : undefined;
 
   return (
     <button
       type="button"
       onClick={onClick}
       style={tileStyle}
-      className={`group relative min-h-[58px] sm:min-h-[92px] p-2 sm:p-2.5 rounded-[14px] sm:rounded-[16px] border text-left flex flex-col justify-between transition-all duration-200 cursor-pointer active:scale-[0.97] ${
+      className={`group relative overflow-hidden min-h-[64px] sm:min-h-[96px] p-2 sm:p-2.5 pb-3 sm:pb-3.5 rounded-[14px] sm:rounded-[16px] border text-left flex flex-col justify-between transition-all duration-200 cursor-pointer active:scale-[0.97] ${
         isWin || isLoss
-          ? "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-none hover:-translate-y-[2px] hover:shadow-[0_10px_22px_-8px_rgba(15,23,42,0.14)]"
+          ? "shadow-[0_2px_10px_-3px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.75)] dark:shadow-none hover:-translate-y-[2px] hover:shadow-[0_10px_22px_-8px_rgba(15,23,42,0.16)]"
           : "bg-white dark:bg-[#18181B] border-slate-200/80 dark:border-white/[0.07] shadow-[0_1px_4px_rgba(15,23,42,0.025)] hover:border-slate-300 dark:hover:border-white/20 hover:-translate-y-[1px] hover:shadow-sm"
       } ${
         isToday
@@ -587,47 +603,54 @@ function TactileCalendarCell({
           {day}
         </span>
         {hasTrades && (
-          <span className="inline-flex items-center gap-1 text-[8.5px] sm:text-[9.5px] font-bold px-1.5 py-0.5 rounded-full leading-none shrink-0 tabular-nums bg-white/90 dark:bg-black/30 text-slate-700 dark:text-neutral-200 border border-slate-200/80 dark:border-white/10 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-            <span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: isLoss ? lossColor : profitColor }}
-            />
+          <span
+            style={{
+              backgroundColor: isLoss
+                ? `${lossColor}18`
+                : isWin
+                ? `${profitColor}18`
+                : undefined,
+              color: isLoss ? lossColor : isWin ? profitColor : undefined,
+            }}
+            className="inline-flex items-center text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full leading-none shrink-0 tabular-nums tracking-tight backdrop-blur-[2px]"
+          >
             <span className="hidden md:inline">
               {trades} {trades === 1 ? "trade" : "trades"}
             </span>
-            <span className="md:hidden">{trades}t</span>
+            <span className="md:hidden">{trades}T</span>
           </span>
         )}
       </div>
+
       {pnl !== undefined && (
-        <div className="mt-auto pt-1.5 w-full space-y-1">
-          <div className="flex items-baseline justify-between gap-1">
-            <p
-              className={`text-[10.5px] sm:text-[13px] font-extrabold tracking-tight leading-none tabular-nums truncate ${
-                pnl < 0 ? tradingTheme.lossText : tradingTheme.profitText
-              }`}
-            >
-              {formattedPnl}
-            </p>
-            {totalWL > 0 && (
-              <span className="hidden lg:inline text-[9px] font-semibold text-slate-400 dark:text-neutral-500 tabular-nums shrink-0">
-                {wins}W·{losses}L
-              </span>
-            )}
-          </div>
-          {hasTrades && (
-            <div className="w-full h-[3px] rounded-full bg-slate-200/70 dark:bg-white/[0.08] overflow-hidden flex">
-              <div
-                className="h-full transition-all duration-300"
-                style={{ width: `${winRatioPct}%`, backgroundColor: profitColor }}
-              />
-              {losses > 0 && (
-                <div
-                  className="h-full transition-all duration-300"
-                  style={{ width: `${100 - winRatioPct}%`, backgroundColor: lossColor }}
-                />
-              )}
-            </div>
+        <div className="mt-auto pt-1.5 w-full flex items-end justify-between gap-1">
+          <p
+            style={heroPnlStyle}
+            className={`text-[13px] sm:text-[16.5px] font-black tracking-tight leading-none tabular-nums truncate ${
+              pnl < 0 ? tradingTheme.lossText : tradingTheme.profitText
+            }`}
+          >
+            {formattedPnl}
+          </p>
+          {totalWL > 0 && (
+            <span className="hidden lg:inline text-[9px] font-bold text-slate-500/80 dark:text-neutral-400 tabular-nums shrink-0 leading-none pb-0.5">
+              {wins}W·{losses}L
+            </span>
+          )}
+        </div>
+      )}
+
+      {hasTrades && (
+        <div className="absolute inset-x-0 bottom-0 h-[4px] bg-slate-200/70 dark:bg-white/[0.08] flex">
+          <div
+            className="h-full transition-all duration-300"
+            style={{ width: `${winRatioPct}%`, backgroundColor: profitColor }}
+          />
+          {losses > 0 && (
+            <div
+              className="h-full transition-all duration-300"
+              style={{ width: `${100 - winRatioPct}%`, backgroundColor: lossColor }}
+            />
           )}
         </div>
       )}
