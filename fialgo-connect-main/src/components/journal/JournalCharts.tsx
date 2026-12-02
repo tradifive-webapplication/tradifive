@@ -89,7 +89,7 @@ function ChartCard({
       className={
         frameless
           ? "flex flex-col h-full relative px-0.5 pt-0.5 pb-1 overflow-hidden"
-          : `${CARD_SURFACE} p-4 sm:p-5 flex flex-col h-full min-h-[340px] sm:min-h-[370px] relative overflow-hidden`
+          : `${CARD_SURFACE} px-4 pt-4 pb-3 sm:px-5 sm:pt-5 sm:pb-3.5 flex flex-col h-full min-h-[310px] sm:min-h-[330px] relative overflow-hidden`
       }
     >
       <div className={`flex flex-col flex-1 min-h-0 ${isLocked ? "blur-[2px] select-none pointer-events-none opacity-75" : ""}`}>
@@ -130,8 +130,8 @@ function ChartCard({
           )}
         </div>
         <div
-          className={`w-full relative flex-1 flex flex-col min-h-0 ${frameless ? "" : "min-h-[240px]"}`}
-          style={frameless ? { minHeight: chartHeight } : { height: chartHeight, minHeight: chartHeight }}
+          className="w-full relative flex-1 flex flex-col min-h-0"
+          style={{ minHeight: chartHeight }}
         >
           {children}
         </div>
@@ -627,16 +627,16 @@ export default function JournalCharts({
           <EmptyChartHint message="Plots live after your first closed trade." />
         ) : (
           <div
-            className={`h-[250px] w-full transition-[filter,opacity] duration-200 ${
+            className={`flex-1 min-h-[250px] h-[250px] md:h-auto w-full flex flex-col transition-[filter,opacity] duration-200 ${
               hideBalance || percentageOnly
                 ? "blur-[6px] select-none pointer-events-none opacity-75"
                 : ""
             }`}
           >
-            <ResponsiveContainer width="100%" height={250}>
+            <ResponsiveContainer width="100%" height="100%" minHeight={250}>
               <AreaChart
                 data={filteredData}
-                margin={{ top: 6, right: 8, left: -6, bottom: 0 }}
+                margin={{ top: 6, right: 8, left: -6, bottom: 2 }}
               >
                 <defs>
                   <linearGradient id="tfCumPnlGrad" x1="0" y1="0" x2="0" y2="1">
@@ -738,16 +738,16 @@ export default function JournalCharts({
           <EmptyChartHint message="Daily P&L bars populate once trades close." />
         ) : (
           <div
-            className={`h-[250px] w-full transition-[filter,opacity] duration-200 ${
+            className={`flex-1 min-h-[250px] h-[250px] md:h-auto w-full flex flex-col transition-[filter,opacity] duration-200 ${
               hideBalance || percentageOnly
                 ? "blur-[6px] select-none pointer-events-none opacity-75"
                 : ""
             }`}
           >
-            <ResponsiveContainer width="100%" height={250}>
+            <ResponsiveContainer width="100%" height="100%" minHeight={250}>
               <BarChart
                 data={filteredData}
-                margin={{ top: 6, right: 8, left: -6, bottom: 0 }}
+                margin={{ top: 6, right: 8, left: -6, bottom: 2 }}
               >
                 <defs>
                   <linearGradient id="tfBarProfitGrad" x1="0" y1="0" x2="0" y2="1">
@@ -960,13 +960,13 @@ export default function JournalCharts({
           <EmptyChartHint message="Syncs broker deposits and withdrawals directly from MT5." />
         ) : (
           <div
-            className={`${frameless ? "min-h-[235px] h-[235px] lg:h-auto flex-1 flex flex-col" : "h-[250px]"} w-full transition-[filter,opacity] duration-200 ${
+            className={`${frameless ? "min-h-[235px] h-[235px] lg:h-auto flex-1 flex flex-col" : "flex-1 min-h-[250px] h-[250px] md:h-auto flex flex-col"} w-full transition-[filter,opacity] duration-200 ${
               hideBalance || hideOnlyBalance || percentageOnly
                 ? "blur-[6px] select-none pointer-events-none opacity-75"
                 : ""
             }`}
           >
-            <ResponsiveContainer width="100%" height={frameless ? "100%" : 250} minHeight={frameless ? 235 : 250}>
+            <ResponsiveContainer width="100%" height="100%" minHeight={frameless ? 235 : 250}>
               <AreaChart
                 data={filteredData}
                 margin={{ top: 8, right: 8, left: -12, bottom: 2 }}
@@ -1140,16 +1140,16 @@ export default function JournalCharts({
           <EmptyChartHint message="Measures peak-to-trough equity drawdown." />
         ) : (
           <div
-            className={`h-[250px] w-full transition-[filter,opacity] duration-200 ${
+            className={`flex-1 min-h-[250px] h-[250px] md:h-auto w-full flex flex-col transition-[filter,opacity] duration-200 ${
               hideBalance || percentageOnly
                 ? "blur-[6px] select-none pointer-events-none opacity-75"
                 : ""
             }`}
           >
-            <ResponsiveContainer width="100%" height={250}>
+            <ResponsiveContainer width="100%" height="100%" minHeight={250}>
               <AreaChart
                 data={filteredData.length > 0 ? filteredData : [{ date: 'Nov 12', value: -140 }, { date: 'Nov 19', value: -280 }, { date: 'Nov 25', value: 0 }]}
-                margin={{ top: 6, right: 8, left: -6, bottom: 0 }}
+                margin={{ top: 6, right: 8, left: -6, bottom: 2 }}
               >
                 <defs>
                   <linearGradient id="tfDdGrad" x1="0" y1="0" x2="0" y2="1">
@@ -1272,14 +1272,14 @@ export default function JournalCharts({
           <EmptyChartHint message="Compare trade hold time against P&L." />
         ) : (
           <div
-            className={`h-[250px] w-full transition-[filter,opacity] duration-200 ${
+            className={`flex-1 min-h-[250px] h-[250px] md:h-auto w-full flex flex-col transition-[filter,opacity] duration-200 ${
               hideBalance || percentageOnly
                 ? "blur-[6px] select-none pointer-events-none opacity-75"
                 : ""
             }`}
           >
-            <ResponsiveContainer width="100%" height={250}>
-              <ScatterChart margin={{ top: 10, right: 10, left: -6, bottom: 0 }}>
+            <ResponsiveContainer width="100%" height="100%" minHeight={250}>
+              <ScatterChart margin={{ top: 10, right: 10, left: -6, bottom: 2 }}>
                 <CartesianGrid
                   vertical={false}
                   stroke={isDark ? "rgba(255,255,255,0.05)" : "rgba(148,163,184,0.16)"}
