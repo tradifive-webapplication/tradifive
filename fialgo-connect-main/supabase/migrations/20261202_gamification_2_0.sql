@@ -10,14 +10,78 @@
 --   6. Cross-device Pre-Market Plans & Extended Journal Entries
 -- ============================================================================
 
--- 1. Ensure required profile columns exist cleanly
+-- 0. Ensure public.is_admin() helper exists cleanly on all environments
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS BOOLEAN AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  has_admin_profile BOOLEAN := false;
+  has_hr_employee BOOLEAN := false;
+  has_profile_role BOOLEAN := false;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'admin_profiles') THEN
+    EXECUTE 'SELECT EXISTS (SELECT 1 FROM public.admin_profiles WHERE id = $1)'
+      INTO has_admin_profile USING v_uid;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'hr_employees') THEN
+    EXECUTE 'SELECT EXISTS (
+      SELECT 1 FROM public.hr_employees
+      WHERE auth_id = $1 AND role_title IN (''CEO'', ''Master Admin'', ''System Admin'', ''CTO'')
+    )' INTO has_hr_employee USING v_uid;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'role'
+  ) THEN
+    EXECUTE 'SELECT EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE id = $1 AND LOWER(COALESCE(role, '''')) IN (''super_admin'', ''admin'', ''support_agent'', ''finance_admin'')
+    )' INTO has_profile_role USING v_uid;
+  END IF;
+
+  RETURN has_admin_profile OR has_hr_employee OR has_profile_role;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+-- 1. Ensure required profile & telemetry columns exist cleanly
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS xp_total INTEGER NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS xp_level INTEGER NOT NULL DEFAULT 1,
   ADD COLUMN IF NOT EXISTS streak_days INTEGER NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
   ADD COLUMN IF NOT EXISTS leaderboard_opt_in BOOLEAN NOT NULL DEFAULT true,
-  ADD COLUMN IF NOT EXISTS gamification_rest_days JSONB NOT NULL DEFAULT '["Sat","Sun"]'::jsonb;
+  ADD COLUMN IF NOT EXISTS gamification_rest_days JSONB NOT NULL DEFAULT '["Sat","Sun"]'::jsonb,
+  ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS public.risk_breach_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  breach_type TEXT,
+  rule_value NUMERIC,
+  actual_value NUMERIC,
+  severity TEXT DEFAULT 'warning',
+  trade_id UUID,
+  resolved BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.risk_breach_logs ENABLE ROW LEVEL SECURITY;
+
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'risk_breach_logs' AND policyname = 'Users read own risk_breach_logs'
+  ) THEN
+    CREATE POLICY "Users read own risk_breach_logs" ON public.risk_breach_logs
+      FOR SELECT USING (auth.uid() = user_id OR public.is_admin());
+  END IF;
+END $$;
 
 -- Protect XP / level / streak columns from direct client-side spoofing while
 -- allowing server-side service_role and authorized SECURITY DEFINER RPCs.
@@ -195,9 +259,9 @@ ALTER TABLE public.journal_entries
   ADD COLUMN IF NOT EXISTS market_condition TEXT,
   ADD COLUMN IF NOT EXISTS verified_char_count INTEGER DEFAULT 0;
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_journal_entries_user_date_type
-  ON public.journal_entries (user_id, entry_date, entry_type)
-  WHERE entry_date IS NOT NULL;
+DROP INDEX IF EXISTS public.idx_journal_entries_user_date_type;
+CREATE UNIQUE INDEX idx_journal_entries_user_date_type
+  ON public.journal_entries (user_id, entry_date, entry_type);
 
 ALTER TABLE public.journal_entries ENABLE ROW LEVEL SECURITY;
 
