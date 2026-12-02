@@ -548,34 +548,18 @@ function TactileCalendarCell({
   const tileStyle: React.CSSProperties | undefined = isWin
     ? {
         background: isDark
-          ? `linear-gradient(180deg, ${profitColor}24 0%, ${profitColor}10 100%)`
-          : `linear-gradient(180deg, ${profitColor}14 0%, ${profitColor}2e 100%)`,
-        borderColor: isDark ? `${profitColor}55` : `${profitColor}66`,
+          ? `linear-gradient(180deg, ${profitColor}2e 0%, ${profitColor}16 100%)`
+          : `linear-gradient(180deg, ${profitColor}20 0%, ${profitColor}3b 100%)`,
+        borderColor: isDark ? `${profitColor}66` : `${profitColor}80`,
       }
     : isLoss
     ? {
         background: isDark
-          ? `linear-gradient(180deg, ${lossColor}24 0%, ${lossColor}10 100%)`
-          : `linear-gradient(180deg, ${lossColor}16 0%, ${lossColor}30 100%)`,
-        borderColor: isDark ? `${lossColor}55` : `${lossColor}66`,
+          ? `linear-gradient(180deg, ${lossColor}2e 0%, ${lossColor}16 100%)`
+          : `linear-gradient(180deg, ${lossColor}20 0%, ${lossColor}3b 100%)`,
+        borderColor: isDark ? `${lossColor}66` : `${lossColor}80`,
       }
     : undefined;
-
-  const heroPnlStyle: React.CSSProperties | undefined =
-    pnl !== undefined
-      ? {
-          backgroundImage: isLoss
-            ? isDark
-              ? `linear-gradient(180deg, ${lossColor} 15%, ${lossColor}99 100%)`
-              : `linear-gradient(180deg, #DC2626 10%, ${lossColor}b8 100%)`
-            : isDark
-            ? `linear-gradient(180deg, ${profitColor} 15%, ${profitColor}99 100%)`
-            : `linear-gradient(180deg, ${profitColor} 10%, ${profitColor}b0 100%)`,
-          WebkitBackgroundClip: "text",
-          backgroundClip: "text",
-          color: "transparent",
-        }
-      : undefined;
 
   return (
     <button
@@ -623,20 +607,14 @@ function TactileCalendarCell({
       </div>
 
       {pnl !== undefined && (
-        <div className="mt-auto pt-1.5 w-full flex items-end justify-between gap-1">
+        <div className="mt-auto pt-1.5 w-full">
           <p
-            style={heroPnlStyle}
-            className={`text-[13px] sm:text-[16.5px] font-black tracking-tight leading-none tabular-nums truncate ${
+            className={`text-[12px] sm:text-[14.5px] lg:text-[15.5px] font-black tracking-tight leading-none tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${
               pnl < 0 ? tradingTheme.lossText : tradingTheme.profitText
             }`}
           >
             {formattedPnl}
           </p>
-          {totalWL > 0 && (
-            <span className="hidden lg:inline text-[9px] font-bold text-slate-500/80 dark:text-neutral-400 tabular-nums shrink-0 leading-none pb-0.5">
-              {wins}W·{losses}L
-            </span>
-          )}
         </div>
       )}
 
