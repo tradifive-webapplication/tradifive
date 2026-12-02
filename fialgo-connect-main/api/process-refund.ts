@@ -10,7 +10,6 @@ import {
 const ALLOWED_ADMIN_ROLES = new Set([
   'super_admin',
   'finance_admin',
-  'support_agent',
   'ceo',
   'admin',
 ]);
@@ -29,8 +28,9 @@ async function isAuthorizedAdmin(admin: any, userId: string): Promise<boolean> {
 
   const { data: adminProf } = await admin
     .from('admin_profiles')
-    .select('role')
+    .select('role, is_active')
     .eq('id', userId)
+    .eq('is_active', true)
     .maybeSingle();
 
   return ALLOWED_ADMIN_ROLES.has(String((adminProf as any)?.role || '').toLowerCase());
@@ -138,19 +138,37 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       return sendJson(res, 400, { error: 'Valid Razorpay paymentId (pay_...) is required or no captured payment found for user.' });
     }
 
+    const { data: invoice } = await admin
+      .from('billing_history')
+      .select('id, user_id, status')
+      .eq('stripe_payment_id', paymentId)
+      .maybeSingle();
+
+    if (invoice && String((invoice as any).status || '').toLowerCase() === 'refunded') {
+      return sendJson(res, 409, { error: 'This payment has already been refunded.' });
+    }
+
+    if (resolvedUserId && invoice && (invoice as any).user_id !== resolvedUserId) {
+      return sendJson(res, 403, { error: 'Payment does not belong to the specified ticket/user.' });
+    }
+
+    // Verify ownership via Razorpay order if no local invoice matched
+    if (!invoice && resolvedUserId) {
+      const rzpPay = await razorpay.payments.fetch(paymentId).catch(() => null);
+      const rzpOrd = rzpPay?.order_id ? await razorpay.orders.fetch(rzpPay.order_id).catch(() => null) : null;
+      const ownerId = (rzpOrd?.notes as any)?.userId;
+      if (!ownerId || ownerId !== resolvedUserId) {
+        return sendJson(res, 403, { error: 'Razorpay payment does not match target user ownership.' });
+      }
+    }
+
     const refund = await razorpay.payments.refund(paymentId, {
       speed: 'normal',
       notes: {
         processedBy: auth.user.id,
-        reason: String(reason || 'Support refund request'),
+        reason: String(reason || 'Support refund request').slice(0, 250),
       },
     });
-
-    const { data: invoice } = await admin
-      .from('billing_history')
-      .select('id, user_id')
-      .eq('stripe_payment_id', paymentId)
-      .maybeSingle();
 
     const targetProfileId = (invoice as any)?.user_id || resolvedUserId;
 
@@ -192,6 +210,15 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         .eq('id', String(ticketId));
     }
 
+    await admin
+      .from('audit_logs')
+      .insert({
+        user_id: auth.user.id,
+        action: 'admin_refund_issued',
+        details: { paymentId, refundId: refund.id, targetProfileId, ticketId: ticketId || null },
+      })
+      .then(() => undefined, () => undefined);
+
     return sendJson(res, 200, {
       success: true,
       refundId: refund.id,
@@ -202,7 +229,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   } catch (err: any) {
     console.error('Process refund error:', err);
     return sendJson(res, 500, {
-      error: err?.error?.description || err?.message || 'Failed to process Razorpay refund',
+      error: 'Failed to process Razorpay refund. Check server logs.',
     });
   }
 }

@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { sanitizeAuthReturnUrl } from "@/lib/sanitize";
 
 /**
  * Centrally and completely terminates the user session across Supabase auth,
@@ -63,7 +64,8 @@ export async function performAppLogout(redirectTo: string = "/login?logout=true"
     // 6. Hard redirect with window.location.replace
     // This destroys the existing JavaScript heap, closes in-memory Supabase listeners,
     // resets React Query client caches, and prevents browser back-button resumption.
-    window.location.replace(redirectTo);
+    const safeTarget = sanitizeAuthReturnUrl(redirectTo, window.location.origin) || "/login?logout=true";
+    window.location.replace(safeTarget);
   } catch (err) {
     console.error("Critical logout error:", err);
     try {
@@ -71,6 +73,7 @@ export async function performAppLogout(redirectTo: string = "/login?logout=true"
       sessionStorage.clear();
       sessionStorage.setItem("fialgo_logged_out", "true");
     } catch (_) {}
-    window.location.replace(redirectTo);
+    const safeTarget = sanitizeAuthReturnUrl(redirectTo, window.location.origin) || "/login?logout=true";
+    window.location.replace(safeTarget);
   }
 }

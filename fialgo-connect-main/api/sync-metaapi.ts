@@ -4,6 +4,7 @@ import {
   authenticateBearerUser,
   getSupabaseClients,
   sendJson,
+  timingSafeEqualStrings,
 } from './_paymentCatalog.js';
 import { dispatchUserAlert } from './_alertsHelper.js';
 
@@ -490,14 +491,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 500, { error: 'META_API_TOKEN not configured on server.' });
   }
 
-  // Cron-triggered automatic idle sleep sweep
+  // Cron-triggered automatic idle sleep sweep (fail-closed: always requires CRON_SECRET)
   const queryAction = String(req?.query?.action || '').toLowerCase();
   if (req.method === 'GET' && queryAction === 'auto_sleep') {
     const cronSecret = (process.env.CRON_SECRET || '').trim();
-    const authHeader = req?.headers?.authorization || req?.headers?.Authorization || '';
-    const isVercelCron = Boolean(req?.headers?.['x-vercel-cron']);
-    const isAuthorized =
-      (cronSecret && authHeader === `Bearer ${cronSecret}`) || (!cronSecret && isVercelCron);
+    const authHeader = String(req?.headers?.authorization || req?.headers?.Authorization || '');
+    const isAuthorized = Boolean(cronSecret) && timingSafeEqualStrings(authHeader, `Bearer ${cronSecret}`);
 
     if (!isAuthorized) {
       return sendJson(res, 401, { error: 'Unauthorized cron invocation.' });

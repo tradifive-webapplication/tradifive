@@ -440,18 +440,18 @@ const App = () => {
                   <Route path="/creator/store" element={<MyStore />} />
                 </Route>
 
-                {/* Admin Routes with Animated Entrance */}
+                {/* Admin Routes with Role-Based Access Control */}
                 <Route element={<AdminRouteLayout />}>
                   <Route path="/admin" element={<AdminRoute><AdminOverview /></AdminRoute>} />
-                  <Route path="/admin/auto-trade" element={<AdminRoute><AdminAutoTrade /></AdminRoute>} />
-                  <Route path="/admin/settlements" element={<AdminRoute><AdminSettlements /></AdminRoute>} />
-                  <Route path="/admin/users" element={<AdminRoute><AdminUsers /></AdminRoute>} />
-                  <Route path="/admin/deleted" element={<AdminRoute><AdminDeleted /></AdminRoute>} />
-                  <Route path="/admin/trading" element={<AdminRoute><AdminTrading /></AdminRoute>} />
-                  <Route path="/admin/finance" element={<AdminRoute><AdminFinance /></AdminRoute>} />
-                  <Route path="/admin/support" element={<AdminRoute><AdminSupport /></AdminRoute>} />
-                  <Route path="/admin/logs" element={<AdminRoute><AdminLogs /></AdminRoute>} />
-                  <Route path="/admin/waitlist" element={<AdminRoute><AdminWaitlist /></AdminRoute>} />
+                  <Route path="/admin/auto-trade" element={<AdminRoute allowedRoles={['super_admin', 'ceo', 'finance_admin']}><AdminAutoTrade /></AdminRoute>} />
+                  <Route path="/admin/settlements" element={<AdminRoute allowedRoles={['super_admin', 'ceo', 'finance_admin']}><AdminSettlements /></AdminRoute>} />
+                  <Route path="/admin/users" element={<AdminRoute allowedRoles={['super_admin', 'ceo']}><AdminUsers /></AdminRoute>} />
+                  <Route path="/admin/deleted" element={<AdminRoute allowedRoles={['super_admin', 'ceo']}><AdminDeleted /></AdminRoute>} />
+                  <Route path="/admin/trading" element={<AdminRoute allowedRoles={['super_admin', 'ceo']}><AdminTrading /></AdminRoute>} />
+                  <Route path="/admin/finance" element={<AdminRoute allowedRoles={['super_admin', 'ceo', 'finance_admin']}><AdminFinance /></AdminRoute>} />
+                  <Route path="/admin/support" element={<AdminRoute allowedRoles={['super_admin', 'ceo', 'support_agent']}><AdminSupport /></AdminRoute>} />
+                  <Route path="/admin/logs" element={<AdminRoute allowedRoles={['super_admin', 'ceo']}><AdminLogs /></AdminRoute>} />
+                  <Route path="/admin/waitlist" element={<AdminRoute allowedRoles={['super_admin', 'ceo']}><AdminWaitlist /></AdminRoute>} />
                 </Route>
 
                 <Route path="*" element={<PageTransition className="w-full min-h-screen flex flex-col"><NotFound /></PageTransition>} />

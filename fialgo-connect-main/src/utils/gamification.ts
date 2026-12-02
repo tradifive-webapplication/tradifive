@@ -118,41 +118,10 @@ function isXPRateLimited(): boolean {
   return xpEventCount > MAX_XP_EVENTS_PER_WINDOW;
 }
 
-// Background sync helper — syncs XP to Supabase server-side
-const syncXPToSupabase = (amount: number, currentXP: number, currentLevel: number, eventName: string, state: GamificationState) => {
-  supabase.auth.getSession().then(({ data: { session } }) => {
-    if (session?.user) {
-      const userId = session.user.id;
-
-      // 1. Sync stats to profiles table
-      supabase
-        .from('profiles')
-        .update({
-          xp_total: currentXP,
-          xp_level: currentLevel,
-          streak_days: state.streak
-        })
-        .eq('id', userId)
-        .then(({ error }) => {
-          if (error) console.error('Error syncing profile XP:', error);
-        });
-
-      // 2. Log transaction in user_xp_ledger with event type
-      const eventType = ALLOWED_XP_EVENTS.has('SIM_ACTION') ? 'SIM_ACTION' : 'DAILY_DIRECTIVE';
-      supabase
-        .from('user_xp_ledger')
-        .insert({
-          user_id: userId,
-          xp_amount: amount,
-          event_type: eventType,
-          description: eventName,
-          source_page: 'rewards'
-        })
-        .then(({ error }) => {
-          if (error) console.error('Error logging XP transaction:', error);
-        });
-    }
-  });
+// Background sync helper disabled from writing xp_total/user_xp_ledger directly;
+// all XP mutations are verified server-side via award_gamification_xp RPC.
+const syncXPToSupabase = (_amount: number, _currentXP: number, _currentLevel: number, _eventName: string, _state: GamificationState) => {
+  // No-op: direct client table writes to profiles.xp_total and user_xp_ledger are blocked by RLS hardening.
 };
 
 export function addXP(amount: number, eventName: string, multLabel = "1.0x") {

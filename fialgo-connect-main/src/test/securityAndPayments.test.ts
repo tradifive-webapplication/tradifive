@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { sanitizeAuthReturnUrl, validatePassword } from '@/lib/sanitize';
+import { generateSettlementInvoiceHtml } from '@/utils/settlementPdf';
 import {
   authenticateBearerUser,
   computeServerOrderQuote,
@@ -9,6 +10,7 @@ import {
   fulfillVerifiedPayment,
   getSupabaseClients,
   isOriginAllowed,
+  timingSafeEqualStrings,
 } from '../../api/_paymentCatalog';
 
 describe('Security, Redirect & Payment Catalog Audits', () => {
@@ -52,8 +54,19 @@ describe('Security, Redirect & Payment Catalog Audits', () => {
 
       // Must reject arbitrary third-party Vercel apps or suffix spoofing
       expect(isOriginAllowed('https://attacker-app.vercel.app')).toBe(false);
+      expect(isOriginAllowed('https://fialgo-connect-evil.vercel.app')).toBe(false);
       expect(isOriginAllowed('https://tradifive.in.attacker.com')).toBe(false);
       expect(isOriginAllowed('')).toBe(false);
+
+      // Must reject localhost origins in production mode
+      const prevVercelEnv = process.env.VERCEL_ENV;
+      try {
+        process.env.VERCEL_ENV = 'production';
+        expect(isOriginAllowed('http://localhost:5173')).toBe(false);
+        expect(isOriginAllowed('https://www.tradifive.in')).toBe(true);
+      } finally {
+        process.env.VERCEL_ENV = prevVercelEnv;
+      }
     });
   });
 
@@ -134,7 +147,7 @@ describe('Security, Redirect & Payment Catalog Audits', () => {
           userId: '475bf8b5-8aa4-4d43-a5d9-7d37f46ac35f',
           paymentId: 'pay_test123',
           orderId: 'order_test123',
-          amountInr: 1189,
+          amountInr: 1399,
           notes: { kind: 'subscription', plan: 'pro', billingInterval: 'monthly' },
         })
       ).rejects.toThrow(/Subscription update did not persist/);
@@ -166,6 +179,106 @@ describe('Security, Redirect & Payment Catalog Audits', () => {
       } finally {
         Object.assign(process.env, prevEnv);
       }
+    });
+
+    it('rejects underpaid note tampering, unknown credit packs, and refunded/expired replay', async () => {
+      const dummyClient: any = {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: null, error: null }),
+            }),
+          }),
+        }),
+      };
+
+      // Underpaid Elite upgrade spoof (₹99 paid for ₹2,799 catalog tier)
+      await expect(
+        fulfillVerifiedPayment({
+          client: dummyClient,
+          userId: '475bf8b5-8aa4-4d43-a5d9-7d37f46ac35f',
+          paymentId: 'pay_spoof1',
+          orderId: 'order_spoof1',
+          amountInr: 99,
+          notes: { kind: 'subscription', plan: 'elite', billingInterval: 'monthly' },
+        })
+      ).rejects.toThrow(/below the authoritative server catalog price/);
+
+      // Arbitrary credits without catalog packId
+      await expect(
+        fulfillVerifiedPayment({
+          client: dummyClient,
+          userId: '475bf8b5-8aa4-4d43-a5d9-7d37f46ac35f',
+          paymentId: 'pay_spoof2',
+          orderId: 'order_spoof2',
+          amountInr: 99,
+          notes: { kind: 'credits', packId: 'invalid_pack', credits: '999999' },
+        })
+      ).rejects.toThrow(/Unknown credit pack/);
+
+      // Refunded payment replay block
+      const refundedClient: any = {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { id: 'inv_1', status: 'refunded', period_end: new Date(Date.now() + 86400000).toISOString() },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      };
+
+      const res = await fulfillVerifiedPayment({
+        client: refundedClient,
+        userId: '475bf8b5-8aa4-4d43-a5d9-7d37f46ac35f',
+        paymentId: 'pay_refunded',
+        orderId: 'order_refunded',
+        amountInr: 1399,
+        notes: { kind: 'subscription', plan: 'pro', billingInterval: 'monthly' },
+      });
+      expect(res.alreadyProcessed).toBe(true);
+      expect((res as any).rejected).toBe(true);
+    });
+
+    it('compares secrets cleanly in constant time and escapes XSS in settlement PDF HTML', () => {
+      expect(timingSafeEqualStrings('abc123', 'abc123')).toBe(true);
+      expect(timingSafeEqualStrings('abc123', 'abc124')).toBe(false);
+      expect(timingSafeEqualStrings('', '')).toBe(false);
+
+      const xssHtml = generateSettlementInvoiceHtml(
+        {
+          id: 's1',
+          user_id: 'u1',
+          settlement_number: 'SETTLE-1<script>alert(1)</script>',
+          week_label: 'Week 1',
+          period_start: '2026-11-23T00:00:00Z',
+          period_end: '2026-11-29T00:00:00Z',
+          payment_deadline: '2026-12-02T00:00:00Z',
+          created_at: '2026-11-30T00:00:00Z',
+          gross_profit: 1000,
+          gross_loss: 0,
+          commissions: 0,
+          swaps: 0,
+          net_realised_profit: 1000,
+          previous_loss_carried: 0,
+          eligible_profit: 1000,
+          customer_share: 500,
+          tradifive_share: 500,
+          amount_payable: 500,
+          status: 'pending',
+          payment_reference: '<img src=x onerror=alert(2)>',
+          broker_server: 'Exness-Real',
+          currency: 'INR',
+          mt5_account_number: '123456',
+        } as any,
+        { full_name: '<b>Evil</b>', email: 'test@example.com' }
+      );
+      expect(xssHtml).not.toContain('<script>alert(1)</script>');
+      expect(xssHtml).not.toContain('<img src=x onerror=alert(2)>');
+      expect(xssHtml).toContain('&lt;script&gt;alert(1)&lt;&#x2F;script&gt;');
+      expect(xssHtml).toContain('&lt;b&gt;Evil&lt;&#x2F;b&gt;');
     });
   });
 });

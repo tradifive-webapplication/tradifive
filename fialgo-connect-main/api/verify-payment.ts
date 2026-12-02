@@ -9,6 +9,8 @@ import {
   sendJson,
 } from './_paymentCatalog.js';
 
+const reconcileCooldowns = new Map<string, number>();
+
 export default async function handler(req: VercelRequest | any, res: VercelResponse | any) {
   applyCorsHeaders(req, res);
 
@@ -44,7 +46,10 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
     // Server-side downgrade / cancel handler (never permits unpaid upgrades)
     if (body?.action === 'downgrade' || body?.action === 'cancel') {
-      const requestedPlan = String(body?.targetPlan || 'starter').toLowerCase();
+      const requestedPlan =
+        body.action === 'cancel'
+          ? 'starter'
+          : String(body?.targetPlan || 'starter').toLowerCase();
       if (!['starter', 'pro'].includes(requestedPlan)) {
         return sendJson(res, 400, { success: false, error: 'Invalid target downgrade plan.' });
       }
@@ -76,6 +81,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       const targetRank = rank(requestedPlan);
 
       if (body.action === 'downgrade' && targetRank >= currentRank) {
+        return sendJson(res, 403, {
+          success: false,
+          error: 'Plan upgrades require verified payment checkout.',
+        });
+      }
+      if (targetRank > currentRank) {
         return sendJson(res, 403, {
           success: false,
           error: 'Plan upgrades require verified payment checkout.',
@@ -132,6 +143,16 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     }
 
     if (body?.action === 'reconcile_recent') {
+      const nowMs = Date.now();
+      const prevSync = reconcileCooldowns.get(auth.user.id) || 0;
+      if (nowMs - prevSync < 60_000) {
+        return sendJson(res, 429, {
+          success: false,
+          error: 'Please wait a moment before reconciling recent payments again.',
+        });
+      }
+      reconcileCooldowns.set(auth.user.id, nowMs);
+
       const key_id = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '').trim();
       const key_secret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
       if (!key_id || !key_secret) {
@@ -140,30 +161,19 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
       const razorpay = new Razorpay({ key_id, key_secret });
       const thirtyDaysAgoSec = Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60;
-      const pays = await razorpay.payments.all({ count: 30, from: thirtyDaysAgoSec });
+      const pays = await razorpay.payments.all({ count: 15, from: thirtyDaysAgoSec });
 
       let matchedPayment: any = null;
       let matchedOrder: any = null;
 
       for (const p of pays?.items || []) {
-        if (!p || !['captured', 'authorized'].includes(String(p.status))) continue;
-        const pNotes = (p.notes || {}) as Record<string, string>;
-        if (pNotes.userId === auth.user.id && p.order_id) {
-          const ord = await razorpay.orders.fetch(p.order_id).catch(() => null);
-          const oNotes = (ord?.notes || {}) as Record<string, string>;
-          if (oNotes.userId === auth.user.id) {
-            matchedPayment = p;
-            matchedOrder = ord;
-            break;
-          }
-        } else if (!pNotes.userId && p.order_id) {
-          const ord = await razorpay.orders.fetch(p.order_id).catch(() => null);
-          const oNotes = (ord?.notes || {}) as Record<string, string>;
-          if (oNotes.userId === auth.user.id) {
-            matchedPayment = p;
-            matchedOrder = ord;
-            break;
-          }
+        if (!p || !['captured', 'authorized'].includes(String(p.status)) || !p.order_id) continue;
+        const ord = await razorpay.orders.fetch(p.order_id).catch(() => null);
+        const oNotes = (ord?.notes || {}) as Record<string, string>;
+        if (oNotes.userId && oNotes.userId === auth.user.id) {
+          matchedPayment = p;
+          matchedOrder = ord;
+          break;
         }
       }
 
@@ -186,18 +196,17 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       }
 
       const { admin, hasServiceRole } = getSupabaseClients();
-      const dbClient = (hasServiceRole && admin) ? admin : (auth.userClient || admin);
-      if (!dbClient) {
-        return sendJson(res, 500, { success: false, error: 'Database configuration missing on server' });
+      if (!admin || !hasServiceRole) {
+        return sendJson(res, 503, { success: false, error: 'Billing service configuration unavailable.' });
       }
 
       const fulfillment = await fulfillVerifiedPayment({
-        client: dbClient,
+        client: admin,
         userId: auth.user.id,
         paymentId: matchedPayment.id,
         orderId: matchedOrder.id,
         amountInr: Math.round(Number(matchedPayment.amount) / 100),
-        notes: (matchedOrder.notes || matchedPayment.notes || {}) as Record<string, string>,
+        notes: (matchedOrder.notes || {}) as Record<string, string>,
       });
 
       return sendJson(res, 200, {
@@ -303,17 +312,15 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       });
     }
 
-    // 3. Fulfill entitlement in Supabase using service role client (with userClient fallback)
+    // 3. Fulfill entitlement in Supabase strictly via service role client
     const { admin, hasServiceRole } = getSupabaseClients();
-    const dbClient = (hasServiceRole && admin) ? admin : (auth.userClient || admin);
-
-    if (!dbClient) {
-      console.error('No Supabase client available for fulfillment — check SUPABASE_URL and SUPABASE_ANON_KEY env vars');
-      return sendJson(res, 500, { success: false, error: 'Database configuration missing on server' });
+    if (!hasServiceRole || !admin) {
+      console.error('Missing SUPABASE_SERVICE_ROLE_KEY for payment verification');
+      return sendJson(res, 503, { success: false, error: 'Billing service configuration unavailable.' });
     }
 
     const fulfillment = await fulfillVerifiedPayment({
-      client: dbClient,
+      client: admin,
       userId: auth.user.id,
       paymentId: razorpay_payment_id,
       orderId: razorpay_order_id,
@@ -332,7 +339,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     console.error('Payment verification error:', error);
     return sendJson(res, 500, {
       success: false,
-      error: error?.message || 'Internal server error during verification',
+      error: 'Internal server error during payment verification.',
     });
   }
 }

@@ -81,19 +81,10 @@ export default function EASetup() {
               setLicenseKey(acc.activation_key);
               try { localStorage.setItem("tradifive_license_key", acc.activation_key); } catch (e) {}
             } else if (!data?.activation_key && !acc?.activation_key) {
-              const autoKey = generateTradifiveLicenseKey(cleanAcc);
-              setLicenseKey(autoKey);
-              try { localStorage.setItem("tradifive_license_key", autoKey); } catch (e) {}
-            }
-          } else if (!data?.activation_key) {
-            const localAcc = localStorage.getItem("tradifive_connected_mt5_account");
-            if (localAcc) {
-              const autoKey = generateTradifiveLicenseKey(localAcc);
-              setLicenseKey(autoKey);
-              setConnectedAccount(localAcc);
-            } else {
               setLicenseKey("PENDING_ACTIVATION");
             }
+          } else if (!data?.activation_key) {
+            setLicenseKey("PENDING_ACTIVATION");
           }
 
           // Fetch database orders

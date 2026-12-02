@@ -93,7 +93,13 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   }
 
   const { admin, hasServiceRole } = getSupabaseClients();
-  const dbClient = hasServiceRole && admin ? admin : auth.userClient;
+  if (!hasServiceRole || !admin) {
+    return sendJson(res, 503, { error: 'Server configuration unavailable for MT5 provisioning.' });
+  }
+  const dbClient = admin;
+
+  const isValidMetaApiId = (id: unknown): id is string =>
+    typeof id === 'string' && /^[a-zA-Z0-9_-]{8,64}$/.test(id.trim());
 
   try {
     let body = req.body;
@@ -126,15 +132,15 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
       const { data: rowsToDisconnect, error: fetchErr } = await query;
       if (fetchErr) {
-        throw new Error(fetchErr.message || 'Failed to look up connected MT5 account.');
+        throw new Error('Failed to look up connected MT5 account.');
       }
 
       const undeployedIds: string[] = [];
       for (const row of (rowsToDisconnect || []) as any[]) {
-        if (row.metaapi_account_id) {
+        if (isValidMetaApiId(row.metaapi_account_id)) {
           try {
             const undeployRes = await fetch(
-              `${METAAPI_PROVISIONING_BASE}/${row.metaapi_account_id}/undeploy`,
+              `${METAAPI_PROVISIONING_BASE}/${encodeURIComponent(row.metaapi_account_id.trim())}/undeploy`,
               {
                 method: 'POST',
                 headers: { 'auth-token': metaApiToken },
@@ -183,13 +189,19 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       });
     }
 
+    if (!/^[A-Za-z0-9._-]{3,24}$/.test(accountNumber) || rawBrokerServer.length > 120) {
+      return sendJson(res, 400, {
+        error: 'Invalid MT5 account number or broker server format.',
+      });
+    }
+
     const brokerServer = await resolveCanonicalMt5Server(rawBrokerServer, metaApiToken);
 
-    // 1. Server-side subscription & slot entitlement verification
-    const [{ data: profileRow }, { data: connectedRows }] = await Promise.all([
+    // 1. Server-side subscription, expiry & slot entitlement verification + cross-user IDOR check
+    const [{ data: profileRow }, { data: connectedRows }, { data: conflictingAccount }] = await Promise.all([
       dbClient
         .from('profiles')
-        .select('subscription_status')
+        .select('subscription_status, next_billing_at')
         .eq('id', auth.user.id)
         .maybeSingle(),
       dbClient
@@ -197,12 +209,31 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         .select('id, account_number, metaapi_account_id')
         .eq('user_id', auth.user.id)
         .eq('is_connected', true),
+      dbClient
+        .from('mt5_accounts')
+        .select('id, user_id')
+        .eq('account_number', accountNumber)
+        .neq('user_id', auth.user.id)
+        .limit(1)
+        .maybeSingle(),
     ]);
 
-    const slotLimit = resolveMt5SlotLimit((profileRow as any)?.subscription_status);
+    if (conflictingAccount) {
+      return sendJson(res, 409, {
+        error: 'This MT5 account number is already linked to another TradiFive account.',
+      });
+    }
+
+    const isSubExpired = Boolean(
+      (profileRow as any)?.next_billing_at &&
+        new Date((profileRow as any).next_billing_at).getTime() <= Date.now()
+    );
+    const slotLimit = isSubExpired
+      ? 0
+      : resolveMt5SlotLimit((profileRow as any)?.subscription_status);
     if (slotLimit <= 0) {
       return sendJson(res, 403, {
-        error: 'Live MT5 sync requires a Pro (1 account) or Elite (up to 3 accounts) subscription.',
+        error: 'Live MT5 sync requires an active Pro (1 account) or Elite (up to 3 accounts) subscription.',
       });
     }
 
@@ -218,14 +249,19 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       });
     }
 
-    // 2. Register or reuse MetaAPI cloud-g2 account (verify stored ID actually exists in MetaAPI!)
-    let metaapiAccountId: string | null = (existingSameUserRow as any)?.metaapi_account_id || null;
+    // 2. Register or reuse ONLY MetaAPI containers strictly owned by this user
+    let metaapiAccountId: string | null = isValidMetaApiId((existingSameUserRow as any)?.metaapi_account_id)
+      ? String((existingSameUserRow as any).metaapi_account_id).trim()
+      : null;
 
     if (metaapiAccountId) {
       try {
-        const verifyRes = await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}`, {
-          headers: { 'auth-token': metaApiToken },
-        });
+        const verifyRes = await fetch(
+          `${METAAPI_PROVISIONING_BASE}/${encodeURIComponent(metaapiAccountId)}`,
+          {
+            headers: { 'auth-token': metaApiToken },
+          }
+        );
         if (!verifyRes.ok) {
           console.warn(`Stored metaapi_account_id "${metaapiAccountId}" is invalid/missing (${verifyRes.status}); re-provisioning.`);
           metaapiAccountId = null;
@@ -253,26 +289,45 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
                 String(a.server || '').toLowerCase() === brokerServer.toLowerCase()
             )
           : null;
-        if (existing) {
-          metaapiAccountId = String(existing._id || existing.id);
+        const candidateId = existing ? String(existing._id || existing.id || '').trim() : '';
+        if (isValidMetaApiId(candidateId)) {
+          const { data: containerOwner } = await dbClient
+            .from('mt5_accounts')
+            .select('user_id')
+            .eq('metaapi_account_id', candidateId)
+            .neq('user_id', auth.user.id)
+            .limit(1)
+            .maybeSingle();
+          if (containerOwner) {
+            return sendJson(res, 409, {
+              error: 'This MetaAPI container belongs to another user.',
+            });
+          }
+          metaapiAccountId = candidateId;
         }
       }
     }
 
     if (metaapiAccountId) {
+      if (!isValidMetaApiId(metaapiAccountId)) {
+        return sendJson(res, 400, { error: 'Invalid MetaAPI container identifier.' });
+      }
       // Ensure password/server updates take effect when reconnecting
-      const updMetaRes = await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}`, {
-        method: 'PUT',
-        headers: {
-          'auth-token': metaApiToken,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          name: `Tradifive-${accountNumber}`,
-          password: masterPassword,
-          server: brokerServer,
-        }),
-      });
+      const updMetaRes = await fetch(
+        `${METAAPI_PROVISIONING_BASE}/${encodeURIComponent(metaapiAccountId)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'auth-token': metaApiToken,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            name: `Tradifive-${accountNumber}`,
+            password: masterPassword,
+            server: brokerServer,
+          }),
+        }
+      );
       if (!updMetaRes.ok) {
         const updErr = await updMetaRes.json().catch(() => ({}));
         return sendJson(res, 400, {
@@ -342,13 +397,50 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           });
           const accounts = await listRes.json().catch(() => []);
           const existing = Array.isArray(accounts)
-            ? accounts.find((a: any) => String(a.login) === accountNumber)
+            ? accounts.find(
+                (a: any) =>
+                  String(a.login) === accountNumber &&
+                  String(a.server || '').toLowerCase() === brokerServer.toLowerCase()
+              )
             : null;
-          if (existing) {
-            metaapiAccountId = String(existing._id || existing.id);
+          const existingId = existing ? String(existing._id || existing.id || '').trim() : '';
+          if (isValidMetaApiId(existingId)) {
+            const { data: containerOwner } = await dbClient
+              .from('mt5_accounts')
+              .select('user_id')
+              .eq('metaapi_account_id', existingId)
+              .neq('user_id', auth.user.id)
+              .limit(1)
+              .maybeSingle();
+            if (containerOwner) {
+              return sendJson(res, 409, {
+                error: 'This MT5 account is already connected to another TradiFive user.',
+              });
+            }
+            const verifyUpd = await fetch(
+              `${METAAPI_PROVISIONING_BASE}/${encodeURIComponent(existingId)}`,
+              {
+                method: 'PUT',
+                headers: {
+                  'auth-token': metaApiToken,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  name: `Tradifive-${accountNumber}`,
+                  password: masterPassword,
+                  server: brokerServer,
+                }),
+              }
+            );
+            if (!verifyUpd.ok) {
+              return sendJson(res, 400, {
+                error: 'Could not verify MT5 credentials against existing container.',
+              });
+            }
+            metaapiAccountId = existingId;
           } else {
             return sendJson(res, 400, {
-              error: 'Account already exists in MetaAPI but could not be retrieved.',
+              error: 'Account already exists in MetaAPI under a different broker server.',
             });
           }
         } else {
@@ -362,15 +454,13 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         }
       } else {
         const resolvedId = regData?.id || regData?._id || regData?.accountId;
-        if (!resolvedId || typeof resolvedId !== 'string') {
+        if (!resolvedId || !isValidMetaApiId(resolvedId)) {
           console.error('MetaAPI unexpected createAccount body:', regRes.status, regData);
           return sendJson(res, 502, {
-            error:
-              regData?.message ||
-              `MetaAPI returned an unexpected response (HTTP ${regRes.status}). Please try again.`,
+            error: `MetaAPI returned an unexpected response (HTTP ${regRes.status}). Please try again.`,
           });
         }
-        metaapiAccountId = resolvedId;
+        metaapiAccountId = resolvedId.trim();
       }
     }
 
@@ -379,11 +469,14 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     let isConnected = true;
     let warningMsg = '';
 
-    if (metaapiAccountId) {
-      const deployRes = await fetch(`${METAAPI_PROVISIONING_BASE}/${metaapiAccountId}/deploy`, {
-        method: 'POST',
-        headers: { 'auth-token': metaApiToken },
-      });
+    if (metaapiAccountId && isValidMetaApiId(metaapiAccountId)) {
+      const deployRes = await fetch(
+        `${METAAPI_PROVISIONING_BASE}/${encodeURIComponent(metaapiAccountId)}/deploy`,
+        {
+          method: 'POST',
+          headers: { 'auth-token': metaApiToken },
+        }
+      );
 
       if (!deployRes.ok && deployRes.status !== 204) {
         const deployErr = await deployRes.json().catch(() => ({}));
@@ -404,7 +497,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       }
     }
 
-    // 4. Persist using valid mt5_accounts columns only
+    // 4. Persist using valid mt5_accounts columns only (always scoped to auth.user.id)
     const accountPayload = {
       user_id: auth.user.id,
       account_number: accountNumber,
@@ -428,7 +521,8 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       const { error: updErr } = await dbClient
         .from('mt5_accounts')
         .update(accountPayload as any)
-        .eq('id', existingRows[0].id);
+        .eq('id', existingRows[0].id)
+        .eq('user_id', auth.user.id);
       if (updErr) console.warn('Could not update mt5_accounts:', updErr);
     } else {
       const { error: insErr } = await dbClient
@@ -447,7 +541,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   } catch (err: any) {
     console.error('MetaAPI handler error:', err);
     return sendJson(res, 500, {
-      error: err?.message || 'Internal server error during MT5 account connection.',
+      error: 'Internal server error during MT5 account connection.',
     });
   }
 }

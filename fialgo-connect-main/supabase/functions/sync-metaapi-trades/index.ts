@@ -33,7 +33,13 @@ serve(async (req) => {
     let scopedUserId: string | null = null
     const authHeader = req.headers.get('Authorization')
     const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
-    const isServiceCaller = Boolean(serviceKey && token && token === serviceKey)
+    const isEqualConstTime = (a: string, b: string) => {
+      if (!a || !b || a.length !== b.length) return false;
+      let diff = 0;
+      for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+      return diff === 0;
+    };
+    const isServiceCaller = isEqualConstTime(token, serviceKey);
 
     if (!isServiceCaller) {
       if (!token) {

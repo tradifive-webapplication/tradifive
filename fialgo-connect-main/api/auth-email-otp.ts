@@ -18,7 +18,22 @@ import {
 
 const OTP_TTL_MS = 15 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 30 * 1000;
+const FORGOT_COOLDOWN_MS = 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
+const otpRateLimits = new Map<string, { count: number; resetAt: number }>();
+const forgotCooldowns = new Map<string, number>();
+
+function checkRateLimit(bucket: string, limit: number, windowMs: number): boolean {
+  const now = Date.now();
+  const entry = otpRateLimits.get(bucket);
+  if (!entry || entry.resetAt <= now) {
+    otpRateLimits.set(bucket, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= limit) return false;
+  entry.count += 1;
+  return true;
+}
 
 function sanitizeText(input: unknown, maxLen = 120): string {
   if (typeof input !== 'string') return '';
@@ -61,6 +76,18 @@ function constantTimeHexEqual(a: string, b: string): boolean {
 }
 
 function resolveSafeRedirectOrigin(req: any, provided?: string): string {
+  if (process.env.VERCEL_ENV === 'production') {
+    const prodCandidate = provided || req?.headers?.origin || '';
+    try {
+      const origin = new URL(prodCandidate).origin;
+      if (origin === 'https://www.tradifive.in' || origin === 'https://tradifive.in') {
+        return origin;
+      }
+    } catch {
+      // ignore
+    }
+    return 'https://www.tradifive.in';
+  }
   const candidates = [provided, req?.headers?.origin].filter(Boolean) as string[];
   for (const candidate of candidates) {
     try {
@@ -203,9 +230,11 @@ async function dispatchOtpEmail(params: {
   const existingMeta = (user.app_metadata || {}) as Record<string, any>;
 
   if (enforceCooldown && existingMeta.signup_otp_sent_at) {
+    const prevAttempts = Number(existingMeta.signup_otp_attempts || 0);
+    const requiredCooldown = prevAttempts >= MAX_OTP_ATTEMPTS ? 10 * 60 * 1000 : RESEND_COOLDOWN_MS;
     const elapsed = Date.now() - Number(existingMeta.signup_otp_sent_at);
-    if (elapsed >= 0 && elapsed < RESEND_COOLDOWN_MS) {
-      const waitSec = Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000);
+    if (elapsed >= 0 && elapsed < requiredCooldown) {
+      const waitSec = Math.ceil((requiredCooldown - elapsed) / 1000);
       return {
         emailSent: false,
         provider: 'rate_limit',
@@ -413,6 +442,19 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 400, { error: 'Please enter a valid email address.' });
   }
 
+  const reqIp =
+    String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() ||
+    String(req.headers?.['x-real-ip'] || '') ||
+    'unknown';
+  if (
+    !checkRateLimit(`ip:${reqIp}:${action}`, 25, 15 * 60 * 1000) ||
+    !checkRateLimit(`email:${cleanEmail}:${action}`, 8, 15 * 60 * 1000)
+  ) {
+    return sendJson(res, 429, {
+      error: 'Too many verification attempts. Please wait a few minutes and try again.',
+    });
+  }
+
   try {
     if (action === 'register') {
       const password = typeof body.password === 'string' ? body.password : '';
@@ -436,31 +478,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             error: 'An account with this email already exists. Please sign in instead.',
           });
         }
-
-        const { data: updated, error: updateErr } = await admin.auth.admin.updateUserById(user.id, {
-          password,
-          email_confirm: false,
-          user_metadata: {
-            ...(user.user_metadata || {}),
-            first_name: firstName,
-            last_name: lastName,
-            full_name: fullName,
-            referred_by: referralCode,
-          },
-          app_metadata: {
-            ...(user.app_metadata || {}),
-            provider: 'email',
-            providers: ['email'],
-            signup_otp_verified: false,
-          },
-        });
-
-        if (updateErr || !updated?.user) {
-          return sendJson(res, 400, {
-            error: updateErr?.message || 'Unable to prepare verification for this account.',
-          });
-        }
-        user = updated.user;
+        // Do NOT overwrite password/metadata of an existing unconfirmed registration (prevents pre-hijacking)
       } else {
         const { data: created, error: createErr } = await admin.auth.admin.createUser({
           email: cleanEmail,
@@ -481,7 +499,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
         if (createErr || !created?.user) {
           return sendJson(res, 400, {
-            error: createErr?.message || 'Unable to register account.',
+            error: 'Unable to register account.',
           });
         }
         user = created.user;
@@ -496,13 +514,12 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         email: cleanEmail,
         firstName,
         redirectOrigin,
-        enforceCooldown: false,
+        enforceCooldown: true,
       });
 
-      return sendJson(res, 200, {
+      return sendJson(res, dispatch.status === 429 ? 429 : 200, {
         success: true,
         accountCreated: true,
-        userId: user.id,
         emailSent: dispatch.emailSent,
         provider: dispatch.provider,
         deliveryError: dispatch.deliveryError || null,
@@ -687,6 +704,14 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     }
 
     if (action === 'forgot_password') {
+      const prevForgot = forgotCooldowns.get(cleanEmail) || 0;
+      if (Date.now() - prevForgot < FORGOT_COOLDOWN_MS) {
+        return sendJson(res, 429, {
+          error: 'Please wait a minute before requesting another password reset email.',
+        });
+      }
+      forgotCooldowns.set(cleanEmail, Date.now());
+
       const targetRedirect = `${redirectOrigin}/reset-password`;
       if (getResendApiKey()) {
         const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
@@ -712,7 +737,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         });
 
         if (!sent.ok) {
-          return sendJson(res, 502, { error: sent.error });
+          return sendJson(res, 502, { error: 'Unable to deliver reset email right now.' });
         }
 
         return sendJson(res, 200, { success: true, emailSent: true, provider: 'resend' });
@@ -721,12 +746,10 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       const anonClient = createClient(url, anonKey, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
-      const { error: resetErr } = await anonClient.auth.resetPasswordForEmail(cleanEmail, {
+      await anonClient.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: targetRedirect,
       });
-      if (resetErr) {
-        return sendJson(res, 400, { error: resetErr.message });
-      }
+      // Uniform response prevents email enumeration
       return sendJson(res, 200, { success: true, emailSent: true, provider: 'supabase_builtin' });
     }
 

@@ -21,6 +21,8 @@ export function sanitizeText(input: string): string {
     .trim();
 }
 
+export const escapeHtml = sanitizeText;
+
 /**
  * Strips all HTML tags (for plain text fields).
  */
@@ -57,7 +59,7 @@ export function validatePassword(password: string): string | null {
 }
 
 const TRUSTED_REDIRECT_HOST_REGEX =
-  /^(([a-z0-9-]+\.)?tradifive\.in|fialgo-connect-[a-z0-9-]+(-nikils-projects-[a-z0-9]+)?\.vercel\.app)$/i;
+  /^(([a-z0-9-]+\.)?tradifive\.in|fialgo-connect-[a-z0-9-]+-nikils-projects-[a-z0-9]+\.vercel\.app)$/i;
 
 /**
  * Validates OAuth / deep-link return_to URLs to prevent open redirects and token theft.
@@ -81,8 +83,14 @@ export function sanitizeAuthReturnUrl(rawUrl: string | null | undefined, current
   try {
     const parsed = new URL(trimmed);
     const protocol = parsed.protocol.toLowerCase();
+    const isDev = Boolean(import.meta.env?.DEV);
 
-    if (protocol === "mobileapp:" || protocol === "tradifive:" || protocol === "exp:") {
+    if (protocol === "mobileapp:" || protocol === "tradifive:") {
+      if (parsed.username || parsed.password) return null;
+      return trimmed;
+    }
+
+    if (protocol === "exp:" && isDev) {
       if (parsed.username || parsed.password) return null;
       return trimmed;
     }
@@ -93,7 +101,7 @@ export function sanitizeAuthReturnUrl(rawUrl: string | null | undefined, current
       return null;
     }
 
-    if (protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")) {
+    if (isDev && protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")) {
       return trimmed;
     }
 

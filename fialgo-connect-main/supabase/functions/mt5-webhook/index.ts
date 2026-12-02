@@ -47,57 +47,48 @@ serve(async (req) => {
 
     let user_id = null;
 
-    // Check for standard Authorization: Bearer JWT token first (premium login route)
+    // 1. Check for standard Authorization: Bearer JWT token first
     const authHeader = req.headers.get('Authorization');
     if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.replace('Bearer ', '');
+      const token = authHeader.replace('Bearer ', '').trim();
       const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
       if (!userError && user) {
         user_id = user.id;
-        console.log("Authenticated successfully via standard Supabase JWT for user_id:", user_id);
       }
     }
 
-    // Fallback: Verify via activation_key or account_number in payload
-    if (!user_id && (activation_key || account_number)) {
-      if (activation_key) {
-        // Resolve the user_id by looking up the activation key in public.profiles table
-        const { data: profileData } = await supabaseAdmin
-          .from('profiles')
-          .select('id')
-          .eq('activation_key', activation_key)
-          .maybeSingle();
-
-        if (profileData) {
-          user_id = profileData.id;
-        } else {
-          // Fallback: Query the mt5_accounts table to verify the activation key
-          const { data: accountData } = await supabaseAdmin
-            .from('mt5_accounts')
-            .select('user_id')
-            .eq('activation_key', activation_key)
-            .maybeSingle();
-          
-          if (accountData) {
-            user_id = accountData.user_id;
-          }
+    // 2. EA fallback: requires explicit activation_key (minimum 12 chars) — NEVER allow unauthenticated lookup by bare account_number!
+    if (!user_id && activation_key && typeof activation_key === 'string' && activation_key.trim().length >= 12) {
+      const configuredSecret = (Deno.env.get('MT5_WEBHOOK_SECRET') || '').trim();
+      if (configuredSecret) {
+        const incomingSecret = (req.headers.get('x-mt5-webhook-secret') || '').trim();
+        if (incomingSecret.length !== configuredSecret.length || incomingSecret !== configuredSecret) {
+          return new Response(
+            JSON.stringify({ error: 'Unauthorized: Invalid MT5 webhook secret' }),
+            { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
         }
       }
 
-      // If not resolved, check by account_number
-      if (!user_id && account_number) {
-        const cleanAcc = String(account_number).replace(/\D/g, '');
-        const { data: accMatch } = await supabaseAdmin
+      const cleanKey = activation_key.trim();
+      const { data: profileData } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('activation_key', cleanKey)
+        .maybeSingle();
+
+      if (profileData) {
+        user_id = profileData.id;
+      } else {
+        const { data: accountData } = await supabaseAdmin
           .from('mt5_accounts')
           .select('user_id')
-          .or(`account_number.eq.${cleanAcc},account_number.eq.#${cleanAcc}`)
+          .eq('activation_key', cleanKey)
           .maybeSingle();
-        if (accMatch) {
-          user_id = accMatch.user_id;
+        if (accountData) {
+          user_id = accountData.user_id;
         }
       }
-
-      // Never bind unmatched activation keys or account numbers to another user's profile
     }
 
     // Step B: Return 401 if neither authorization method is successful
@@ -149,13 +140,13 @@ serve(async (req) => {
       }
       const { data: tradesList } = await tradesQuery;
 
-      // Fetch 100% real MT5 Expert logs from system_logs
+      // Fetch user-scoped MT5 Expert logs from system_logs
       let expertLogsList: any[] = [];
       try {
         const { data: rawLogs } = await supabaseAdmin
           .from('system_logs')
           .select('*')
-          .eq('source', 'mt5')
+          .eq('source', `mt5:${user_id}`)
           .order('created_at', { ascending: false })
           .limit(30);
 
@@ -181,13 +172,13 @@ serve(async (req) => {
         }
       } catch (e) {}
 
-      // Merge live telemetry cache if available (real margin, margin_free, margin_level, leverage)
+      // Merge user-scoped live telemetry cache only
       if (accountRow) {
         try {
           const { data: liveCache } = await supabaseAdmin
             .from('system_settings')
             .select('value')
-            .eq('id', 'mt5_telemetry_live')
+            .eq('id', `mt5_telemetry_live_${user_id}`)
             .maybeSingle();
           if (liveCache?.value && typeof liveCache.value === 'object') {
             accountRow = { ...accountRow, ...liveCache.value };
@@ -404,13 +395,17 @@ serve(async (req) => {
          });
          await supabaseAdmin.from('trades').upsert(batchPositions, { onConflict: 'ticket' });
 
-         const activeTickets = open_positions.map((p: any) => String(p.ticket));
-         await supabaseAdmin
-           .from('trades')
-           .delete()
-           .eq('user_id', user_id)
-           .is('closed_at', null)
-           .not('ticket', 'in', `(${activeTickets.join(',')})`);
+         const activeTickets = open_positions
+           .map((p: any) => String(p.ticket || '').replace(/[^A-Za-z0-9._-]/g, ''))
+           .filter(Boolean);
+         if (activeTickets.length > 0) {
+           await supabaseAdmin
+             .from('trades')
+             .delete()
+             .eq('user_id', user_id)
+             .is('closed_at', null)
+             .not('ticket', 'in', activeTickets);
+         }
        } else if (open_positions && Array.isArray(open_positions) && open_positions.length === 0) {
          await supabaseAdmin
            .from('trades')
@@ -483,12 +478,12 @@ serve(async (req) => {
               .eq('is_pending', true);
           }
         }
-        // Save real MT5 expert logs to system_logs
+        // Save user-scoped MT5 expert logs to system_logs
         if (expert_logs && Array.isArray(expert_logs) && expert_logs.length > 0) {
           try {
             const logEntries = expert_logs.slice(-15).map((l: any) => ({
               level: 'INFO',
-              source: 'mt5',
+              source: `mt5:${user_id}`,
               message: JSON.stringify({
                 time: l.time,
                 source: l.source,
@@ -501,7 +496,7 @@ serve(async (req) => {
           }
         }
 
-        // Cache live margin, leverage and account metrics
+        // Cache live margin, leverage and account metrics scoped strictly to user_id
         try {
           const liveCacheObj: any = {
             account_number: cleanAcc,
@@ -527,7 +522,7 @@ serve(async (req) => {
           if (total_withdrawals !== null) liveCacheObj.total_withdrawals = total_withdrawals;
 
           await supabaseAdmin.from('system_settings').upsert({
-            id: 'mt5_telemetry_live',
+            id: `mt5_telemetry_live_${user_id}`,
             value: liveCacheObj
           });
         } catch (e_mgn) {
@@ -536,7 +531,7 @@ serve(async (req) => {
 
         if (dbError) {
           console.error('Metrics Sync Error:', dbError);
-          return new Response(JSON.stringify({ error: dbError.message }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+          return new Response(JSON.stringify({ error: 'Failed to update MT5 metrics' }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
         }
         return new Response(JSON.stringify({ 
           success: true, 

@@ -55,8 +55,8 @@ export default function AuthCallback() {
         if (isExpo) {
           window.location.replace(targetUrl);
         } else if (isAndroid) {
-          const queryPart = targetUrl.split('?')[1] || '';
-          const androidIntent = `intent://auth-callback?${queryPart}#Intent;scheme=mobileapp;package=com.tradifive;end`;
+          const safeParams = params.join('&');
+          const androidIntent = `intent://auth-callback${safeParams ? `?${safeParams}` : ''}#Intent;scheme=mobileapp;package=com.tradifive;end`;
           window.location.replace(androidIntent);
           setTimeout(() => { window.location.replace(targetUrl); }, 400);
         } else {
@@ -160,8 +160,19 @@ export default function AuthCallback() {
     if (isExpoTarget) {
       window.location.href = deepLinkTarget;
     } else if (isAndroid) {
-      const queryPart = deepLinkTarget.split('?')[1] || '';
-      const androidIntent = `intent://auth-callback?${queryPart}#Intent;scheme=mobileapp;package=com.tradifive;end`;
+      let safeQuery = '';
+      try {
+        const parsed = new URL(deepLinkTarget);
+        const qp = new URLSearchParams();
+        const c = parsed.searchParams.get('code');
+        const e = parsed.searchParams.get('error');
+        if (c) qp.set('code', c);
+        if (e) qp.set('error', e);
+        safeQuery = qp.toString();
+      } catch {
+        safeQuery = '';
+      }
+      const androidIntent = `intent://auth-callback${safeQuery ? `?${safeQuery}` : ''}#Intent;scheme=mobileapp;package=com.tradifive;end`;
       window.location.href = androidIntent;
       setTimeout(() => {
         window.location.href = deepLinkTarget;

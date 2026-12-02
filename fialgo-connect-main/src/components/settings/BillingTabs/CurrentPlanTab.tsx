@@ -39,26 +39,37 @@ export default function CurrentPlanTab() {
   const applyPlan = async (newPlan: 'starter' | 'pro' | 'elite') => {
     setIsChanging(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
         if (newPlan === 'starter') {
-          const { error } = await supabase.from('profiles').update({
-            subscription_status: 'starter',
-            plan_type: 'starter',
-            is_pro: false,
-            next_billing_at: null,
-          }).eq('id', user.id);
-          if (error) throw error;
+          const res = await fetch('/api/verify-payment', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({ action: 'downgrade', targetPlan: 'starter' }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok || json.success === false) {
+            throw new Error(json.error || 'Failed to switch plan cleanly.');
+          }
         }
-        localStorage.setItem('tradifive_selected_plan', newPlan);
-        localStorage.setItem('tradifive_cached_plan', newPlan);
-        const limits = { starter: 5, pro: 50, elite: 150, institutional: 1000 };
-        const newMax = limits[newPlan] || 5;
-        localStorage.setItem(`tradifive_ai_credits_${user.id}`, String(newMax));
+        // Re-verify authoritative profile plan from Supabase rather than writing unverified local flags
+        const { data: prof } = await supabase
+          .from('profiles')
+          .select('subscription_status, plan_type, ai_credits_max')
+          .eq('id', session.user.id)
+          .maybeSingle();
+        const verifiedPlan = (prof?.subscription_status || prof?.plan_type || newPlan) as 'starter' | 'pro' | 'elite';
+        localStorage.setItem('tradifive_selected_plan', verifiedPlan);
+        localStorage.setItem('tradifive_cached_plan', verifiedPlan);
+        const newMax = Number(prof?.ai_credits_max ?? (verifiedPlan === 'elite' ? 150 : verifiedPlan === 'pro' ? 50 : 5));
+        localStorage.setItem(`tradifive_ai_credits_${session.user.id}`, String(newMax));
         window.dispatchEvent(new Event('tradifive_profile_update'));
+        setActivePlan(verifiedPlan);
+        setSelectedPlan(verifiedPlan);
       }
-      setActivePlan(newPlan);
-      setSelectedPlan(newPlan);
       toast.success(`Plan updated to ${newPlan === 'starter' ? 'Standard (Free)' : newPlan.charAt(0).toUpperCase() + newPlan.slice(1)}!`);
     } catch (err: any) {
       console.error(err);

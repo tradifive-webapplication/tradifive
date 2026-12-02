@@ -96,6 +96,13 @@ describe("MetaAPI connection, Cloud G2 cost controls & Vercel limits", () => {
         cronRes
       );
       expect(cronRes.statusCode).toBe(401);
+
+      const spoofedCronRes = makeMockRes();
+      await syncHandler(
+        { method: "GET", headers: { "x-vercel-cron": "1" }, query: { action: "auto_sleep" } },
+        spoofedCronRes
+      );
+      expect(spoofedCronRes.statusCode).toBe(401);
     } finally {
       if (prevTok === undefined) delete process.env.META_API_TOKEN;
       else process.env.META_API_TOKEN = prevTok;

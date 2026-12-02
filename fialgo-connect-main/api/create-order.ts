@@ -120,7 +120,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     }
 
     return sendJson(res, 500, {
-      error: error?.error?.description || error?.message || 'Failed to create Razorpay order',
+      error: 'Failed to create Razorpay checkout order. Please retry shortly.',
     });
   }
 }

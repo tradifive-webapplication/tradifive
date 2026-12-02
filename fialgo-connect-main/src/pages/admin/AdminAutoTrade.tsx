@@ -152,53 +152,16 @@ const SEED_RECORDS: AutoTradeRecord[] = [];
 const SEED_IB_PROOFS: IbTransferProofRequest[] = [];
 const SEED_LICENSE_PAYMENTS: LicensePaymentRequest[] = [];
 
-// Persistent in-memory & localStorage caches to guarantee instant data display with zero flickering on route changes or app switches
-let globalCachedRecords: AutoTradeRecord[] = [];
-let globalCachedProofs: IbTransferProofRequest[] = [];
-let globalCachedPayments: LicensePaymentRequest[] = [];
-
+// Admin AutoTrade view fetches live authoritative records directly from Supabase (no PII stored in localStorage)
 function getInitialRecords(): AutoTradeRecord[] {
-  if (globalCachedRecords.length > 0) return globalCachedRecords;
-  try {
-    const raw = localStorage.getItem("tradifive_cached_admin_records");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        globalCachedRecords = parsed;
-        return parsed;
-      }
-    }
-  } catch (e) {}
   return [];
 }
 
 function getInitialProofs(): IbTransferProofRequest[] {
-  if (globalCachedProofs.length > 0) return globalCachedProofs;
-  try {
-    const raw = localStorage.getItem("tradifive_cached_ib_proofs");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        globalCachedProofs = parsed;
-        return parsed;
-      }
-    }
-  } catch (e) {}
   return [];
 }
 
 function getInitialPayments(): LicensePaymentRequest[] {
-  if (globalCachedPayments.length > 0) return globalCachedPayments;
-  try {
-    const raw = localStorage.getItem("tradifive_cached_license_payments");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        globalCachedPayments = parsed;
-        return parsed;
-      }
-    }
-  } catch (e) {}
   return [];
 }
 
@@ -246,7 +209,7 @@ export default function AdminAutoTrade() {
   const [paymentRejectReason, setPaymentRejectReason] = useState("");
 
   const loadRecords = async (silent: boolean = false) => {
-    if (!silent && records.length === 0 && globalCachedRecords.length === 0) {
+    if (!silent && records.length === 0) {
       setLoading(true);
     }
     setIsRefreshing(true);
@@ -267,28 +230,9 @@ export default function AdminAutoTrade() {
 
       let proofs: IbTransferProofRequest[] = Array.isArray(proofData?.value) ? proofData.value : [];
 
-      try {
-        const localProofRaw = localStorage.getItem("tradifive_ib_proof_request");
-        if (localProofRaw) {
-          const localProof: IbTransferProofRequest = JSON.parse(localProofRaw);
-          if (localProof && localProof.id) {
-            const existsIndex = proofs.findIndex(p => p.id === localProof.id || p.mt5_account_number === localProof.mt5_account_number);
-            if (existsIndex >= 0) {
-              proofs[existsIndex] = { ...proofs[existsIndex], ...localProof };
-            } else {
-              proofs.unshift(localProof);
-            }
-          }
-        }
-      } catch (e) {}
-
       // Real live proofs only - filter out any leftover demo seeds
       proofs = proofs.filter(p => !p.id.startsWith("req-seed-"));
       setProofRequests(proofs);
-      globalCachedProofs = proofs;
-      try {
-        localStorage.setItem("tradifive_cached_ib_proofs", JSON.stringify(proofs));
-      } catch (e) {}
 
       // 1.9 Fetch Admin Broadcast Message
       try {
@@ -315,29 +259,9 @@ export default function AdminAutoTrade() {
 
       let payments: LicensePaymentRequest[] = Array.isArray(licensePayData?.value) ? licensePayData.value : [];
 
-      // Check localStorage for any payment submitted in current browser
-      try {
-        const localPayRaw = localStorage.getItem("tradifive_payment_request");
-        if (localPayRaw) {
-          const localPay: LicensePaymentRequest = JSON.parse(localPayRaw);
-          if (localPay && localPay.id) {
-            const existsIdx = payments.findIndex(p => p.id === localPay.id || (localPay.utr_number && p.utr_number === localPay.utr_number));
-            if (existsIdx >= 0) {
-              payments[existsIdx] = { ...payments[existsIdx], ...localPay };
-            } else {
-              payments.unshift(localPay);
-            }
-          }
-        }
-      } catch (e) {}
-
       // Real live payments only - filter out any leftover demo seeds
       payments = payments.filter(p => !p.id.startsWith("pay-seed-"));
       setLicensePayments(payments);
-      globalCachedPayments = payments;
-      try {
-        localStorage.setItem("tradifive_cached_license_payments", JSON.stringify(payments));
-      } catch (e) {}
 
       const { data: profiles } = await supabase
         .from("profiles")
@@ -519,10 +443,6 @@ export default function AdminAutoTrade() {
       // Real live records only - filter out any legacy demo seeds
       const combined = liveRecords.filter(r => !r.id.startsWith("rec-at-00"));
       setRecords(combined);
-      globalCachedRecords = combined;
-      try {
-        localStorage.setItem("tradifive_cached_admin_records", JSON.stringify(combined));
-      } catch (e) {}
     } catch (err: any) {
       console.error("Error loading auto trade records:", err);
     } finally {
@@ -620,26 +540,13 @@ export default function AdminAutoTrade() {
     });
   };
 
-  // Cryptographic Key Generator matching Tradifive.mq5 FNV-1a algorithm & TF_SALT
-  const generateTradifiveLicenseKey = (mt5AccountNumber?: string | number, expDays: number = 9999): string => {
-    const salt = "TFv1-Zk39xQ-7mLpA2";
-    const numClean = String(mt5AccountNumber || "4820194").replace(/\D/g, "");
-    const login = BigInt(numClean || "4820194");
-
-    let h = 0xCBF29CE484222325n;
-    const prime = 0x99990001B3n;
-    const mask64 = 0xFFFFFFFFFFFFFFFFn;
-    const str = `${salt}:${login}:${expDays}`;
-    for (let i = 0; i < str.length; i++) {
-      h = ((h ^ BigInt(str.charCodeAt(i))) * prime) & mask64;
-    }
-    h = h ^ (h >> 32n);
-    const chk = h & 0xFFFFFFFFFFn;
-
-    const lgHex = login.toString(16).toUpperCase().padStart(8, "0");
-    const expHex = expDays.toString(16).toUpperCase().padStart(4, "0");
-    const chkHex = chk.toString(16).toUpperCase().padStart(10, "0");
-    return `TF-${lgHex}-${expHex}-${chkHex}`;
+  // Generate a high-entropy CSPRNG EA activation token (verified online via mt5-webhook; signing salt never stored client-side)
+  const generateTradifiveLicenseKey = (mt5AccountNumber?: string | number, _expDays: number = 9999): string => {
+    const clean = String(mt5AccountNumber || "").replace(/\D/g, "").slice(-6) || "000000";
+    const rnd = new Uint8Array(12);
+    crypto.getRandomValues(rnd);
+    const hex = Array.from(rnd).map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join("");
+    return `TF-${clean}-${hex.slice(0, 8)}-${hex.slice(8, 16)}`;
   };
 
   // Approve ₹9,999 Setup Payment & Issue License Key
@@ -912,15 +819,8 @@ Thank you for trading with TradiFive & FiAlgo V1!`;
         }
       }
 
-      // Also update local state & persistent cache
-      setRecords(prev => {
-        const next = prev.map(r => r.id === updatedRecord.id ? updatedRecord : r);
-        globalCachedRecords = next;
-        try {
-          localStorage.setItem("tradifive_cached_admin_records", JSON.stringify(next));
-        } catch (e) {}
-        return next;
-      });
+      // Update local React state only
+      setRecords(prev => prev.map(r => r.id === updatedRecord.id ? updatedRecord : r));
       if (selectedRecord?.id === updatedRecord.id) {
         setSelectedRecord(updatedRecord);
       }

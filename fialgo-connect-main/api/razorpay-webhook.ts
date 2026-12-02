@@ -13,17 +13,27 @@ export const config = {
   },
 };
 
+const MAX_WEBHOOK_BYTES = 1024 * 1024;
+const processedWebhookEvents = new Set<string>();
+
 async function readRawBody(req: any): Promise<string> {
   if (typeof req.body === 'string') return req.body;
   if (Buffer.isBuffer(req.body)) return req.body.toString('utf8');
-  if (req.body && typeof req.body === 'object') return JSON.stringify(req.body);
+  if (req.rawBody && Buffer.isBuffer(req.rawBody)) return req.rawBody.toString('utf8');
 
   return await new Promise((resolve, reject) => {
-    let data = '';
+    const chunks: Buffer[] = [];
+    let total = 0;
     req.on('data', (chunk: any) => {
-      data += chunk;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+      total += buf.length;
+      if (total > MAX_WEBHOOK_BYTES) {
+        reject(new Error('Webhook payload exceeded maximum allowed size'));
+        return;
+      }
+      chunks.push(buf);
     });
-    req.on('end', () => resolve(data));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
 }
@@ -61,6 +71,18 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     }
 
     const event = JSON.parse(rawBody || '{}');
+    const eventId = String(req.headers?.['x-razorpay-event-id'] || '').trim();
+    if (eventId) {
+      if (processedWebhookEvents.has(eventId)) {
+        return sendJson(res, 200, { received: true, deduplicated: true });
+      }
+      processedWebhookEvents.add(eventId);
+      if (processedWebhookEvents.size > 5000) {
+        const oldest = processedWebhookEvents.values().next().value;
+        if (oldest) processedWebhookEvents.delete(oldest);
+      }
+    }
+
     const { admin, hasServiceRole } = getSupabaseClients();
     if (!admin || !hasServiceRole) {
       return sendJson(res, 500, { error: 'SUPABASE_SERVICE_ROLE_KEY not configured for webhooks' });
@@ -73,11 +95,27 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       const orderId = payment?.order_id || orderEntity?.id;
       const paymentId = payment?.id;
 
-      let notes = (orderEntity?.notes || payment?.notes || {}) as Record<string, string>;
-      if ((!notes?.userId || !notes?.kind) && orderId && key_id && key_secret) {
+      if (!orderId || !paymentId) {
+        return sendJson(res, 400, { error: 'Webhook missing order_id or payment_id' });
+      }
+
+      // Never trust client-supplied payment.notes: always resolve authoritative order notes
+      let authoritativeOrder = orderEntity?.notes?.userId ? orderEntity : null;
+      if (!authoritativeOrder) {
+        if (!key_id || !key_secret) {
+          return sendJson(res, 500, { error: 'Razorpay credentials missing to verify order notes' });
+        }
         const rzp = new Razorpay({ key_id, key_secret });
-        const fetchedOrder = await rzp.orders.fetch(orderId);
-        notes = (fetchedOrder?.notes || {}) as Record<string, string>;
+        authoritativeOrder = await rzp.orders.fetch(orderId);
+      }
+
+      const notes = (authoritativeOrder?.notes || {}) as Record<string, string>;
+      if (
+        payment?.amount &&
+        authoritativeOrder?.amount &&
+        Number(payment.amount) !== Number(authoritativeOrder.amount)
+      ) {
+        return sendJson(res, 400, { error: 'Payment amount mismatch against authoritative order' });
       }
 
       if (notes?.userId && paymentId && orderId) {
@@ -86,7 +124,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           userId: notes.userId,
           paymentId,
           orderId,
-          amountInr: Math.round(Number(payment?.amount || orderEntity?.amount || 0) / 100),
+          amountInr: Math.round(Number(payment?.amount || authoritativeOrder?.amount || 0) / 100),
           notes,
         });
       }
@@ -96,7 +134,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       if (paymentId) {
         const { data: inv } = await admin
           .from('billing_history')
-          .select('id, user_id')
+          .select('id, user_id, created_at')
           .eq('stripe_payment_id', paymentId)
           .maybeSingle();
 
@@ -106,15 +144,34 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             .update({ status: 'refunded' })
             .eq('id', inv.id);
 
-          await admin
-            .from('profiles')
-            .update({
-              subscription_status: 'starter',
-              plan_type: 'starter',
-              is_pro: false,
-              next_billing_at: null,
-            })
-            .eq('id', inv.user_id);
+          const { data: newerPaid } = await admin
+            .from('billing_history')
+            .select('id, period_end')
+            .eq('user_id', inv.user_id)
+            .eq('status', 'paid')
+            .gt('created_at', inv.created_at)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          const hasActiveNewer =
+            newerPaid &&
+            (!(newerPaid as any).period_end ||
+              new Date((newerPaid as any).period_end).getTime() > Date.now());
+
+          if (!hasActiveNewer) {
+            await admin
+              .from('profiles')
+              .update({
+                subscription_status: 'starter',
+                plan_type: 'starter',
+                is_pro: false,
+                next_billing_at: null,
+                ai_credits_max: 5,
+                ai_credits_remaining: 5,
+              })
+              .eq('id', inv.user_id);
+          }
         }
       }
     }
@@ -122,6 +179,6 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     return sendJson(res, 200, { received: true });
   } catch (err: any) {
     console.error('Razorpay webhook error:', err);
-    return sendJson(res, 500, { error: err?.message || 'Webhook processing error' });
+    return sendJson(res, 500, { error: 'Webhook processing error' });
   }
 }

@@ -57,7 +57,7 @@ export default function BrokerAuth() {
               apiKey: `live_${Math.random().toString(36).substring(2, 15)}`,
               apiSecret: `sec_${Math.random().toString(36).substring(2, 15)}`
             }
-          }, '*'); // In production, restrict origin instead of '*'
+          }, window.location.origin);
           
           window.close(); // Close the popup
         }

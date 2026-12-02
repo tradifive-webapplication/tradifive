@@ -1,23 +1,36 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const ALLOWED_ORIGINS = [
+  "https://www.tradifive.in",
+  "https://tradifive.in",
+  "https://fialgo-connect-main.vercel.app",
+];
 
-// Generate a random temporary password
-function generateTempPassword(length = 12) {
-  const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+";
+function getCorsHeaders(req: Request) {
+  const origin = req.headers.get("origin") || "";
+  const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+  return {
+    "Access-Control-Allow-Origin": allowed,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  };
+}
+
+// Generate a cryptographically strong temporary password
+function generateTempPassword(length = 16) {
+  const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*_-+=";
+  const randomValues = new Uint32Array(length);
+  crypto.getRandomValues(randomValues);
   let password = "";
-  for (let i = 0, n = charset.length; i < length; ++i) {
-    password += charset.charAt(Math.floor(Math.random() * n));
+  for (let i = 0; i < length; ++i) {
+    password += charset.charAt(randomValues[i] % charset.length);
   }
   return password;
 }
 
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -38,7 +51,7 @@ serve(async (req) => {
 
     // 1. Authenticate the requesting admin from the JWT
     const authHeader = req.headers.get("Authorization") ?? "";
-    const token = authHeader.replace("Bearer ", "");
+    const token = authHeader.replace("Bearer ", "").trim();
     const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
 
     if (userError || !user) {
@@ -48,14 +61,19 @@ serve(async (req) => {
       });
     }
 
-    // Verify the caller is an HR Manager or CEO by checking admin_profiles
+    // Verify caller is an active HR Manager, CEO, or Super Admin
     const { data: adminProfile, error: profileError } = await supabaseAdmin
       .from("admin_profiles")
-      .select("role")
+      .select("role, is_active")
       .eq("id", user.id)
-      .single();
+      .maybeSingle();
 
-    if (profileError || !adminProfile || !['ceo', 'hr_manager', 'super_admin'].includes(adminProfile.role)) {
+    if (
+      profileError ||
+      !adminProfile ||
+      adminProfile.is_active === false ||
+      !['ceo', 'hr_manager', 'super_admin'].includes(adminProfile.role)
+    ) {
       return new Response(JSON.stringify({ error: "Forbidden: Insufficient HR/Admin privileges" }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -73,39 +91,20 @@ serve(async (req) => {
       });
     }
 
-    const tempPassword = generateTempPassword();
-
-    // 3. Create the user in auth.users
-    const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
-      email: email,
-      password: tempPassword,
-      email_confirm: true,
-      user_metadata: {
-        full_name: full_name,
-        department: department,
-        invite_code: "TRADIFIVE_STAFF_2026",
-        needs_password_change: true,
-      },
-    });
-
-    if (createError) {
-      console.error("Error creating user:", createError);
-      return new Response(JSON.stringify({ error: createError.message }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // 3.5. Smart Role Mapping (Big Tech Hybrid Model)
-    let targetRole = "employee"; // Default for Staff/Team Lead
-
+    // 3. Smart Role Mapping — strictly enforce hierarchy (hr_manager CANNOT create ceo/super_admin!)
+    let targetRole = "employee";
     const level = role_level?.toLowerCase();
     const dept = department?.toLowerCase();
 
     if (level === "ceo") {
+      if (!['ceo', 'super_admin'].includes(adminProfile.role)) {
+        return new Response(JSON.stringify({ error: "Forbidden: Only CEO/Super Admin can provision CEO accounts" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
       targetRole = "ceo";
     } else {
-      // Map department to corresponding access role, regardless of hierarchy level
       if (dept === "technology") targetRole = "technical_lead";
       else if (dept === "operations" || dept === "ops") targetRole = "operations_executive";
       else if (dept === "trading & risk" || dept === "risk") targetRole = "risk_executive";
@@ -116,22 +115,61 @@ serve(async (req) => {
       else if (dept === "sales") targetRole = "sales_executive";
     }
 
-    // Forcefully ensure the profile exists and has the smartly calculated role
-    // This bypasses any issues with outdated database triggers
-    await supabaseAdmin.from("admin_profiles").upsert({
-      id: newUser.user.id,
-      email: email,
-      full_name: full_name,
-      role: targetRole
+    if (
+      ['ceo', 'super_admin', 'hr_manager', 'finance_executive'].includes(targetRole) &&
+      !['ceo', 'super_admin'].includes(adminProfile.role)
+    ) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: Only CEO/Super Admin can provision executive/HR/finance roles" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const tempPassword = generateTempPassword();
+
+    // 4. Create the user in auth.users
+    const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
+      email: String(email).trim().toLowerCase(),
+      password: tempPassword,
+      email_confirm: true,
+      user_metadata: {
+        full_name: String(full_name).trim(),
+        department: String(department || '').trim(),
+        needs_password_change: true,
+      },
     });
 
-    // 4. Return success with the temporary credentials
+    if (createError || !newUser?.user) {
+      console.error("Error creating user:", createError);
+      return new Response(JSON.stringify({ error: "Failed to provision user account" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { error: upsertErr } = await supabaseAdmin.from("admin_profiles").upsert({
+      id: newUser.user.id,
+      email: String(email).trim().toLowerCase(),
+      full_name: String(full_name).trim(),
+      role: targetRole,
+      is_active: true,
+    });
+
+    if (upsertErr) {
+      console.error("admin_profiles upsert failed:", upsertErr);
+      return new Response(JSON.stringify({ error: "Failed to assign admin profile role" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     return new Response(
       JSON.stringify({
         success: true,
-        email: email,
+        email: String(email).trim().toLowerCase(),
         tempPassword: tempPassword,
-        userId: newUser.user.id
+        userId: newUser.user.id,
+        role: targetRole,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );

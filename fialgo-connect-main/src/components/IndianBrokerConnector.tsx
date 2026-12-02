@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { 
   ArrowRight,
@@ -20,6 +20,7 @@ export const IndianBrokerConnector: React.FC<IndianBrokerConnectorProps> = ({ br
   const [success, setSuccess] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [connectedClientId, setConnectedClientId] = useState('');
+  const authPopupRef = useRef<Window | null>(null);
 
   const brokerName = brokerId === 'dhan' ? 'Dhan' : brokerId === 'zerodha' ? 'Zerodha Kite' : brokerId.charAt(0).toUpperCase() + brokerId.slice(1);
 
@@ -39,9 +40,10 @@ export const IndianBrokerConnector: React.FC<IndianBrokerConnectorProps> = ({ br
   };
 
   useEffect(() => {
-    // Listen for the message from the simulated OAuth popup
+    // Strictly verify sender origin & popup source before trusting broker auth payload
     const handleMessage = async (event: MessageEvent) => {
-      // Allow messages from same origin
+      if (event.origin !== window.location.origin) return;
+      if (authPopupRef.current && event.source !== authPopupRef.current) return;
       if (event.data?.type === 'BROKER_AUTH_SUCCESS' && event.data?.payload?.brokerId === brokerId) {
         setLoading(true);
         try {
@@ -106,9 +108,8 @@ export const IndianBrokerConnector: React.FC<IndianBrokerConnectorProps> = ({ br
     const left = window.screen.width / 2 - width / 2;
     const top = window.screen.height / 2 - height / 2;
     
-    // In a real app, this would be the actual broker's OAuth URL
-    window.open(
-      `/broker-auth/${brokerId}`,
+    authPopupRef.current = window.open(
+      `/broker-auth/${encodeURIComponent(brokerId)}`,
       `${brokerName} Auth`,
       `width=${width},height=${height},left=${left},top=${top}`
     );

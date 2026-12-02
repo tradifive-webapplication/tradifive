@@ -7,6 +7,8 @@ import {
   sendJson,
 } from './_paymentCatalog.js';
 
+const publicDeleteRateMap = new Map<string, { count: number; resetAt: number }>();
+
 export default async function handler(req: VercelRequest | any, res: VercelResponse | any) {
   applyCorsHeaders(req, res);
 
@@ -49,7 +51,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       }
       const userId = auth.user.id;
 
-      await Promise.allSettled([
+      const cleanupResults = await Promise.allSettled([
         admin.from('social_follows').delete().or(`follower_id.eq.${userId},following_id.eq.${userId}`),
         admin.from('social_follow_requests').delete().or(`requester_id.eq.${userId},target_id.eq.${userId}`),
         admin.from('dm_conversations').delete().or(`user1_id.eq.${userId},user2_id.eq.${userId}`),
@@ -77,10 +79,15 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         admin.from('profiles').delete().eq('id', userId),
       ]);
 
+      const rejected = cleanupResults.filter((r) => r.status === 'rejected');
+      if (rejected.length > 0) {
+        console.warn('[delete-account] Some workspace cleanup queries rejected:', rejected.length);
+      }
+
       const { error: delAuthErr } = await admin.auth.admin.deleteUser(userId);
       if (delAuthErr) {
         return sendJson(res, 500, {
-          error: delAuthErr.message || 'Failed to delete authentication record.',
+          error: 'Failed to delete authentication record.',
         });
       }
 
@@ -91,12 +98,27 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       });
     }
 
-    // Path 2: Unauthenticated public Data Safety portal submission
-    const cleanEmail = String(body?.email || '').trim().toLowerCase();
-    const confirmText = String(body?.confirm || '').trim().toUpperCase();
-    const reason = String(body?.reason || '').trim();
+    // Path 2: Unauthenticated public Data Safety portal submission (IP rate-limited)
+    const clientIp =
+      String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() ||
+      String(req.headers?.['x-real-ip'] || '') ||
+      'unknown';
+    const now = Date.now();
+    const rate = publicDeleteRateMap.get(clientIp);
+    if (rate && rate.resetAt > now) {
+      if (rate.count >= 3) {
+        return sendJson(res, 429, { error: 'Too many deletion requests. Please wait before retrying.' });
+      }
+      rate.count += 1;
+    } else {
+      publicDeleteRateMap.set(clientIp, { count: 1, resetAt: now + 60 * 60 * 1000 });
+    }
 
-    if (!cleanEmail || !cleanEmail.includes('@')) {
+    const cleanEmail = String(body?.email || '').trim().toLowerCase().slice(0, 254);
+    const confirmText = String(body?.confirm || '').trim().toUpperCase();
+    const reason = String(body?.reason || '').trim().slice(0, 500);
+
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return sendJson(res, 400, { error: 'Please provide a valid registered email address.' });
     }
     if (confirmText !== 'DELETE') {
@@ -120,7 +142,8 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         priority: 'high',
       });
       if (ticketErr) {
-        return sendJson(res, 500, { error: ticketErr.message });
+        console.error('[delete-account] support_tickets insert failed:', ticketErr.message);
+        return sendJson(res, 500, { error: 'Unable to submit deletion request right now.' });
       }
     } else {
       // Fall back to compliant moderation_flags schema when email isn't linked to a profile row
@@ -132,7 +155,8 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         status: 'pending',
       });
       if (flagErr) {
-        return sendJson(res, 500, { error: flagErr.message });
+        console.error('[delete-account] moderation_flags insert failed:', flagErr.message);
+        return sendJson(res, 500, { error: 'Unable to submit deletion request right now.' });
       }
     }
 
@@ -143,6 +167,6 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     });
   } catch (err: any) {
     console.error('Delete account endpoint error:', err);
-    return sendJson(res, 500, { error: err?.message || 'Internal server error' });
+    return sendJson(res, 500, { error: 'Internal server error' });
   }
 }

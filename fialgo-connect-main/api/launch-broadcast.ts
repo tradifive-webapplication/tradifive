@@ -13,8 +13,22 @@ import {
   wrapBrandedEmailHtml,
 } from './_emailHelper.js';
 
-const ADMIN_ROLES = new Set(['super_admin', 'support_agent', 'finance_admin']);
+const ADMIN_ROLES = new Set(['super_admin', 'ceo', 'admin']);
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+let lastBroadcastSentAt = 0;
+
+function sanitizeHttpUrl(rawUrl: string): string {
+  const candidate = String(rawUrl || '').trim();
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // fallback
+  }
+  return 'https://www.tradifive.in/signup';
+}
 
 interface RecipientEntry {
   email: string;
@@ -168,7 +182,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   const headline = String(body.headline || '').trim().slice(0, 140);
   const messageBody = String(body.messageBody || '').trim().slice(0, 5000);
   const ctaLabel = String(body.ctaLabel || 'Open TradiFive').trim().slice(0, 60);
-  const ctaUrl = String(body.ctaUrl || 'https://www.tradifive.in/signup').trim().slice(0, 300);
+  const ctaUrl = sanitizeHttpUrl(String(body.ctaUrl || 'https://www.tradifive.in/signup').slice(0, 300));
 
   if (!subject || !headline || !messageBody) {
     return sendJson(res, 400, {
@@ -209,6 +223,10 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     if (body.confirmSend !== true) {
       return sendJson(res, 400, { error: 'Explicit broadcast confirmation required.' });
     }
+    if (Date.now() - lastBroadcastSentAt < 60_000) {
+      return sendJson(res, 429, { error: 'Please wait 60 seconds between launch broadcast sends.' });
+    }
+    lastBroadcastSentAt = Date.now();
 
     const audience = ['all', 'waitlist', 'users', 'custom'].includes(body.audience)
       ? body.audience

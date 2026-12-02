@@ -1,11 +1,30 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const ALLOWED_ORIGINS = [
+  "https://www.tradifive.in",
+  "https://tradifive.in",
+  "https://fialgo-connect-main.vercel.app",
+];
+
+function getCorsHeaders(req: Request) {
+  const origin = req.headers.get("origin") || "";
+  const allowed = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+  return {
+    "Access-Control-Allow-Origin": allowed,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  };
+}
+
+function escapeHtml(raw: string): string {
+  return String(raw || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 // ─────────────────────────────────────────────
 // HTML email template — premium "New sign-in" email
@@ -21,7 +40,13 @@ function buildLoginEmailHtml(opts: {
   method: string;
   securityUrl: string;
 }) {
-  const { name, email, time, device, browser, ip, method, securityUrl } = opts;
+  const name = escapeHtml(opts.name);
+  const time = escapeHtml(opts.time);
+  const device = escapeHtml(opts.device);
+  const browser = escapeHtml(opts.browser);
+  const ip = escapeHtml(opts.ip);
+  const method = escapeHtml(opts.method);
+  const securityUrl = opts.securityUrl;
 
   return `
 <!DOCTYPE html>
@@ -198,6 +223,7 @@ function parseUserAgent(ua: string): { device: string; browser: string } {
 // Edge Function entry point
 // ─────────────────────────────────────────────
 serve(async (req) => {
+  const corsHeaders = getCorsHeaders(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }

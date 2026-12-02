@@ -13,7 +13,16 @@ export const GEMINI_FALLBACK_MODELS = [
   'gemini-flash-latest',
 ] as const;
 
-export function resolvePlanCap(rawPlan?: string | null): { plan: CoachPlanTier; cap: number } {
+export function resolvePlanCap(
+  rawPlan?: string | null,
+  nextBillingAt?: string | null
+): { plan: CoachPlanTier; cap: number } {
+  if (nextBillingAt) {
+    const expMs = new Date(nextBillingAt).getTime();
+    if (!Number.isNaN(expMs) && expMs <= Date.now()) {
+      return { plan: 'starter', cap: 5 };
+    }
+  }
   const normalized = (rawPlan || 'starter').toLowerCase().trim();
   if (normalized === 'elite' || normalized === 'advanced' || normalized === 'institutional') {
     return { plan: 'elite', cap: 150 };
@@ -63,11 +72,14 @@ export async function checkAndSyncDailyCredits(
   if (adminClient && hasServiceRole) {
     const { data: profile } = await adminClient
       .from('profiles')
-      .select('subscription_status, plan_type, ai_credits_remaining, ai_credits_max, ai_credits_last_reset')
+      .select('subscription_status, plan_type, next_billing_at, ai_credits_remaining, ai_credits_max, ai_credits_last_reset')
       .eq('id', userId)
       .maybeSingle();
 
-    const resolved = resolvePlanCap(profile?.plan_type || profile?.subscription_status);
+    const resolved = resolvePlanCap(
+      profile?.plan_type || profile?.subscription_status,
+      profile?.next_billing_at
+    );
     planTier = resolved.plan;
     const planCap = resolved.cap;
     const todayIST = getTodayISTDate();
@@ -187,4 +199,122 @@ export async function deductDailyAiCredit(
   }
 
   return Math.max(0, currentRemaining - 1);
+}
+
+/**
+ * Atomically reserves 1 AI Coach credit BEFORE invoking the LLM to prevent
+ * concurrent TOCTOU race conditions across parallel requests.
+ */
+export async function reserveDailyAiCredit(
+  userId: string,
+  adminClient: any,
+  hasServiceRole: boolean,
+  userToken?: string
+): Promise<DailyCreditCheckResult> {
+  const preCheck = await checkAndSyncDailyCredits(
+    userId,
+    adminClient,
+    hasServiceRole,
+    userToken
+  );
+  if (!preCheck.allowed) {
+    return preCheck;
+  }
+
+  const client = hasServiceRole && adminClient ? adminClient : getScopedUserClient(userToken) || adminClient;
+  if (!client) {
+    return {
+      allowed: false,
+      planTier: preCheck.planTier,
+      currentRemaining: 0,
+      effectiveMax: preCheck.effectiveMax,
+      outOfCreditsMessage: 'Unable to verify AI credit balance right now.',
+    };
+  }
+
+  const { data: rpcData, error: rpcErr } = await client.rpc('consume_ai_credit', { p_user_id: userId });
+  if (!rpcErr && rpcData && typeof rpcData.success === 'boolean') {
+    if (!rpcData.success) {
+      return {
+        allowed: false,
+        planTier: preCheck.planTier,
+        currentRemaining: 0,
+        effectiveMax: preCheck.effectiveMax,
+        outOfCreditsMessage:
+          preCheck.outOfCreditsMessage ||
+          'You have used all your AI Coach credits for today. Credits reset at 00:00 IST.',
+      };
+    }
+    return {
+      allowed: true,
+      planTier: preCheck.planTier,
+      currentRemaining: Number(rpcData.credits_remaining ?? Math.max(0, preCheck.currentRemaining - 1)),
+      effectiveMax: preCheck.effectiveMax,
+    };
+  }
+
+  // Fallback atomic optimistic-lock update when RPC isn't available
+  if (hasServiceRole && adminClient) {
+    const expected = preCheck.currentRemaining;
+    if (expected <= 0) {
+      return { ...preCheck, allowed: false, currentRemaining: 0 };
+    }
+    const { data: updatedRow, error: updErr } = await adminClient
+      .from('profiles')
+      .update({
+        ai_credits_remaining: expected - 1,
+        ai_credits_last_reset: getTodayISTDate(),
+      })
+      .eq('id', userId)
+      .eq('ai_credits_remaining', expected)
+      .gt('ai_credits_remaining', 0)
+      .select('ai_credits_remaining')
+      .maybeSingle();
+
+    if (updErr || !updatedRow) {
+      return {
+        allowed: false,
+        planTier: preCheck.planTier,
+        currentRemaining: 0,
+        effectiveMax: preCheck.effectiveMax,
+        outOfCreditsMessage:
+          'Concurrent AI request consumed your remaining daily credit. Please upgrade or wait until 00:00 IST.',
+      };
+    }
+    return {
+      allowed: true,
+      planTier: preCheck.planTier,
+      currentRemaining: Number((updatedRow as any).ai_credits_remaining ?? expected - 1),
+      effectiveMax: preCheck.effectiveMax,
+    };
+  }
+
+  return preCheck;
+}
+
+/**
+ * Refunds 1 credit if the AI provider failed across all fallback models and produced no response.
+ */
+export async function refundDailyAiCredit(
+  userId: string,
+  adminClient: any,
+  hasServiceRole: boolean
+): Promise<void> {
+  if (!adminClient || !hasServiceRole) return;
+  try {
+    const { data: prof } = await adminClient
+      .from('profiles')
+      .select('ai_credits_remaining, ai_credits_max')
+      .eq('id', userId)
+      .maybeSingle();
+    if (!prof) return;
+    const rem = Math.max(0, Number((prof as any).ai_credits_remaining ?? 0));
+    const max = Math.max(5, Number((prof as any).ai_credits_max ?? 5));
+    await adminClient
+      .from('profiles')
+      .update({ ai_credits_remaining: Math.min(max, rem + 1) })
+      .eq('id', userId);
+  } catch {
+    // Non-fatal
+  }
 }

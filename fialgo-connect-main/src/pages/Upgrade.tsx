@@ -32,21 +32,23 @@ export default function Upgrade() {
   const handleDowngradeToStarter = async () => {
     setProcessingPlan('starter');
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { error } = await supabase
-          .from('profiles')
-          .update({
-            subscription_status: 'starter',
-            plan_type: 'starter',
-            is_pro: false,
-            next_billing_at: null,
-          })
-          .eq('id', user.id);
-        if (error) throw error;
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        const res = await fetch('/api/verify-payment', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ action: 'downgrade', targetPlan: 'starter' }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+          throw new Error(json.error || 'Failed to switch plan cleanly.');
+        }
         localStorage.setItem('tradifive_selected_plan', 'starter');
         localStorage.setItem('tradifive_cached_plan', 'starter');
-        localStorage.setItem(`tradifive_ai_credits_${user.id}`, '5');
+        localStorage.setItem(`tradifive_ai_credits_${session.user.id}`, '5');
         window.dispatchEvent(new Event('tradifive_profile_update'));
       }
       setSubscription('starter' as any, 'demo');

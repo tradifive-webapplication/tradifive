@@ -131,7 +131,13 @@ serve(async (req) => {
 
     const authHeader = req.headers.get('Authorization') ?? '';
     const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const isServiceCaller = Boolean(serviceKey && bearerToken && bearerToken === serviceKey);
+    const isEqualConstTime = (a: string, b: string) => {
+      if (!a || !b || a.length !== b.length) return false;
+      let diff = 0;
+      for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+      return diff === 0;
+    };
+    const isServiceCaller = isEqualConstTime(bearerToken, serviceKey);
     let authUserId: string | null = null;
 
     if (!isServiceCaller) {
@@ -166,7 +172,7 @@ serve(async (req) => {
       const dhanClientId = body.dhanClientId;
       if (!dhanClientId) throw new Error('Missing dhanClientId');
 
-      const res = await fetch(`https://auth.dhan.co/app/generate-consent?client_id=${dhanClientId}`, {
+      const res = await fetch(`https://auth.dhan.co/app/generate-consent?client_id=${encodeURIComponent(String(dhanClientId).trim())}`, {
         method: 'POST',
         headers: {
           'app_id': appId ?? '',
@@ -195,7 +201,7 @@ serve(async (req) => {
       if (!userId) throw new Error('Missing authenticated userId');
 
       // Dhan's endpoint for consuming consent is a GET request to consumeApp-consent
-      const res = await fetch(`https://auth.dhan.co/app/consumeApp-consent?tokenId=${tokenId}`, {
+      const res = await fetch(`https://auth.dhan.co/app/consumeApp-consent?tokenId=${encodeURIComponent(String(tokenId).trim())}`, {
         method: 'GET',
         headers: {
           'app_id': appId ?? '',

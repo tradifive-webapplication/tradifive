@@ -1,24 +1,30 @@
 import { Settlement } from "@/types/settlement";
+import { escapeHtml } from "@/lib/sanitize";
 
 export function generateSettlementInvoiceHtml(settlement: Settlement, userProfile?: any): string {
   const isPaid = settlement.status === "paid" || settlement.status === "approved";
   const statusColor = isPaid ? "#10b981" : settlement.status === "overdue" ? "#ef4444" : "#f59e0b";
   const statusText = isPaid ? "PAID & VERIFIED" : settlement.status === "overdue" ? "PAYMENT OVERDUE" : "PAYMENT PENDING";
 
-  const customerName = userProfile?.display_name || userProfile?.full_name || settlement.user_name || "Valued Trader";
-  const customerEmail = userProfile?.email || settlement.user_email || "trader@tradifive.in";
-  const maskedAccount = settlement.mt5_account_number
-    ? `••••${settlement.mt5_account_number.slice(-4)}`
-    : "••••9980";
-
-  const curr = settlement.currency === "USC" ? "USC " : "₹";
+  const customerName = escapeHtml(userProfile?.display_name || userProfile?.full_name || settlement.user_name || "Valued Trader");
+  const customerEmail = escapeHtml(userProfile?.email || settlement.user_email || "trader@tradifive.in");
+  const maskedAccount = escapeHtml(
+    settlement.mt5_account_number
+      ? `••••${String(settlement.mt5_account_number).slice(-4)}`
+      : "••••9980"
+  );
+  const safeInvoiceNo = escapeHtml(String(settlement.settlement_number || "").replace("SETTLE-", "INV-"));
+  const safeBrokerServer = escapeHtml(settlement.broker_server || "Exness-Real");
+  const safeWeekLabel = escapeHtml(settlement.week_label || "");
+  const safePaymentRef = escapeHtml(settlement.payment_reference || "Pending Online Remittance");
+  const curr = escapeHtml(settlement.currency === "USC" ? "USC " : "₹");
 
   return `
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Settlement Invoice - ${settlement.settlement_number}</title>
+  <title>Settlement Invoice - ${safeInvoiceNo}</title>
   <style>
     @page { size: A4; margin: 15mm; }
     body {
@@ -224,7 +230,7 @@ export function generateSettlementInvoiceHtml(settlement: Settlement, userProfil
     </div>
     <div class="invoice-title">
       <h2>Settlement Receipt</h2>
-      <div class="meta">Invoice #: ${settlement.settlement_number.replace('SETTLE-', 'INV-')}</div>
+      <div class="meta">Invoice #: ${safeInvoiceNo}</div>
       <div class="meta">Date: ${new Date(settlement.created_at).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</div>
       <div class="status-stamp">${statusText}</div>
     </div>
@@ -236,14 +242,14 @@ export function generateSettlementInvoiceHtml(settlement: Settlement, userProfil
       <p class="name">${customerName}</p>
       <p>${customerEmail}</p>
       <p>Terminal Binding: <b>MT5 ${maskedAccount}</b></p>
-      <p>Broker Server: ${settlement.broker_server || 'Exness-Real'}</p>
+      <p>Broker Server: ${safeBrokerServer}</p>
     </div>
     <div class="info-col">
       <h3>Settlement Schedule</h3>
-      <p>Cycle: <b>${settlement.week_label}</b></p>
+      <p>Cycle: <b>${safeWeekLabel}</b></p>
       <p>Period: ${new Date(settlement.period_start).toLocaleDateString()} – ${new Date(settlement.period_end).toLocaleDateString()}</p>
       <p>Payment Due: <b>${new Date(settlement.payment_deadline).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</b></p>
-      <p>Payment Ref: ${settlement.payment_reference || 'Pending Online Remittance'}</p>
+      <p>Payment Ref: ${safePaymentRef}</p>
     </div>
   </div>
 
@@ -335,10 +341,7 @@ export function generateSettlementInvoiceHtml(settlement: Settlement, userProfil
 
   <script>
     window.onload = function() {
-      // Auto open print dialog if opened in standalone window
-      if (window.opener) {
-        window.print();
-      }
+      window.print();
     };
   </script>
 </body>
@@ -348,10 +351,8 @@ export function generateSettlementInvoiceHtml(settlement: Settlement, userProfil
 
 export function downloadSettlementInvoicePdf(settlement: Settlement, userProfile?: any) {
   const html = generateSettlementInvoiceHtml(settlement, userProfile);
-  const printWindow = window.open("", "_blank");
-  if (printWindow) {
-    printWindow.document.open();
-    printWindow.document.write(html);
-    printWindow.document.close();
-  }
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const blobUrl = URL.createObjectURL(blob);
+  window.open(blobUrl, "_blank", "noopener,noreferrer");
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
 }

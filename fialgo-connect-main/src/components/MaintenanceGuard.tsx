@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { SYSTEM_SETTING_IDS } from '../lib/systemSettings';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Wrench, Clock, ShieldCheck, AlertOctagon } from 'lucide-react';
 
@@ -23,7 +24,7 @@ export const MaintenanceGuard: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     const fetchMaintenance = async () => {
-      const { data } = await supabase.from('system_settings').select('*').eq('id', 'maintenance_mode').maybeSingle();
+      const { data } = await supabase.from('system_settings').select('*').eq('id', SYSTEM_SETTING_IDS.maintenance_mode).maybeSingle();
       if (data?.value) {
         setMaint(data.value);
         checkWhitelist(data.value.whitelist);
@@ -40,7 +41,7 @@ export const MaintenanceGuard: React.FC<{ children: React.ReactNode }> = ({ chil
     fetchMaintenance();
 
     const channel = supabase.channel('maint_guard')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'system_settings', filter: 'id=eq.maintenance_mode' }, (payload: any) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'system_settings', filter: `id=eq.${SYSTEM_SETTING_IDS.maintenance_mode}` }, (payload: any) => {
         if (payload.new?.value) {
           setMaint(payload.new.value);
           checkWhitelist(payload.new.value.whitelist);

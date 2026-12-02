@@ -82,18 +82,9 @@ const BROKERS = [
   },
 ];
 
-// ─── HELPER FOR DETERMINISTIC LICENSE KEY GENERATION ────────────
-export function generateTradifiveLicenseKey(accountNumber?: string): string {
-  if (!accountNumber) return "FA-V1-9482-LIVE-KEY";
-  const clean = String(accountNumber).replace(/\D/g, "");
-  if (!clean) return "FA-V1-9482-LIVE-KEY";
-  let hash = 0;
-  for (let i = 0; i < clean.length; i++) {
-    hash = (hash << 5) - hash + clean.charCodeAt(i);
-    hash |= 0;
-  }
-  const hex = Math.abs(hash).toString(16).toUpperCase().padStart(8, "0");
-  return `FA-V1-${hex.slice(0, 4)}-${hex.slice(4, 8)}-MT5`;
+// ─── SERVER-VERIFIED LICENSE PLACEHOLDER ─────────────────────────
+export function generateTradifiveLicenseKey(_accountNumber?: string): string {
+  return "PENDING_SERVER_ISSUANCE";
 }
 
 // ─── HIGH-PRECISION GRAPH SHADE DATA (MATCHING REFERENCE IMAGE) ──

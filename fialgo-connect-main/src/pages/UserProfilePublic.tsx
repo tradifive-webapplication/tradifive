@@ -266,32 +266,35 @@ export default function UserProfilePublic() {
 
       const isParamUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawParam) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanUsername);
 
+      const PUBLIC_PROFILE_COLS =
+        'id, username, display_name, full_name, avatar_url, banner_url, cover_url, bio, location, preferred_market, trading_style, is_pro, is_verified, streak_days, win_rate, total_trades, roi_all_time, avg_rr, xp_level, xp_total, show_portfolio, show_roi, show_streak, show_trades, show_winrate, created_at';
+
       let profileData: any = null;
 
       if (isParamUUID) {
         const targetId = rawParam.includes('-') ? rawParam : cleanUsername;
-        const { data } = await supabase.from('profiles').select('*').eq('id', targetId).maybeSingle();
+        const { data } = await supabase.from('profiles').select(PUBLIC_PROFILE_COLS).eq('id', targetId).maybeSingle();
         if (data) profileData = data;
       }
 
       if (!profileData && cleanUsername) {
         // 1. Case-insensitive lookup by username without @
-        const { data: byUser } = await supabase.from('profiles').select('*').ilike('username', cleanUsername).maybeSingle();
+        const { data: byUser } = await supabase.from('profiles').select(PUBLIC_PROFILE_COLS).ilike('username', cleanUsername).maybeSingle();
         if (byUser) {
           profileData = byUser;
         } else {
           // 2. Lookup by username with @ prefix
-          const { data: byAtUser } = await supabase.from('profiles').select('*').ilike('username', `@${cleanUsername}`).maybeSingle();
+          const { data: byAtUser } = await supabase.from('profiles').select(PUBLIC_PROFILE_COLS).ilike('username', `@${cleanUsername}`).maybeSingle();
           if (byAtUser) {
             profileData = byAtUser;
           } else {
             // 3. Fallback lookup by display_name
-            const { data: byName } = await supabase.from('profiles').select('*').ilike('display_name', cleanUsername).maybeSingle();
+            const { data: byName } = await supabase.from('profiles').select(PUBLIC_PROFILE_COLS).ilike('display_name', cleanUsername).maybeSingle();
             if (byName) {
               profileData = byName;
             } else if (!isParamUUID && rawParam) {
               // 4. Fallback lookup by raw id
-              const { data: byId } = await supabase.from('profiles').select('*').eq('id', rawParam).maybeSingle();
+              const { data: byId } = await supabase.from('profiles').select(PUBLIC_PROFILE_COLS).eq('id', rawParam).maybeSingle();
               if (byId) profileData = byId;
             }
           }

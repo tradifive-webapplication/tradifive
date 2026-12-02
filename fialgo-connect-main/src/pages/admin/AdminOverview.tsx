@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { SYSTEM_SETTING_IDS } from "@/lib/systemSettings";
 import { Users, CreditCard, Wallet, Activity, TrendingUp, TrendingDown, ArrowUpRight, ShieldAlert, Settings, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -44,7 +45,7 @@ export default function AdminOverview() {
       const { data: maintData } = await supabase
         .from('system_settings')
         .select('*')
-        .eq('id', 'maintenance_mode')
+        .eq('id', SYSTEM_SETTING_IDS.maintenance_mode)
         .maybeSingle();
 
       if (maintData?.value) {
@@ -69,7 +70,7 @@ export default function AdminOverview() {
     setMaintMode(updated);
     const { error } = await supabase
       .from('system_settings')
-      .upsert({ id: 'maintenance_mode', value: updated });
+      .upsert({ id: SYSTEM_SETTING_IDS.maintenance_mode, value: updated });
     
     if (error) {
       toast.error("Failed to update maintenance mode");

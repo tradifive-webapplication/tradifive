@@ -50,8 +50,15 @@ serve(async (req) => {
     const webhookSecret = Deno.env.get('META_API_WEBHOOK_SECRET') ?? '';
     const incomingSecret = req.headers.get('x-metaapi-webhook-secret') ?? '';
 
-    const isServiceCaller = Boolean(supabaseServiceRoleKey && bearer && bearer === supabaseServiceRoleKey);
-    const isWebhookSecretMatch = Boolean(webhookSecret && incomingSecret && incomingSecret === webhookSecret);
+    const isEqualConstTime = (a: string, b: string) => {
+      if (!a || !b || a.length !== b.length) return false;
+      let diff = 0;
+      for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+      return diff === 0;
+    };
+
+    const isServiceCaller = isEqualConstTime(bearer, supabaseServiceRoleKey);
+    const isWebhookSecretMatch = isEqualConstTime(incomingSecret, webhookSecret);
     let authenticatedUserId: string | null = null;
 
     if (!isServiceCaller && !isWebhookSecretMatch) {

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 const envOpts = process.env.VERCEL ? {} : { override: true };
@@ -55,17 +56,36 @@ const ALLOWED_ORIGINS = [
 ];
 
 const VERCEL_PREVIEW_ORIGIN_REGEX =
-  /^https:\/\/fialgo-connect-[a-z0-9-]+(-nikils-projects-[a-z0-9]+)?\.vercel\.app$/i;
+  /^https:\/\/fialgo-connect-[a-z0-9-]+-nikils-projects-[a-z0-9]+\.vercel\.app$/i;
 const TRADIFIVE_SUBDOMAIN_REGEX = /^https:\/\/([a-z0-9-]+\.)?tradifive\.in$/i;
 const LOCAL_DEV_ORIGIN_REGEX = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
+
+export function timingSafeEqualStrings(a: string, b: string): boolean {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length !== bufB.length || bufA.length === 0) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 export function isOriginAllowed(origin: string): boolean {
   if (!origin || typeof origin !== 'string') return false;
   const normalized = origin.trim();
-  if (ALLOWED_ORIGINS.includes(normalized)) return true;
+  const isProdDeploy = process.env.VERCEL_ENV === 'production';
+  if (!isProdDeploy && ALLOWED_ORIGINS.includes(normalized)) return true;
+  if (
+    isProdDeploy &&
+    (normalized === 'https://www.tradifive.in' ||
+      normalized === 'https://tradifive.in' ||
+      normalized === 'https://fialgo-connect-main.vercel.app')
+  ) {
+    return true;
+  }
+  if (!isProdDeploy && normalized === 'https://fialgo-connect-main.vercel.app') {
+    return true;
+  }
   if (TRADIFIVE_SUBDOMAIN_REGEX.test(normalized)) return true;
   if (VERCEL_PREVIEW_ORIGIN_REGEX.test(normalized)) return true;
-  if (LOCAL_DEV_ORIGIN_REGEX.test(normalized)) return true;
+  if (!isProdDeploy && LOCAL_DEV_ORIGIN_REGEX.test(normalized)) return true;
   return false;
 }
 
@@ -73,10 +93,10 @@ export function applyCorsHeaders(req: any, res: any) {
   const origin = req?.headers?.origin || '';
   const isAllowed = isOriginAllowed(origin);
 
+  res.setHeader('Vary', 'Origin');
   if (isAllowed && origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Vary', 'Origin');
   } else {
     res.setHeader('Access-Control-Allow-Origin', 'https://www.tradifive.in');
   }
@@ -148,10 +168,8 @@ export function getSupabaseClients() {
     }) || anonCandidates[0] || '';
 
   const liveSvc = (process.env.SUPABASE_LIVE_SERVICE_ROLE_KEY || '').trim();
-  const viteSvc = (process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const serviceCandidates = [
     liveSvc,
-    viteSvc,
     process.env.SUPABASE_SERVICE_ROLE_KEY,
     ...(isEnvUrlSameProject ? [process.env.SUPABASE_SECRET_KEY] : []),
   ]
@@ -165,7 +183,7 @@ export function getSupabaseClients() {
       const ref = extractJwtProjectRef(k);
       if (ref && urlRef) return ref === urlRef;
       if (!ref) {
-        return k === liveSvc || k === viteSvc || isEnvUrlSameProject;
+        return k === liveSvc || isEnvUrlSameProject;
       }
       return false;
     }) || '';
@@ -420,17 +438,97 @@ export async function fulfillVerifiedPayment(opts: {
   const { client, userId, paymentId, orderId, amountInr, notes } = opts;
 
   const kind = (notes.kind || 'subscription') as CheckoutKind;
+  if (!['subscription', 'credits', 'creator_pro'].includes(kind)) {
+    throw new Error('Unsupported checkout kind in payment order');
+  }
   const nowIso = new Date().toISOString();
 
-  // Idempotency & repair guard: never create duplicate billing_history rows,
-  // AND verify that profiles actually reflects the paid entitlement (repair if out of sync).
+  // Authoritative catalog & amount sanity check (prevents forged notes or underpaid orders)
+  const verifiedQuote = await computeServerOrderQuote(client, {
+    kind,
+    plan: notes.plan,
+    billingInterval: notes.billingInterval,
+    packId: notes.packId,
+    couponCode: notes.couponCode,
+  });
+  if ('error' in verifiedQuote) {
+    throw new Error(verifiedQuote.error);
+  }
+  if (!Number.isFinite(amountInr) || amountInr < 1) {
+    throw new Error('Invalid payment amount');
+  }
+  if (!notes.couponCode && amountInr < verifiedQuote.amountInr) {
+    throw new Error('Paid amount is below the authoritative server catalog price');
+  }
+
+  // Idempotency & repair guard: never re-grant credits, never reactivate refunded/canceled/expired payments.
   const { data: existing } = await client
     .from('billing_history')
-    .select('id, period_end')
+    .select('id, status, period_end, created_at')
     .eq('stripe_payment_id', paymentId)
     .maybeSingle();
 
+  let repairPeriodEndIso: string | null = null;
+
   if (existing) {
+    const existingStatus = String((existing as any).status || '').toLowerCase();
+    if (existingStatus && existingStatus !== 'paid') {
+      return {
+        alreadyProcessed: true,
+        rejected: true,
+        kind,
+        paymentId,
+        orderId,
+        reason: `Payment status is ${existingStatus}`,
+      };
+    }
+
+    if (kind === 'credits') {
+      return {
+        alreadyProcessed: true,
+        kind,
+        paymentId,
+        orderId,
+      };
+    }
+
+    const recordedPeriodEnd = (existing as any).period_end
+      ? new Date((existing as any).period_end).getTime()
+      : null;
+    if (recordedPeriodEnd !== null && !Number.isNaN(recordedPeriodEnd) && recordedPeriodEnd <= Date.now()) {
+      return {
+        alreadyProcessed: true,
+        rejected: true,
+        kind,
+        paymentId,
+        orderId,
+        reason: 'Paid period has already expired',
+      };
+    }
+
+    if ((existing as any).created_at) {
+      const { data: laterRevocation } = await client
+        .from('billing_history')
+        .select('id, status')
+        .eq('user_id', userId)
+        .gt('created_at', (existing as any).created_at)
+        .in('status', ['canceled', 'downgraded', 'refunded'])
+        .limit(1)
+        .maybeSingle();
+      if (laterRevocation) {
+        return {
+          alreadyProcessed: true,
+          rejected: true,
+          kind,
+          paymentId,
+          orderId,
+          reason: 'Subscription was subsequently canceled or downgraded',
+        };
+      }
+    }
+
+    repairPeriodEndIso = (existing as any).period_end || null;
+
     const { data: existingProf } = await client
       .from('profiles')
       .select('subscription_status, plan_type, is_pro, next_billing_at, ai_credits_remaining, ai_credits_max, creator_verified')
@@ -463,10 +561,10 @@ export async function fulfillVerifiedPayment(opts: {
   if (kind === 'credits') {
     const packId = notes.packId as CreditPackId;
     const pack = CREDIT_PACK_CATALOG[packId];
-    const creditsToAdd = pack?.credits || Number(notes.credits || 0);
-    if (creditsToAdd <= 0) {
-      throw new Error('Invalid credit entitlement in payment order');
+    if (!pack || pack.credits <= 0) {
+      throw new Error('Invalid credit pack in payment order');
     }
+    const creditsToAdd = pack.credits;
 
     const { data: prof } = await client
       .from('profiles')
@@ -538,7 +636,8 @@ export async function fulfillVerifiedPayment(opts: {
   const interval: BillingInterval =
     notes.billingInterval === 'annually' ? 'annually' : 'monthly';
   const durationDays = interval === 'annually' ? 365 : 30;
-  const periodEndIso = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+  const periodEndIso =
+    repairPeriodEndIso || new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
   const catalog = await resolveSubscriptionCatalog(client);
   const planCredits = catalog[plan].credits;
 

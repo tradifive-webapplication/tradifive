@@ -25,11 +25,11 @@ export const handleStripeCheckout = async (planId: string, price: number, name: 
 
     const { url } = response.data;
     
-    if (url) {
+    if (url && typeof url === 'string' && url.startsWith('https://checkout.stripe.com/')) {
       toast.success("Redirecting to secure checkout...", { id: loadingToast });
       window.location.href = url;
     } else {
-      throw new Error("No checkout URL returned from Stripe");
+      throw new Error("Invalid or untrusted checkout URL returned from server");
     }
   } catch (error: any) {
     console.error("Checkout Exception:", error);

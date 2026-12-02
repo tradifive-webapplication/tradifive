@@ -65,7 +65,7 @@ serve(async (req) => {
       const session = event.data.object as Stripe.Checkout.Session;
       const userId = session.client_reference_id;
 
-      if (userId) {
+      if (userId && session.payment_status === 'paid') {
         const tier = session.amount_total && session.amount_total >= 220000 ? 'elite' : 'pro';
         const credits = tier === 'elite' ? 150 : 50;
         const { error } = await supabaseAdmin
@@ -84,8 +84,15 @@ serve(async (req) => {
 
         if (error) throw error;
 
-        // Log the revenue and MetaApi allocated cost if amount matches 1,299
-        if (session.amount_total === 129900 || session.amount_total === 1299) {
+        const paidInr = session.amount_total ? Number((session.amount_total / 100).toFixed(2)) : (tier === 'elite' ? 2799 : 1399);
+        const { data: existingLedger } = await supabaseAdmin
+          .from('financial_ledger')
+          .select('id')
+          .eq('stripe_session_id', session.id)
+          .limit(1)
+          .maybeSingle();
+
+        if (!existingLedger) {
           const { error: ledgerError } = await supabaseAdmin
             .from('financial_ledger')
             .insert([
@@ -93,9 +100,9 @@ serve(async (req) => {
                 user_id: userId,
                 transaction_type: 'revenue',
                 category: 'subscription',
-                amount: 1299.00,
-                currency: 'INR',
-                description: 'Subscription revenue',
+                amount: paidInr,
+                currency: (session.currency || 'INR').toUpperCase(),
+                description: `Subscription revenue (${tier})`,
                 stripe_session_id: session.id
               },
               {
@@ -108,7 +115,7 @@ serve(async (req) => {
                 stripe_session_id: session.id
               }
             ]);
-            
+
           if (ledgerError) console.error("Ledger insertion error:", ledgerError);
         }
       }

@@ -4,7 +4,31 @@ import {
   authenticateBearerUser,
   getSupabaseClients,
   sendJson,
+  timingSafeEqualStrings,
 } from './_paymentCatalog.js';
+
+const ALLOWED_PUSH_HOSTS = [
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'updates-autopush.stage.mozaws.net',
+];
+
+function isAllowedPushEndpoint(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.port && parsed.port !== '443') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (ALLOWED_PUSH_HOSTS.includes(host)) return true;
+    if (host.endsWith('.notify.windows.com')) return true;
+    if (host.endsWith('.push.apple.com')) return true;
+    if (host.endsWith('.push.opera.com')) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
 import {
   AlertCategory,
   broadcastAlertToSubscribers,
@@ -33,11 +57,12 @@ function getQueryParam(req: any, key: string): string {
 
 async function handleTelegramWebhook(req: any, res: any, admin: any) {
   const configuredSecret = getTelegramWebhookSecret();
-  if (configuredSecret) {
-    const incomingSecret = req.headers?.['x-telegram-bot-api-secret-token'];
-    if (incomingSecret !== configuredSecret) {
-      return sendJson(res, 403, { ok: false, error: 'Invalid Telegram secret token' });
-    }
+  if (!configuredSecret) {
+    return sendJson(res, 500, { ok: false, error: 'Telegram webhook secret is not configured.' });
+  }
+  const incomingSecret = String(req.headers?.['x-telegram-bot-api-secret-token'] || '');
+  if (!timingSafeEqualStrings(incomingSecret, configuredSecret)) {
+    return sendJson(res, 403, { ok: false, error: 'Invalid Telegram secret token' });
   }
 
   const update = req.body && typeof req.body === 'object' ? req.body : {};
@@ -362,12 +387,20 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         .eq('user_id', auth.user.id)
         .maybeSingle();
 
+      const allowedKeys = Object.keys(DEFAULT_ALERT_PREFERENCES) as Array<keyof typeof DEFAULT_ALERT_PREFERENCES>;
+      const incomingPrefs: Record<string, boolean> = {};
+      if (body.alertPreferences && typeof body.alertPreferences === 'object') {
+        for (const k of allowedKeys) {
+          if (typeof body.alertPreferences[k] === 'boolean') {
+            incomingPrefs[k] = body.alertPreferences[k];
+          }
+        }
+      }
+
       const nextPrefs = {
         ...DEFAULT_ALERT_PREFERENCES,
         ...(existing?.alert_preferences || {}),
-        ...(body.alertPreferences && typeof body.alertPreferences === 'object'
-          ? body.alertPreferences
-          : {}),
+        ...incomingPrefs,
       };
 
       const payload: Record<string, any> = {
@@ -397,8 +430,18 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       const p256dh = typeof sub?.keys?.p256dh === 'string' ? sub.keys.p256dh.trim() : '';
       const authSecret = typeof sub?.keys?.auth === 'string' ? sub.keys.auth.trim() : '';
 
-      if (!endpoint.startsWith('https://') || !p256dh || !authSecret) {
-        return sendJson(res, 400, { error: 'Valid HTTPS Web Push subscription keys required.' });
+      if (!isAllowedPushEndpoint(endpoint) || !p256dh || !authSecret || endpoint.length > 1000) {
+        return sendJson(res, 400, { error: 'Valid official Web Push subscription endpoint and keys required.' });
+      }
+
+      const { data: existingSubOwner } = await admin
+        .from('web_push_subscriptions')
+        .select('user_id')
+        .eq('endpoint', endpoint)
+        .maybeSingle();
+
+      if (existingSubOwner && existingSubOwner.user_id !== auth.user.id) {
+        return sendJson(res, 409, { error: 'This push subscription endpoint is already bound to another user.' });
       }
 
       const ua = String(req.headers?.['user-agent'] || '').slice(0, 250);
@@ -461,7 +504,11 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       const category = (String(body.category || 'system') as AlertCategory) || 'system';
       const title = String(body.title || '').trim().slice(0, 140);
       const message = String(body.message || '').trim().slice(0, 800);
-      const url = String(body.url || '/notifications').trim().slice(0, 200);
+      const rawUrl = String(body.url || '/notifications').trim().slice(0, 200);
+      const isSafeUrl =
+        (rawUrl.startsWith('/') && !rawUrl.startsWith('//')) ||
+        rawUrl.startsWith('https://www.tradifive.in/');
+      const url = isSafeUrl ? rawUrl : '/notifications';
       if (!title || !message) {
         return sendJson(res, 400, { error: 'Title and message are required.' });
       }
