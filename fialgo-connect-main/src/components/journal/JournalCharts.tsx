@@ -860,7 +860,6 @@ export default function JournalCharts({
       if (!pt) return null;
       const totalDep = Number(pt.grossDeposits ?? pt.deposits ?? 0);
       const totalWd = Number(pt.totalWithdrawn ?? 0);
-      const netCap = Number(pt.netCapital ?? totalDep - totalWd);
       return (
         <div
           className={`px-3.5 py-2.5 rounded-2xl border text-[12px] backdrop-blur-md space-y-1 min-w-[190px] ${
@@ -890,28 +889,6 @@ export default function JournalCharts({
               {fmtMoney(totalWd, { raw: true })}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-100 dark:border-white/[0.06] text-[11px]">
-            <span className="text-slate-500 dark:text-neutral-400 font-medium">Net Deposited</span>
-            <span className="font-bold tabular-nums text-slate-900 dark:text-white">
-              {fmtMoney(netCap, { raw: true })}
-            </span>
-          </div>
-          {pt.depositedToday > 0 && (
-            <div className="flex items-center justify-between gap-4 text-[11px]">
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium">+ Deposit</span>
-              <span className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                +{fmtMoney(Number(pt.depositedToday), { raw: true })}
-              </span>
-            </div>
-          )}
-          {pt.withdrawnToday > 0 && (
-            <div className="flex items-center justify-between gap-4 text-[11px]">
-              <span className="text-rose-500 font-medium">− Withdrawal</span>
-              <span className="font-bold tabular-nums text-rose-500">
-                -{fmtMoney(Number(pt.withdrawnToday), { raw: true })}
-              </span>
-            </div>
-          )}
         </div>
       );
     };
@@ -940,9 +917,9 @@ export default function JournalCharts({
           frameless ? (
             <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-[11px] tabular-nums">
               <span className="text-slate-400 font-medium">
-                Net Capital{" "}
-                <span className="text-slate-700 dark:text-neutral-200 font-semibold">
-                  {hasBalanceSeries ? fmtMoney(latestNetCapital, { raw: true }) : "—"}
+                Deposited{" "}
+                <span className="text-[#2563EB] dark:text-blue-400 font-semibold">
+                  {hasBalanceSeries ? fmtMoney(totalDepositsSum, { raw: true }) : "—"}
                 </span>
               </span>
               <span className="font-semibold text-rose-500">
