@@ -218,9 +218,9 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
       }
     : null;
 
-  const tooltipLeft = targetRect ? Math.min(window.innerWidth - 290, targetRect.right + 14) : 0;
+  const tooltipLeft = targetRect ? Math.min(window.innerWidth - 330, targetRect.right + 14) : 0;
   const tooltipTop = targetRect
-    ? Math.max(14, Math.min(window.innerHeight - 250, targetRect.top - 10))
+    ? Math.max(14, Math.min(window.innerHeight - 255, targetRect.top - 10))
     : 0;
 
   return (
@@ -268,7 +268,7 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
                   position: "fixed",
                 }
           }
-          className="z-[222] w-[272px] max-w-[calc(100vw-32px)] bg-white dark:bg-[#16171C] border border-slate-200/90 dark:border-white/10 rounded-xl shadow-[0_20px_55px_-12px_rgba(0,0,0,0.55)] p-3.5"
+          className="z-[222] w-[312px] max-w-[calc(100vw-32px)] bg-white dark:bg-[#16171C] border border-slate-200/90 dark:border-white/10 rounded-2xl shadow-[0_22px_60px_-14px_rgba(0,0,0,0.55)] p-4"
         >
           {/* Pointer arrow toward sidebar icon */}
           {hasSpotlight && targetRect && (
@@ -348,7 +348,7 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
               <button
                 type="button"
                 onClick={handleComplete}
-                className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-transparent hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[11px] font-semibold text-slate-600 dark:text-slate-300 inline-flex items-center justify-center transition-colors cursor-pointer"
+                className="h-7 px-3 rounded-full tactile-white-pill text-[11.5px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center active:scale-95 transition-all cursor-pointer"
               >
                 Skip
               </button>
@@ -356,7 +356,7 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
                 <button
                   type="button"
                   onClick={handleBack}
-                  className="h-7 px-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-transparent hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+                  className="h-7 px-2.5 rounded-full tactile-white-pill text-[11.5px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   aria-label="Previous step"
                 >
                   <ChevronLeft size={12} />
@@ -365,7 +365,7 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
               <button
                 type="button"
                 onClick={handleNext}
-                className="h-7 px-3 rounded-lg bg-slate-950 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-950 text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                className="h-7 px-3.5 rounded-full tactile-black-pill text-[11.5px] font-bold inline-flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
               >
                 <span>{currentStep === TOUR_STEPS.length - 1 ? "Done" : "Next"}</span>
                 <ChevronRight size={12} />
