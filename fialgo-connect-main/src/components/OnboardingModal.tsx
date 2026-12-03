@@ -11,6 +11,9 @@ import {
   BookOpen,
   X,
   ArrowUpRight,
+  Trophy,
+  Sparkles,
+  Settings,
 } from "lucide-react";
 
 interface OnboardingModalProps {
@@ -38,14 +41,14 @@ const TOUR_STEPS: TourStep[] = [
   {
     id: "home",
     selector: '[data-tour="pillar-home"]',
-    title: "Home & Community",
-    tag: "01 · Community",
+    title: "Home, Discover & Marketplace",
+    tag: "01 · Community & Store",
     description:
-      "See real trades shared by other traders, join trading groups, and chat directly with friends.",
+      "See real trades shared by traders, browse the Strategy Marketplace, join channels, and chat with peers.",
     features: [
-      "Follow verified traders and view their setups",
-      "Join public or private signal channels",
-      "Message traders 1-on-1 & join contests",
+      "Home Feed & Discover verified traders",
+      "Explore algos & tools in Marketplace",
+      "Signal channels, Inbox DMs & Contests",
     ],
     route: "/home",
     routeLabel: "Go to Home Feed",
@@ -54,14 +57,14 @@ const TOUR_STEPS: TourStep[] = [
   {
     id: "dashboard",
     selector: '[data-tour="pillar-dashboard"]',
-    title: "Trading Dashboard",
-    tag: "02 · Overview",
+    title: "Dashboard & Discipline Score",
+    tag: "02 · Analytics",
     description:
-      "Check your total profit, win rate, and daily P&L calendar all in one simple screen.",
+      "Check your total profit, win rate, daily P&L calendar, and live Discipline Score all in one place.",
     features: [
-      "See your wins, losses, and profit at a glance",
-      "Track your daily P&L on the calendar",
-      "Connect MT5 to sync trades automatically",
+      "Track wins, losses & profit factor",
+      "Monitor your Discipline Score out of 100",
+      "Connect MT5 for automatic trade sync",
     ],
     route: "/dashboard",
     routeLabel: "Open Dashboard",
@@ -73,11 +76,11 @@ const TOUR_STEPS: TourStep[] = [
     title: "Trade Journal",
     tag: "03 · Journal",
     description:
-      "Review every trade you took, write notes on what worked, and spot your best setups.",
+      "Review every trade you took, add chart screenshots and notes, and spot your best setups.",
     features: [
-      "Log trades manually or via MT5 auto-sync",
-      "Add chart screenshots and setup notes",
-      "Download PDF or CSV trade reports anytime",
+      "Log trades manually or via MT5 sync",
+      "Save setup notes & chart screenshots",
+      "Download PDF or CSV reports anytime",
     ],
     route: "/journal",
     routeLabel: "Open Journal",
@@ -91,9 +94,9 @@ const TOUR_STEPS: TourStep[] = [
     description:
       "Set your daily loss limit so you never blow your account or overtrade after a loss.",
     features: [
-      "Set a daily max loss & max trades limit",
+      "Set daily max loss & max trades limits",
       "Auto-pause trading after a losing streak",
-      "Quick rule checklist before you trade",
+      "Quick rule checklist before trading",
     ],
     route: "/risk-guard",
     routeLabel: "Open Risk Guard",
@@ -102,18 +105,66 @@ const TOUR_STEPS: TourStep[] = [
   {
     id: "aiCoach",
     selector: '[data-tour="pillar-aiCoach"]',
-    title: "TradiFive AI Coach",
+    title: "Full AI Coach",
     tag: "05 · AI Coach",
     description:
-      "Ask your AI Coach why you won or lost, and get simple tips to trade better every day.",
+      "Ask your AI Coach why you won or lost, and get simple tips to improve your trading every day.",
     features: [
-      "Get instant feedback on your recent trades",
-      "See which times and pairs you trade best",
+      "Get instant feedback on recent trades",
+      "See which times & pairs you trade best",
       "Chat in English, Hindi, Kannada & more",
     ],
     route: "/ai-coach",
     routeLabel: "Open AI Coach",
     icon: Bot,
+  },
+  {
+    id: "rewards",
+    selector: '[data-tour="pillar-rewards"]',
+    title: "Rewards & XP",
+    tag: "06 · Rewards",
+    description:
+      "Earn XP and keep your daily streak alive by following your rules and journaling consistently.",
+    features: [
+      "Earn XP for disciplined trades & streaks",
+      "Track your level & Discipline badges",
+      "View your total XP anytime in top bar",
+    ],
+    route: "/rewards",
+    routeLabel: "Open Rewards Hub",
+    icon: Trophy,
+  },
+  {
+    id: "miniCoach",
+    selector: '[data-tour="topbar-mini-coach"]',
+    title: "Mini AI Coach & Credits",
+    tag: "07 · Quick Copilot",
+    description:
+      "Open the Mini AI Coach from any page without leaving your screen—right next to your XP & AI Credits.",
+    features: [
+      "Quick AI help while viewing any chart",
+      "Check your daily AI Credits balance",
+      "Fast answers without switching pages",
+    ],
+    route: "/dashboard",
+    routeLabel: "View Top Bar",
+    icon: Sparkles,
+  },
+  {
+    id: "profileSettings",
+    selector: '[data-tour="sidebar-profile"]',
+    title: "Public Profile & Settings",
+    tag: "08 · Profile & Settings",
+    description:
+      "Open your Public Profile, control what stats other traders can see, and manage Settings, Theme & Brokers.",
+    features: [
+      "Control public vs private profile stats",
+      "Change Theme, Language & MT5 Brokers",
+      "Replay this App Tour anytime in Settings",
+    ],
+    route: "/settings",
+    routeLabel: "Open Settings",
+    icon: Settings,
   },
 ];
 
@@ -135,12 +186,20 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
 
   useEffect(() => {
     const onOpenTour = () => {
-      setCurrentStep(0);
-      setIsVisible(true);
+      if (window.location.pathname.startsWith("/settings")) {
+        navigate("/home", { replace: true });
+        setTimeout(() => {
+          setCurrentStep(0);
+          setIsVisible(true);
+        }, 250);
+      } else {
+        setCurrentStep(0);
+        setIsVisible(true);
+      }
     };
     window.addEventListener(OPEN_TOUR_EVENT, onOpenTour);
     return () => window.removeEventListener(OPEN_TOUR_EVENT, onOpenTour);
-  }, []);
+  }, [navigate]);
 
   const updateTargetRect = useCallback(() => {
     if (!isVisible) return;
@@ -206,7 +265,7 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
   const step = TOUR_STEPS[currentStep];
   const StepIcon = step.icon;
 
-  // Calculate popover position right next to the highlighted sidebar icon
+  const cardWidth = 312;
   const hasSpotlight = Boolean(targetRect);
   const pad = 6;
   const spotlightStyle = targetRect
@@ -218,15 +277,23 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
       }
     : null;
 
-  const tooltipLeft = targetRect ? Math.min(window.innerWidth - 330, targetRect.right + 14) : 0;
+  const isTopRightTarget = Boolean(targetRect && targetRect.left > window.innerWidth * 0.55);
+
+  const tooltipLeft = targetRect
+    ? isTopRightTarget
+      ? Math.max(16, Math.min(window.innerWidth - cardWidth - 16, targetRect.right - cardWidth))
+      : Math.min(window.innerWidth - cardWidth - 16, targetRect.right + 14)
+    : 0;
+
   const tooltipTop = targetRect
-    ? Math.max(14, Math.min(window.innerHeight - 255, targetRect.top - 10))
+    ? isTopRightTarget
+      ? Math.min(window.innerHeight - 280, targetRect.bottom + 14)
+      : Math.max(14, Math.min(window.innerHeight - 280, targetRect.top - 12))
     : 0;
 
   return (
     <AnimatePresence>
       <div className="fixed inset-0 z-[220] pointer-events-auto">
-        {/* Dimmed neutral dark backdrop (click outside to skip) */}
         {!hasSpotlight && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -237,7 +304,6 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
           />
         )}
 
-        {/* Spotlight cutout over the actual navigation item */}
         {spotlightStyle && (
           <>
             <div className="fixed inset-0" onClick={handleComplete} />
@@ -251,10 +317,9 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
           </>
         )}
 
-        {/* Compact Floating Navigation Callout Card */}
         <motion.div
           key={step.id}
-          initial={{ opacity: 0, x: hasSpotlight ? -6 : 0, scale: 0.97 }}
+          initial={{ opacity: 0, x: hasSpotlight && !isTopRightTarget ? -6 : 0, scale: 0.97 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={{ opacity: 0, scale: 0.97 }}
           transition={{ duration: 0.2, ease: EASE_OUT }}
@@ -270,13 +335,21 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
           }
           className="z-[222] w-[312px] max-w-[calc(100vw-32px)] bg-white dark:bg-[#16171C] border border-slate-200/90 dark:border-white/10 rounded-2xl shadow-[0_22px_60px_-14px_rgba(0,0,0,0.55)] p-4"
         >
-          {/* Pointer arrow toward sidebar icon */}
-          {hasSpotlight && targetRect && (
+          {hasSpotlight && targetRect && !isTopRightTarget && (
             <div
               style={{
-                top: Math.max(16, Math.min(180, targetRect.top - tooltipTop + targetRect.height / 2 - 5)),
+                top: Math.max(16, Math.min(200, targetRect.top - tooltipTop + targetRect.height / 2 - 5)),
               }}
               className="hidden sm:block absolute -left-1.5 w-2.5 h-2.5 rotate-45 bg-white dark:bg-[#16171C] border-l border-b border-slate-200/90 dark:border-white/10"
+            />
+          )}
+
+          {hasSpotlight && targetRect && isTopRightTarget && (
+            <div
+              style={{
+                left: Math.max(24, Math.min(cardWidth - 28, targetRect.left + targetRect.width / 2 - tooltipLeft - 5)),
+              }}
+              className="hidden sm:block absolute -top-1.5 w-2.5 h-2.5 rotate-45 bg-white dark:bg-[#16171C] border-l border-t border-slate-200/90 dark:border-white/10"
             />
           )}
 
@@ -326,7 +399,6 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
             <ArrowUpRight size={11} />
           </button>
 
-          {/* Consistent Footer Controls */}
           <div className="pt-3 mt-3 border-t border-slate-100 dark:border-white/[0.07] flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
               {TOUR_STEPS.map((s, idx) => (

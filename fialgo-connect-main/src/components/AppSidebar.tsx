@@ -1823,6 +1823,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
                  <Tooltip delayDuration={0}>
                     <TooltipTrigger asChild>
                       <div 
+                        data-tour="pillar-rewards"
                         onClick={() => {
                           setActivePillar("rewards");
                           React.startTransition(() => navigate('/rewards'));
@@ -2696,6 +2697,8 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
               <DropdownMenuTrigger asChild>
 
                 <div
+
+                  data-tour="sidebar-profile"
 
                   onMouseEnter={() => !isCollapsed && setIsHoveredProfile(true)}
 

@@ -384,25 +384,6 @@ export function ProfileAccountPreferencesCard({
                Every screen in TradiFive, and the AI. Your own notes stay as you wrote them.
             </p>
          </div>
-
-         {/* APP ONBOARDING TOUR */}
-         <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-               <label className="text-[10.5px] font-bold text-slate-400 dark:text-neutral-400 uppercase tracking-wider block mb-0.5 px-1">
-                  APP FEATURE TOUR
-               </label>
-               <p className="text-[11.5px] text-slate-500 dark:text-neutral-400 px-1">
-                  Preview the interactive walkthrough of Home, Dashboard, Journal, Risk Guard &amp; AI Coach.
-               </p>
-            </div>
-            <TactileBoxButton
-               onClick={() => window.dispatchEvent(new Event('tradifive:open-tour'))}
-               className="h-9 px-4 shrink-0"
-            >
-               <span>Preview App Tour</span>
-               <ArrowRight size={13} />
-            </TactileBoxButton>
-         </div>
       </div>
    );
 }

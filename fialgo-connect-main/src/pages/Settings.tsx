@@ -75,6 +75,7 @@ const TAB_TITLES: Record<string, string> = {
    trading: "Accounts & Brokers",
    subscription: "Subscription",
    creator: "Creator Account",
+   'app-tour': "App Tour",
    help: "Help Center",
    report: "Report a Problem",
    terms: "Terms & Policies"
@@ -88,6 +89,7 @@ const TAB_SUBTITLES: Record<string, string> = {
    'data-privacy': "Export your data, storage info",
    'delete-history': "Wipe your trades, Daily and Weekly entries",
    notifications: "Choose which trade alerts and activity pings you receive",
+   'app-tour': "Preview the interactive walkthrough of every feature in TradiFive",
    trading: "Connect MetaTrader 5 and Indian broker accounts",
    ai: "Track your daily AI Coach quota and credit allowance",
    subscription: "Manage your active plan, perks and billing history",
@@ -2094,6 +2096,7 @@ export default function Settings() {
             { id: "appearance", label: "Theme & Display", icon: Category, keywords: "preferences dark light mode pnl colors cursor fade" },
             { id: "subscription", label: "Subscription", icon: TicketStar, keywords: "plan billing pro elite coupon cancel refund" },
             { id: "creator", label: "Creator Account", icon: Star, keywords: "monetization payouts" },
+            { id: "app-tour", label: "App Tour", icon: Sparkles, keywords: "onboarding walkthrough guide tour features preview" },
             { id: "terms", label: "Terms & Policies", icon: FileText, keywords: "legal privacy policy risk disclosure refund" },
             { id: "help", label: "Help Center", icon: InfoCircle, keywords: "faq guides tickets support" },
             { id: "report", label: "Report a Problem", icon: Danger, keywords: "bug feedback issue" },
@@ -4563,6 +4566,67 @@ export default function Settings() {
                               profile={profile}
                               selectedPlan={selectedPlan}
                            />
+                        </motion.div>
+                     )}
+
+                     {/* TAB 12B: APP ONBOARDING TOUR */}
+                     {activeTab === 'app-tour' && (
+                        <motion.div
+                           key="app-tour"
+                           initial={{ opacity: 0, y: 6 }}
+                           animate={{ opacity: 1, y: 0 }}
+                           exit={{ opacity: 0, y: -6 }}
+                           transition={{ duration: 0.16, ease: "easeOut" }}
+                           className="w-full max-w-[820px] space-y-5"
+                        >
+                           <div className="rounded-[22px] bg-white dark:bg-[#1B1B20] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.04)] dark:shadow-none p-5 sm:p-6 space-y-5">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                 <div>
+                                    <h3 className="text-[16px] font-bold text-slate-900 dark:text-white">
+                                       Interactive App Walkthrough
+                                    </h3>
+                                    <p className="text-[12.5px] text-slate-500 dark:text-neutral-400 mt-1">
+                                       Close Settings and highlight every tool in the sidebar and top bar step by step.
+                                    </p>
+                                 </div>
+                                 <button
+                                    type="button"
+                                    onClick={() => {
+                                       navigate('/home', { replace: true });
+                                       setTimeout(() => {
+                                          window.dispatchEvent(new Event('tradifive:open-tour'));
+                                       }, 250);
+                                    }}
+                                    className="tactile-black-pill h-9 px-5 rounded-full text-[12px] font-bold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer active:scale-95 transition-all"
+                                 >
+                                    <span>Start App Tour</span>
+                                    <ArrowRight size={13} />
+                                 </button>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+                                 {[
+                                    { title: "Home, Discover & Marketplace", desc: "Real trade posts, channels, DMs & strategy marketplace" },
+                                    { title: "Dashboard & Discipline Score", desc: "Win rate, P&L calendar, Discipline Score & MT5 sync" },
+                                    { title: "Trade Journal & History", desc: "Notes, chart screenshots, and PDF/CSV exports" },
+                                    { title: "Risk Guard Protection", desc: "Daily loss limit, post-loss cooldown & checklist" },
+                                    { title: "Full AI Coach & Mini Coach", desc: "Deep trade review + quick AI popup from any page" },
+                                    { title: "Rewards, XP & Public Profile", desc: "Earn XP streaks, control privacy & manage Settings" },
+                                 ].map((item) => (
+                                    <div
+                                       key={item.title}
+                                       className="rounded-xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/[0.07] p-3.5"
+                                    >
+                                       <div className="text-[12.5px] font-bold text-slate-900 dark:text-white">
+                                          {item.title}
+                                       </div>
+                                       <div className="text-[11.5px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                                          {item.desc}
+                                       </div>
+                                    </div>
+                                 ))}
+                              </div>
+                           </div>
                         </motion.div>
                      )}
 

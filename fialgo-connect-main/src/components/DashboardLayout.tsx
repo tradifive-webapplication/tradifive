@@ -698,6 +698,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                 {/* Mobile Compact Total XP Badge */}
                 <button
                   type="button"
+                  data-tour="topbar-xp"
                   onClick={() => navigate('/rewards')}
                   className="sm:hidden inline-flex items-center gap-1 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0"
                   title={`${(totalXP || 0).toLocaleString()} Total XP (Click to view Rewards)`}
@@ -765,6 +766,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                 {/* Desktop Total XP Pill — [ ⭐ Total XP ] */}
                 <button
                   type="button"
+                  data-tour="topbar-xp"
                   onClick={() => navigate('/rewards')}
                   className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none hover:border-slate-300 dark:hover:border-white/20 transition-all text-slate-800 dark:text-slate-200"
                   title={`${(totalXP || 0).toLocaleString()} Total XP (View Rewards & Vault)`}
@@ -816,6 +818,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                 {!location.pathname.startsWith('/ai-coach') && (
                   <button
                     type="button"
+                    data-tour="topbar-mini-coach"
                     onClick={() => setIsAIOpen(prev => !prev)}
                     title="Open Mini AI Coach"
                     className="hidden sm:flex items-center justify-center gap-2 px-3.5 sm:px-4 h-9 rounded-full tactile-white-pill font-semibold text-[13px] cursor-pointer select-none"
