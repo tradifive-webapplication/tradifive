@@ -1004,3 +1004,91 @@ BEGIN
     );
 END $$;
 
+-- ── 13. Scoped RLS Policies for `trades`, `mt5_accounts`, `indian_broker_accounts` ─
+DO $$
+BEGIN
+  IF to_regclass('public.trades') IS NOT NULL THEN
+    ALTER TABLE public.trades ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.trades FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.trades TO authenticated;
+
+    DROP POLICY IF EXISTS "Users read own trades" ON public.trades;
+    DROP POLICY IF EXISTS "Users insert own trades" ON public.trades;
+    DROP POLICY IF EXISTS "Users update own trades" ON public.trades;
+    DROP POLICY IF EXISTS "Users delete own trades" ON public.trades;
+
+    CREATE POLICY "Users read own trades"
+      ON public.trades FOR SELECT TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users insert own trades"
+      ON public.trades FOR INSERT TO authenticated
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users update own trades"
+      ON public.trades FOR UPDATE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users delete own trades"
+      ON public.trades FOR DELETE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.mt5_accounts') IS NOT NULL THEN
+    ALTER TABLE public.mt5_accounts ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.mt5_accounts FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.mt5_accounts TO authenticated;
+
+    DROP POLICY IF EXISTS "Users read own mt5_accounts" ON public.mt5_accounts;
+    DROP POLICY IF EXISTS "Users insert own mt5_accounts" ON public.mt5_accounts;
+    DROP POLICY IF EXISTS "Users update own mt5_accounts" ON public.mt5_accounts;
+    DROP POLICY IF EXISTS "Users delete own mt5_accounts" ON public.mt5_accounts;
+
+    CREATE POLICY "Users read own mt5_accounts"
+      ON public.mt5_accounts FOR SELECT TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users insert own mt5_accounts"
+      ON public.mt5_accounts FOR INSERT TO authenticated
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users update own mt5_accounts"
+      ON public.mt5_accounts FOR UPDATE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users delete own mt5_accounts"
+      ON public.mt5_accounts FOR DELETE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.indian_broker_accounts') IS NOT NULL THEN
+    ALTER TABLE public.indian_broker_accounts ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.indian_broker_accounts FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.indian_broker_accounts TO authenticated;
+
+    DROP POLICY IF EXISTS "Users read own indian_broker_accounts" ON public.indian_broker_accounts;
+    DROP POLICY IF EXISTS "Users insert own indian_broker_accounts" ON public.indian_broker_accounts;
+    DROP POLICY IF EXISTS "Users update own indian_broker_accounts" ON public.indian_broker_accounts;
+    DROP POLICY IF EXISTS "Users delete own indian_broker_accounts" ON public.indian_broker_accounts;
+
+    CREATE POLICY "Users read own indian_broker_accounts"
+      ON public.indian_broker_accounts FOR SELECT TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users insert own indian_broker_accounts"
+      ON public.indian_broker_accounts FOR INSERT TO authenticated
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users update own indian_broker_accounts"
+      ON public.indian_broker_accounts FOR UPDATE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users delete own indian_broker_accounts"
+      ON public.indian_broker_accounts FOR DELETE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+END $$;
+
