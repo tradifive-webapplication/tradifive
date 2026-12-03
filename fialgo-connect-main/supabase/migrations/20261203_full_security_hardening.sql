@@ -204,12 +204,25 @@ END $$;
 
 -- ── 4. Lock `public.profiles` to Authenticated Users (Zero Anonymous Reads) ──
 REVOKE ALL ON public.profiles FROM anon;
+GRANT SELECT, INSERT, UPDATE ON public.profiles TO authenticated;
 DO $$
 BEGIN
   DROP POLICY IF EXISTS "Authenticated users can read profiles" ON public.profiles;
+  DROP POLICY IF EXISTS "Users can insert own profile" ON public.profiles;
+  DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
+
   CREATE POLICY "Authenticated users can read profiles"
     ON public.profiles FOR SELECT TO authenticated
     USING (true);
+
+  CREATE POLICY "Users can insert own profile"
+    ON public.profiles FOR INSERT TO authenticated
+    WITH CHECK (auth.uid()::text = id::text OR public.is_admin());
+
+  CREATE POLICY "Users can update own profile"
+    ON public.profiles FOR UPDATE TO authenticated
+    USING (auth.uid()::text = id::text OR public.is_admin())
+    WITH CHECK (auth.uid()::text = id::text OR public.is_admin());
 END $$;
 
 -- ── 5. Lock `admin_profiles`, Clearance Codes, Dept Keys, System Config/Metrics ─

@@ -206,13 +206,19 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
                 return;
               }
             } else {
-              if (existingProfile.has_chosen_username === false || existingProfile.has_chosen_username === null) {
+              if (
+                (existingProfile.has_chosen_username === false || existingProfile.has_chosen_username === null) &&
+                user.user_metadata?.onboarding_completed !== true
+              ) {
                 localStorage.removeItem(AUTH_VERIFIED_UID_KEY);
                 if (isMounted.current && window.location.pathname !== '/onboarding') {
                   navigate("/onboarding", { replace: true });
                   return;
                 }
               } else {
+                if (existingProfile.has_chosen_username !== true && user.user_metadata?.onboarding_completed === true) {
+                  supabase.from('profiles').update({ has_chosen_username: true }).eq('id', user.id).then(() => {});
+                }
                 localStorage.setItem(AUTH_VERIFIED_UID_KEY, user.id);
               }
             }

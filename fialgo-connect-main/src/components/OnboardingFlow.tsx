@@ -168,22 +168,35 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
       // Combine style and edge tags into comma-separated list for profile badges
       const combinedStyle = Array.from(new Set([style, ...selectedEdges].filter(Boolean))).join(',') || style || "Day trading";
 
-      // 1. Upsert Supabase profiles (ensures brand-new users always have a full profile row)
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .upsert({
-          id: user.id,
-          email: user.email,
-          full_name: finalName,
-          display_name: finalName,
-          username: finalUsername,
-          trading_style: combinedStyle,
-          preferred_market: market ? market.toLowerCase() : "forex",
-          has_chosen_username: true,
-        }, { onConflict: 'id' });
+      // 1. Update existing profile row (or insert if missing) so RLS UPDATE works cleanly
+      const profilePayload = {
+        email: user.email,
+        full_name: finalName,
+        display_name: finalName,
+        username: finalUsername,
+        trading_style: combinedStyle,
+        preferred_market: market ? market.toLowerCase() : "forex",
+        has_chosen_username: true,
+      };
 
-      if (profileError) {
-        console.warn("Profile update note:", profileError);
+      const { data: updatedRow, error: updateError } = await supabase
+        .from('profiles')
+        .update(profilePayload)
+        .eq('id', user.id)
+        .select('id')
+        .maybeSingle();
+
+      if (updateError) {
+        console.warn("Profile update note:", updateError);
+      }
+
+      if (!updatedRow) {
+        const { error: insertError } = await supabase
+          .from('profiles')
+          .upsert({ id: user.id, ...profilePayload }, { onConflict: 'id' });
+        if (insertError) {
+          console.warn("Profile upsert note:", insertError);
+        }
       }
 
       // 2. Update user metadata
