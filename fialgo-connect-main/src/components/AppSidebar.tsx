@@ -351,13 +351,6 @@ const channelsMenu = [
 
 
 
-const creatorHubMenu = [
-  { path: "/creator/analytics", icon: WrappedIconly(Graph), label: "Creator Dashboard" },
-  { path: "/creator/store", icon: WrappedIconly(Bag), label: "My Store" },
-];
-
-
-
 const rewardsMenu = [
   { path: "/rewards", icon: WrappedIconly(TicketStar), label: "Rewards Hub" },
 ];
@@ -374,7 +367,6 @@ const getPillars = (isCreator: boolean, isFiAlgo: boolean = false) => {
     { id: "riskGuard", icon: WrappedIconly(ShieldDone), tooltip: "Risk Guard Protection", defaultPath: "/risk-guard", isLive: true },
     { id: "aiCoach", icon: WrappedSparkles, tooltip: "AI Coach & Copilot", defaultPath: "/ai-coach", isLive: true },
     { id: "autoTrade", icon: WrappedIconly(Activity), tooltip: "AutoTrade (Locked)", defaultPath: "/auto-trade/setup", isLive: true, isLocked: true },
-    ...(isCreator ? [{ id: "creatorHub", icon: WrappedIconly(Star), tooltip: "Creator Hub", defaultPath: "/creator/analytics", isLive: true }] : []),
   ];
 };
 
@@ -571,7 +563,6 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
     else if (path.startsWith("/rewards")) pillar = "rewards";
     else if (path.startsWith("/referrals")) pillar = "referrals";
     else if (path.startsWith("/settings") || path.startsWith("/profile") || path.startsWith("/upgrade")) pillar = "settings";
-    else if (path.startsWith("/creator")) pillar = "creatorHub";
 
     if (typeof window !== "undefined") {
       try {
@@ -1315,7 +1306,6 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
     { id: "riskGuard", label: "Risk Guard", icon: WrappedIconly(ShieldDone), isLive: true },
     { id: "aiCoach", label: "AI Coach", icon: WrappedIconly(Chat), isLive: true },
     { id: "discover", label: "Discover", icon: WrappedIconly(Discovery), isLive: true },
-    ...(isCreator ? [{ id: "creatorHub", label: "Creator Hub", icon: WrappedIconly(Star), isLive: true }] : [])
   ];
 
 
@@ -1419,12 +1409,6 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
           { path: "/home", icon: WrappedIconly(Home), label: "Home Feed" },
 
-        ];
-
-      case "creatorHub":
-        return [
-          { path: "/creator/analytics", icon: WrappedIconly(Graph), label: "Creator Dashboard" },
-          { path: "/creator/store", icon: WrappedIconly(Bag), label: "My Store" },
         ];
 
       case "rewards":
@@ -2330,8 +2314,6 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
                                   activePillar === "discover" ? discoverMenu.filter(m => m.label.toLowerCase().includes(navSearchQuery.toLowerCase())).map(renderMenuItem) :
 
                                     activePillar === "community" ? communityMenu.filter(m => m.label.toLowerCase().includes(navSearchQuery.toLowerCase())).map(renderMenuItem) :
-
-                                    activePillar === "creatorHub" ? creatorHubMenu.filter(m => m.label.toLowerCase().includes(navSearchQuery.toLowerCase())).map(renderMenuItem) :
 
                                       null
 

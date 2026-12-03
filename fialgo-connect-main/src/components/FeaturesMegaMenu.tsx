@@ -56,7 +56,7 @@ const FEATURES: FeatureItem[] = [
   },
   {
     id: "channels",
-    title: "Creator Hub & Mentors",
+    title: "Channels & Community",
     desc: "Curated broadcast rooms & verified signals",
     path: "/features/channels",
     badge: "SOON",

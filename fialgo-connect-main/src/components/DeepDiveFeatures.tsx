@@ -297,15 +297,6 @@ export default function DeepDiveFeatures() {
       imageSrc: "/aicoachdesktop.png",
     },
     {
-      id: "Creator Hub",
-      icon: <Crown size={24} color="#ec4899" />,
-      color: "#ec4899",
-      featureNumber: "FEATURE 05",
-      title: "Build your audience. Share your expertise.",
-      desc: "Launch premium communities, create educational content, share signals, and monetize your trading knowledge.",
-      imageSrc: "/mentordesktop.png",
-    },
-    {
       id: "FiAlgo Engine",
       icon: <Cpu size={24} color="#0ea5e9" />,
       color: "#0ea5e9",

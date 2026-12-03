@@ -368,7 +368,6 @@ export default function UsersPage() {
               <option value="trial">Pro Trial (7d)</option>
               <option value="pro">Pro</option>
               <option value="elite">Elite</option>
-              <option value="creator">Creator</option>
             </select>
           </div>
           <div className="flex items-center gap-2">

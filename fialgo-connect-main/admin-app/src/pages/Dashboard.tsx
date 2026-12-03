@@ -150,7 +150,6 @@ export default function Dashboard() {
     { label: "MRR", value: `₹${stats.mrr.toLocaleString()}`, icon: TrendingUp },
     { label: "ARR", value: `₹${stats.arr.toLocaleString()}`, icon: BarChart3 },
     { label: "New Signups (30d)", value: stats.newSignups, icon: UserPlus },
-    { label: "Creator Count", value: stats.creatorCounts, icon: Zap },
     { label: "Competitions", value: stats.compMetrics, icon: Trophy },
     { label: "Support Tickets", value: stats.supportMetrics, icon: Mail },
     { label: "Risk Breaches", value: stats.riskMetrics, icon: ShieldAlert },
@@ -161,7 +160,6 @@ export default function Dashboard() {
     { name: 'Elite', value: stats.subsElite, color: '#a855f7' },
     { name: 'Pro', value: stats.subsPro, color: '#3b82f6' },
     { name: 'Pro Trial (7d)', value: stats.subsTrial, color: '#10b981' },
-    { name: 'Creator', value: stats.creatorCounts, color: '#f59e0b' }
   ];
 
   return (

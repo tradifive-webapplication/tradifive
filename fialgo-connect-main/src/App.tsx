@@ -89,9 +89,6 @@ const ChallengeConsole = lazy(() => import("./pages/ChallengeConsole"));
 const Payouts = lazy(() => import("./pages/Payouts"));
 const Transactions = lazy(() => import("./pages/Transactions"));
 const Referrals = lazy(() => import("./pages/Referrals"));
-const CreatorAnalytics = lazy(() => import("./pages/CreatorAnalytics"));
-const MentorshipHub = lazy(() => import("./pages/MentorshipHub"));
-const MyStore = lazy(() => import("./pages/creator/MyStore"));
 const Create = lazy(() => import("./pages/create"));
 const Home = lazyWithRetry(() => import("./pages/Home"));
 const PostDetail = lazyWithRetry(() => import("./pages/PostDetail"));
@@ -435,9 +432,7 @@ const App = () => {
                   <Route path="/referrals" element={<Referrals />} />
                   <Route path="/weekly-settlements" element={<WeeklySettlements />} />
                   <Route path="/settlements" element={<Navigate to="/weekly-settlements" replace />} />
-                  <Route path="/creator/analytics" element={<CreatorAnalytics />} />
-                  <Route path="/creator/mentorship" element={<MentorshipHub />} />
-                  <Route path="/creator/store" element={<MyStore />} />
+                  <Route path="/creator/*" element={<Navigate to="/home" replace />} />
                 </Route>
 
                 {/* Admin Routes with Role-Based Access Control */}
