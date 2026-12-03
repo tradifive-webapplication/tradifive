@@ -218,21 +218,21 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
       }
     : null;
 
-  const tooltipLeft = targetRect ? Math.min(window.innerWidth - 360, targetRect.right + 18) : 0;
+  const tooltipLeft = targetRect ? Math.min(window.innerWidth - 290, targetRect.right + 14) : 0;
   const tooltipTop = targetRect
-    ? Math.max(16, Math.min(window.innerHeight - 310, targetRect.top - 16))
+    ? Math.max(14, Math.min(window.innerHeight - 250, targetRect.top - 10))
     : 0;
 
   return (
     <AnimatePresence>
       <div className="fixed inset-0 z-[220] pointer-events-auto">
-        {/* Dimmed backdrop (click outside to skip) */}
+        {/* Dimmed neutral dark backdrop (click outside to skip) */}
         {!hasSpotlight && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/70 backdrop-blur-[2px]"
             onClick={handleComplete}
           />
         )}
@@ -246,18 +246,18 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
               initial={false}
               animate={spotlightStyle}
               transition={{ type: "spring", stiffness: 380, damping: 32 }}
-              className="fixed rounded-[18px] ring-2 ring-blue-500 shadow-[0_0_0_9999px_rgba(2,6,23,0.62)] pointer-events-none z-[221]"
+              className="fixed rounded-[16px] ring-2 ring-white/85 shadow-[0_0_0_9999px_rgba(0,0,0,0.72)] pointer-events-none z-[221]"
             />
           </>
         )}
 
-        {/* Floating Navigation Callout Card */}
+        {/* Compact Floating Navigation Callout Card */}
         <motion.div
           key={step.id}
-          initial={{ opacity: 0, x: hasSpotlight ? -8 : 0, scale: 0.97 }}
+          initial={{ opacity: 0, x: hasSpotlight ? -6 : 0, scale: 0.97 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={{ opacity: 0, scale: 0.97 }}
-          transition={{ duration: 0.22, ease: EASE_OUT }}
+          transition={{ duration: 0.2, ease: EASE_OUT }}
           style={
             hasSpotlight
               ? { top: tooltipTop, left: tooltipLeft, position: "fixed" }
@@ -268,48 +268,48 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
                   position: "fixed",
                 }
           }
-          className="z-[222] w-[340px] max-w-[calc(100vw-32px)] bg-white dark:bg-[#16171C] border border-slate-200/90 dark:border-white/10 rounded-2xl shadow-[0_24px_70px_-16px_rgba(15,23,42,0.45)] p-5"
+          className="z-[222] w-[272px] max-w-[calc(100vw-32px)] bg-white dark:bg-[#16171C] border border-slate-200/90 dark:border-white/10 rounded-xl shadow-[0_20px_55px_-12px_rgba(0,0,0,0.55)] p-3.5"
         >
           {/* Pointer arrow toward sidebar icon */}
           {hasSpotlight && targetRect && (
             <div
               style={{
-                top: Math.max(18, Math.min(220, targetRect.top - tooltipTop + targetRect.height / 2 - 6)),
+                top: Math.max(16, Math.min(180, targetRect.top - tooltipTop + targetRect.height / 2 - 5)),
               }}
-              className="hidden sm:block absolute -left-1.5 w-3 h-3 rotate-45 bg-white dark:bg-[#16171C] border-l border-b border-slate-200/90 dark:border-white/10"
+              className="hidden sm:block absolute -left-1.5 w-2.5 h-2.5 rotate-45 bg-white dark:bg-[#16171C] border-l border-b border-slate-200/90 dark:border-white/10"
             />
           )}
 
-          <div className="flex items-start justify-between gap-2 mb-2.5">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-200/80 dark:border-blue-500/30 text-[10px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-              <StepIcon size={11} />
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.08] border border-slate-200/70 dark:border-white/10 text-[9.5px] font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <StepIcon size={10} />
               <span>{step.tag}</span>
             </div>
             <button
               type="button"
               onClick={handleComplete}
               aria-label="Close tour"
-              className="w-6 h-6 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+              className="w-5 h-5 rounded-md hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
             >
-              <X size={13} />
+              <X size={12} />
             </button>
           </div>
 
-          <h3 className="text-[16px] font-bold text-slate-950 dark:text-white tracking-tight">
+          <h3 className="text-[14px] font-bold text-slate-950 dark:text-white tracking-tight">
             {step.title}
           </h3>
-          <p className="text-[12.5px] text-slate-600 dark:text-slate-400 leading-relaxed mt-1.5">
+          <p className="text-[11.5px] text-slate-600 dark:text-slate-400 leading-snug mt-1">
             {step.description}
           </p>
 
-          <ul className="mt-3 space-y-1.5">
+          <ul className="mt-2.5 space-y-1">
             {step.features.map((feat) => (
               <li
                 key={feat}
-                className="flex items-center gap-2 text-[11.5px] font-medium text-slate-700 dark:text-slate-300"
+                className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                <span>{feat}</span>
+                <span className="truncate">{feat}</span>
               </li>
             ))}
           </ul>
@@ -320,14 +320,14 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
               handleComplete();
               navigate(step.route);
             }}
-            className="mt-3.5 inline-flex items-center gap-1 text-[11.5px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-900 dark:text-white hover:underline cursor-pointer"
           >
             <span>{step.routeLabel}</span>
-            <ArrowUpRight size={12} />
+            <ArrowUpRight size={11} />
           </button>
 
-          {/* Footer controls */}
-          <div className="pt-3.5 mt-3.5 border-t border-slate-100 dark:border-white/[0.07] flex items-center justify-between gap-2">
+          {/* Consistent Footer Controls */}
+          <div className="pt-3 mt-3 border-t border-slate-100 dark:border-white/[0.07] flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
               {TOUR_STEPS.map((s, idx) => (
                 <button
@@ -337,7 +337,7 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
                   aria-label={`Step ${idx + 1}`}
                   className={`h-1.5 rounded-full transition-all cursor-pointer ${
                     idx === currentStep
-                      ? "w-4 bg-slate-900 dark:bg-white"
+                      ? "w-3.5 bg-slate-900 dark:bg-white"
                       : "w-1.5 bg-slate-300 dark:bg-white/25"
                   }`}
                 />
@@ -348,7 +348,7 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
               <button
                 type="button"
                 onClick={handleComplete}
-                className="text-[11px] font-medium text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 px-2 py-1 cursor-pointer"
+                className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-transparent hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[11px] font-semibold text-slate-600 dark:text-slate-300 inline-flex items-center justify-center transition-colors cursor-pointer"
               >
                 Skip
               </button>
@@ -356,18 +356,19 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
                 <button
                   type="button"
                   onClick={handleBack}
-                  className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/10 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.05] inline-flex items-center cursor-pointer"
+                  className="h-7 px-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-transparent hover:bg-slate-50 dark:hover:bg-white/[0.05] text-[11px] font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="Previous step"
                 >
-                  <ChevronLeft size={13} />
+                  <ChevronLeft size={12} />
                 </button>
               )}
               <button
                 type="button"
                 onClick={handleNext}
-                className="h-8 px-3.5 rounded-lg bg-slate-950 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-950 text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="h-7 px-3 rounded-lg bg-slate-950 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-950 text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
               >
                 <span>{currentStep === TOUR_STEPS.length - 1 ? "Done" : "Next"}</span>
-                <ChevronRight size={13} />
+                <ChevronRight size={12} />
               </button>
             </div>
           </div>
