@@ -2,6 +2,10 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
+import { initAppTranslator } from "./utils/appTranslator.ts";
+
+// Apply persisted language translation on boot and route updates
+initAppTranslator();
 
 // Sync light/dark class before first render (default to light/white theme for new users)
 try {

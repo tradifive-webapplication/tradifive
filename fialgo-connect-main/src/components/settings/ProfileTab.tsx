@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import defaultAvatar from '@/assets/default-avatar.svg';
 import { updateUserTimezone } from '@/services/gamificationService';
 import { sanitizeTimezone } from '@/lib/gamificationEngine';
+import { SUPPORTED_LANGUAGES, getStoredLanguage, setStoredLanguage } from '@/utils/appTranslator';
 
 export const TactileBoxButton = ({ children, onClick, className = "", disabled = false, style = {}, type = "button", ...props }: any) => {
    return (
@@ -144,7 +145,7 @@ export function ProfileAccountPreferencesCard({
 }) {
    const [timeFormat, setTimeFormat] = useState(() => localStorage.getItem('tradifive_time_format') || '24h');
    const [dateFormat, setDateFormat] = useState(() => localStorage.getItem('tradifive_date_format') || 'Automatic');
-   const [selectedLanguage, setSelectedLanguage] = useState(() => localStorage.getItem('tradifive_language') || 'English');
+   const [selectedLanguage, setSelectedLanguage] = useState(() => getStoredLanguage());
    const [selectedTimezone, setSelectedTimezone] = useState(() =>
       sanitizeTimezone(profile?.timezone || localStorage.getItem('tradifive_user_timezone') || Intl.DateTimeFormat().resolvedOptions().timeZone)
    );
@@ -215,16 +216,21 @@ export function ProfileAccountPreferencesCard({
    const handleSetTimeFormat = (fmt: string) => {
       setTimeFormat(fmt);
       localStorage.setItem('tradifive_time_format', fmt);
+      window.dispatchEvent(new Event('tradifive_preferences_changed'));
+      toast.success(`Time format set to ${fmt === '12h' ? 'AM / PM' : '24h'}`);
    };
 
    const handleSetDateFormat = (fmt: string) => {
       setDateFormat(fmt);
       localStorage.setItem('tradifive_date_format', fmt);
+      window.dispatchEvent(new Event('tradifive_preferences_changed'));
+      toast.success(`Date format set to ${fmt}`);
    };
 
    const handleSetLanguage = (lang: string) => {
-      setSelectedLanguage(lang);
-      localStorage.setItem('tradifive_language', lang);
+      const next = setStoredLanguage(lang);
+      setSelectedLanguage(next);
+      toast.success(`Language switched to ${next}`);
    };
 
    return (
@@ -361,19 +367,16 @@ export function ProfileAccountPreferencesCard({
             <label className="text-[10.5px] font-bold text-slate-400 dark:text-neutral-400 uppercase tracking-wider block mb-1.5 px-1">
                LANGUAGE
             </label>
-            <div className="grid grid-cols-3 gap-1.5 p-1.5 bg-[#EAECEF] dark:bg-[#202024] rounded-2xl">
-               {[
-                  'English', 'Español', 'Deutsch',
-                  'Français', 'Português', 'Русский',
-                  '日本語', '简体中文', 'Tiếng Việt'
-               ].map((lang) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 bg-[#EAECEF] dark:bg-[#202024] rounded-2xl">
+               {SUPPORTED_LANGUAGES.map((lang) => (
                   <TactileSegmentButton
-                     key={lang}
-                     active={selectedLanguage === lang}
-                     onClick={() => handleSetLanguage(lang)}
+                     key={lang.id}
+                     active={selectedLanguage === lang.id}
+                     onClick={() => handleSetLanguage(lang.id)}
+                     title={lang.label}
                      className="py-2.5 px-1 text-center"
                   >
-                     {lang}
+                     {lang.nativeLabel}
                   </TactileSegmentButton>
                ))}
             </div>

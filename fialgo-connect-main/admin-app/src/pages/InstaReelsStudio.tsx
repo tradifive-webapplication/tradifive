@@ -143,31 +143,31 @@ function StudioSectionCard({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="bg-[#14151a] border border-white/[0.08] rounded-xl overflow-hidden">
-      <div className="w-full flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-white/[0.015] transition-colors">
+    <div className="bg-[#1E1E1E] border border-white/5 rounded-xl overflow-hidden">
+      <div className="w-full flex items-center justify-between gap-3 px-5 py-4 hover:bg-white/[0.015] transition-colors">
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer"
         >
-          <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-slate-300 shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center text-neutral-300 shrink-0">
             <Icon size={15} strokeWidth={1.6} />
           </div>
-          <span className="text-sm font-semibold text-white truncate">{title}</span>
+          <span className="text-xs font-bold uppercase tracking-widest text-white truncate">{title}</span>
         </button>
         <div className="flex items-center gap-2 shrink-0">
           {rightSlot}
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
-            className="p-1 text-slate-500 hover:text-slate-300 cursor-pointer"
+            className="p-1 text-neutral-500 hover:text-neutral-300 cursor-pointer"
             aria-label={open ? "Collapse section" : "Expand section"}
           >
             {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
         </div>
       </div>
-      {open && <div className="px-5 pb-5 pt-4 border-t border-white/[0.06]">{children}</div>}
+      {open && <div className="px-5 pb-5 pt-4 border-t border-white/5">{children}</div>}
     </div>
   );
 }
@@ -535,7 +535,7 @@ export default function InstaReelsStudio() {
         }
       >
         {/* Top Series Brand & 1,00,000 Progress Card */}
-        <div className="bg-[#14151a] border border-white/[0.08] rounded-xl p-5">
+        <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg bg-blue-500/15 border border-blue-500/25 flex items-center justify-center text-blue-400 shrink-0">
@@ -543,26 +543,26 @@ export default function InstaReelsStudio() {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/25 text-[10px] font-semibold tracking-wider uppercase text-blue-300">
+                  <span className="px-2 py-0.5 rounded bg-blue-500/15 border border-blue-500/25 text-[9px] font-bold tracking-widest uppercase text-blue-300">
                     Day {summary.seriesDayNumber}
                   </span>
-                  <span className="text-[11px] font-medium text-emerald-400 flex items-center gap-1">
+                  <span className="text-[9px] font-bold uppercase tracking-widest text-emerald-400 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                     Live
                   </span>
                 </div>
-                <h2 className="text-base font-bold text-white tracking-tight mt-0.5">
+                <h2 className="text-sm sm:text-base font-bold text-white tracking-wider uppercase mt-1">
                   Road to 1,00,000 Traders — TradiFive
                 </h2>
               </div>
             </div>
 
             <div className="text-right">
-              <div className="text-2xl font-bold text-white tabular-nums leading-none">
+              <div className="text-xl sm:text-2xl font-bold text-white tabular-nums leading-none">
                 {summary.totalUsers.toLocaleString("en-IN")}
-                <span className="text-xs font-medium text-slate-400 ml-1">/ 1,00,000</span>
+                <span className="text-xs font-medium text-neutral-500 ml-1">/ 1,00,000</span>
               </div>
-              <p className="text-[11px] font-medium text-blue-400 mt-1 tabular-nums">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-blue-400 mt-1 tabular-nums">
                 {summary.progressPct.toFixed(2)}% Complete
               </p>
             </div>
@@ -577,9 +577,9 @@ export default function InstaReelsStudio() {
             />
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 tabular-nums">
-            <span>Start date: {config.seriesStartDate}</span>
-            <span>Tomorrow goal: +{summary.tomorrowGoal.toLocaleString("en-IN")} traders</span>
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-neutral-500 mt-2 tabular-nums">
+            <span>Start: {config.seriesStartDate}</span>
+            <span>Tomorrow Goal: +{summary.tomorrowGoal.toLocaleString("en-IN")} traders</span>
           </div>
         </div>
 
@@ -607,86 +607,76 @@ export default function InstaReelsStudio() {
         )}
 
         {/* 4 Aggregated KPI Scoreboard Cards (Zero PII) */}
-        <div className={`grid ${isVerticalReel ? "grid-cols-2" : "grid-cols-2 lg:grid-cols-4"} gap-3`}>
-          <div className="bg-[#14151a] border border-white/[0.08] rounded-xl p-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-slate-400">Joined today</span>
-              <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-                <UserPlus size={14} />
-              </div>
+        <div className={`grid ${isVerticalReel ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4"} gap-2.5 sm:gap-4`}>
+          <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-3.5 sm:p-4">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[9px] text-neutral-500 font-bold uppercase tracking-widest truncate">Joined Today</span>
+              <UserPlus size={13} className="text-emerald-400 shrink-0" />
             </div>
-            <div className="text-2xl font-bold text-white tabular-nums leading-tight">
-              +{loading ? "—" : summary.registeredToday.toLocaleString("en-IN")}
+            <div className="text-base sm:text-lg font-bold text-white tabular-nums">
+              +{loading ? "..." : summary.registeredToday.toLocaleString("en-IN")}
             </div>
-            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+            <p className="text-[10px] text-neutral-500 mt-0.5 tabular-nums">
               Yesterday: +{summary.registeredYesterday.toLocaleString("en-IN")}
             </p>
           </div>
 
-          <div className="bg-[#14151a] border border-white/[0.08] rounded-xl p-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-slate-400">Online / Active</span>
-              <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-                <Users size={14} />
-              </div>
+          <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-3.5 sm:p-4">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[9px] text-neutral-500 font-bold uppercase tracking-widest truncate">Online / Active</span>
+              <Users size={13} className="text-blue-400 shrink-0" />
             </div>
-            <div className="text-2xl font-bold text-white tabular-nums leading-tight">
-              {loading ? "—" : summary.onlineNow}
-              <span className="text-xs font-medium text-slate-400 ml-1">now</span>
+            <div className="text-base sm:text-lg font-bold text-white tabular-nums">
+              {loading ? "..." : summary.onlineNow}
+              <span className="text-[10px] font-medium text-neutral-500 ml-1">NOW</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+            <p className="text-[10px] text-neutral-500 mt-0.5 tabular-nums">
               Active today: {summary.activeToday}
             </p>
           </div>
 
           {showRevenue ? (
-            <div className="bg-[#14151a] border border-white/[0.08] rounded-xl p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-medium text-slate-400">Revenue today</span>
-                <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
-                  <Wallet size={14} />
-                </div>
+            <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-3.5 sm:p-4">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[9px] text-neutral-500 font-bold uppercase tracking-widest truncate">Revenue Today</span>
+                <Wallet size={13} className="text-amber-400 shrink-0" />
               </div>
-              <div className="text-2xl font-bold text-white tabular-nums leading-tight">
-                {loading ? "—" : formatINR(summary.revenueToday)}
+              <div className="text-base sm:text-lg font-bold text-white tabular-nums">
+                {loading ? "..." : formatINR(summary.revenueToday)}
               </div>
-              <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+              <p className="text-[10px] text-neutral-500 mt-0.5 tabular-nums">
                 Total: {formatINR(summary.revenueTotal)}
               </p>
             </div>
           ) : (
-            <div className="bg-[#14151a] border border-white/[0.08] rounded-xl p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-medium text-slate-400">Tomorrow target</span>
-                <div className="w-7 h-7 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
-                  <Target size={14} />
-                </div>
+            <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-3.5 sm:p-4">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[9px] text-neutral-500 font-bold uppercase tracking-widest truncate">Tomorrow Target</span>
+                <Target size={13} className="text-purple-400 shrink-0" />
               </div>
-              <div className="text-2xl font-bold text-white tabular-nums leading-tight">
+              <div className="text-base sm:text-lg font-bold text-white tabular-nums">
                 +{summary.tomorrowGoal.toLocaleString("en-IN")}
               </div>
-              <p className="text-[11px] text-slate-400 mt-1">Daily growth goal</p>
+              <p className="text-[10px] text-neutral-500 mt-0.5">Daily growth goal</p>
             </div>
           )}
 
-          <div className="bg-[#14151a] border border-white/[0.08] rounded-xl p-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-slate-400">Pro / Elite</span>
-              <div className="w-7 h-7 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-                <Crown size={14} />
-              </div>
+          <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-3.5 sm:p-4">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[9px] text-neutral-500 font-bold uppercase tracking-widest truncate">Pro / Elite</span>
+              <Crown size={13} className="text-indigo-400 shrink-0" />
             </div>
-            <div className="text-2xl font-bold text-white tabular-nums leading-tight">
-              {loading ? "—" : summary.paidSubscribers}
+            <div className="text-base sm:text-lg font-bold text-white tabular-nums">
+              {loading ? "..." : summary.paidSubscribers}
             </div>
-            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+            <p className="text-[10px] text-neutral-500 mt-0.5 tabular-nums">
               Tomorrow goal: +{summary.tomorrowGoal}
             </p>
           </div>
         </div>
 
         {/* Daily Growth Calendar */}
-        <div className="bg-[#14151a] border border-white/[0.08] rounded-xl overflow-hidden">
+        <div className="bg-[#1E1E1E] border border-white/5 rounded-xl overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/[0.06]">
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-blue-400 shrink-0">
@@ -881,74 +871,66 @@ export default function InstaReelsStudio() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5 relative">
-      {/* Header matching Platform Control Center */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
-            <Clapperboard size={18} strokeWidth={1.6} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-white tracking-tight">Insta Reels Studio</h1>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-semibold text-emerald-300">
-                Zero-PII Safe
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Build-in-Public growth calendar (Day X / 1,00,000), tomorrow targets, and festival coupon drops
-            </p>
-          </div>
+    <div className="space-y-6 relative">
+      {/* Header matching Feedback Inbox */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg sm:text-xl font-bold tracking-widest text-white uppercase">
+            Insta Reels Studio
+          </h1>
+          <p className="text-neutral-500 text-[9px] font-bold uppercase tracking-[0.2em] mt-0.5">
+            Build-in-Public Growth Calendar · Day X / 1,00,000 · Zero-PII Safe
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/platform-control"
-            className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#1a1c23] hover:bg-[#22252e] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors"
+            className="px-3.5 py-2 bg-[#1E1E1E] border border-white/5 rounded-lg text-[10px] font-bold text-neutral-400 hover:text-white uppercase tracking-widest inline-flex items-center gap-1.5 transition-colors"
           >
             <span>Platform Control</span>
-            <ArrowUpRight size={13} className="text-slate-500" />
+            <ArrowUpRight size={12} />
           </Link>
 
           <button
             type="button"
             onClick={() => setShowRevenue((v) => !v)}
-            className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#1a1c23] hover:bg-[#22252e] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+            className="px-3.5 py-2 bg-[#1E1E1E] border border-white/5 rounded-lg text-[10px] font-bold text-neutral-400 hover:text-white uppercase tracking-widest inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             {showRevenue ? (
-              <Eye size={14} className="text-amber-400" />
+              <Eye size={12} className="text-amber-400" />
             ) : (
-              <EyeOff size={14} className="text-slate-500" />
+              <EyeOff size={12} className="text-neutral-500" />
             )}
-            <span>{showRevenue ? "Revenue visible" : "Revenue hidden"}</span>
+            <span>{showRevenue ? "Revenue On" : "Revenue Off"}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowCouponModal(true)}
-            className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-semibold text-amber-300 transition-colors cursor-pointer"
+            className="px-3.5 py-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 rounded-lg text-[10px] font-bold text-amber-300 uppercase tracking-widest inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <Tag size={14} />
-            <span>Festival coupon</span>
+            <Tag size={12} />
+            <span>Coupon</span>
           </button>
 
           <button
             type="button"
             onClick={() => loadAll(true)}
             disabled={refreshing}
-            className="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#1a1c23] hover:bg-[#22252e] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+            className="px-3.5 py-2 bg-[#1E1E1E] border border-white/5 rounded-lg text-[10px] font-bold text-neutral-400 hover:text-white uppercase tracking-widest inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
+            <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} />
             <span>Refresh</span>
           </button>
 
           <button
             type="button"
             onClick={() => setRecordMode(true)}
-            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-[10px] font-bold text-white uppercase tracking-widest inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <Maximize2 size={13} />
-            <span>Clean Record Mode</span>
+            <Maximize2 size={12} />
+            <span>Record Mode</span>
           </button>
         </div>
       </div>

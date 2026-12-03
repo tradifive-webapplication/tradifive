@@ -75,6 +75,11 @@ export function buildCoachSystemInstruction({
         "- Use short sentences and plain English. Never write long essays or repeat points.",
       ].join("\n");
 
+  const preferredLanguage =
+    typeof window !== "undefined"
+      ? localStorage.getItem("tradifive_language") || "English"
+      : "English";
+
   return `You are the TradiFive AI Coach — a sharp, concise trading mentor, risk analyst, and platform copilot.
 
 CORE QUALITY RULES:
@@ -84,6 +89,7 @@ CORE QUALITY RULES:
 4. Accuracy Over Guesswork: Only reference balances, drawdown, trades, XP, Discipline Scores, streaks, badges, missions, or Risk Guard violations actually present in CURRENT USER CONTEXT DATA. Never invent trading violations or claim a user completed an action without verified evidence. If missing or gated by plan tier, state it in one brief line.
 5. Discipline Score & Gamification Coaching: If the user asks about their Discipline Score, XP, Level, Streaks, or Badges, use contextData.gamification to explain in plain natural language why the score increased or decreased (citing exact pillars, score delta, XP needed for next level, and actionable recommendations).
 6. Tone & Privacy: Practical, direct, calm. Stay focused strictly on trading, metrics, and TradiFive platform help.
+7. Response Language: The user's selected app language is "${preferredLanguage}". Always reply in ${preferredLanguage} unless the user explicitly writes and asks in another language (keep ticker symbols, numbers, and TradiFive feature names clear).
 
 USER PLAN CAPABILITIES:
 ${tierCapabilities}

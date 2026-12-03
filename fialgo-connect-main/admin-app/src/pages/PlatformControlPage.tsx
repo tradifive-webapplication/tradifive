@@ -84,24 +84,24 @@ function SectionCard({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="bg-[#14151a] border border-white/[0.08] rounded-xl overflow-hidden">
+    <div className="bg-[#1E1E1E] border border-white/5 rounded-xl overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-3 px-5 py-3.5 text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
+        className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
       >
-        <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-slate-300 shrink-0">
+        <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center text-neutral-300 shrink-0">
           <Icon size={15} strokeWidth={1.6} />
         </div>
-        <span className="flex-1 text-sm font-semibold text-white">{title}</span>
+        <span className="flex-1 text-xs font-bold uppercase tracking-widest text-white">{title}</span>
         {open ? (
-          <ChevronUp size={15} className="text-slate-500" />
+          <ChevronUp size={15} className="text-neutral-500" />
         ) : (
-          <ChevronDown size={15} className="text-slate-500" />
+          <ChevronDown size={15} className="text-neutral-500" />
         )}
       </button>
       {open && (
-        <div className="px-5 pb-5 pt-4 border-t border-white/[0.06]">{children}</div>
+        <div className="px-5 pb-5 pt-4 border-t border-white/5">{children}</div>
       )}
     </div>
   );
@@ -113,9 +113,9 @@ function SaveBtn({ onClick, loading }: { onClick: () => void; loading: boolean }
       type="button"
       onClick={onClick}
       disabled={loading}
-      className="h-9 inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold px-4 rounded-lg transition-colors cursor-pointer"
+      className="h-9 inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-[10px] font-bold uppercase tracking-widest px-4 rounded-lg transition-colors cursor-pointer"
     >
-      {loading ? <RefreshCcw size={13} className="animate-spin" /> : <Save size={13} />}
+      {loading ? <RefreshCcw size={12} className="animate-spin" /> : <Save size={12} />}
       <span>{loading ? "Saving..." : "Save changes"}</span>
     </button>
   );
@@ -405,7 +405,7 @@ export default function PlatformControlPage() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5 relative">
+    <div className="space-y-6 relative">
       {toast && (
         <div
           className={`fixed top-5 right-5 z-50 rounded-xl px-4 py-3 flex items-center gap-2 text-xs font-medium border shadow-xl ${
@@ -420,42 +420,37 @@ export default function PlatformControlPage() {
       )}
 
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
-            <Globe size={18} strokeWidth={1.6} />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-white tracking-tight">Platform Control Center</h1>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Manage landing banners, discount codes, live pricing, and jump to moderation or support tools
-            </p>
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg sm:text-xl font-bold tracking-widest text-white uppercase">Platform Control</h1>
+          <p className="text-neutral-500 text-[9px] font-bold uppercase tracking-[0.2em] mt-0.5">
+            Landing Banners, Discount Codes, Live Pricing &amp; Quick Admin Tools
+          </p>
         </div>
 
         <Link
           to="/insta-reels"
-          className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#1a1c23] hover:bg-[#22252e] border border-white/[0.08] text-xs font-semibold text-slate-200 transition-colors"
+          className="self-start sm:self-auto px-4 py-2 bg-[#1E1E1E] border border-white/5 rounded-lg text-[10px] font-bold text-neutral-300 hover:text-white uppercase tracking-widest inline-flex items-center gap-2 transition-colors"
         >
-          <Clapperboard size={14} className="text-blue-400" />
+          <Clapperboard size={12} className="text-blue-400" />
           <span>Insta Reels Studio</span>
-          <ArrowUpRight size={13} className="text-slate-500" />
+          <ArrowUpRight size={12} className="text-neutral-500" />
         </Link>
       </div>
 
       {/* Quick Admin Shortcuts */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
         {ADMIN_SHORTCUTS.map((item) => {
           const Icon = item.icon;
           return (
             <Link
               key={item.to + item.label}
               to={item.to}
-              className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#14151a] hover:bg-[#1a1c23] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors"
+              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#1E1E1E] hover:bg-[#242424] border border-white/5 text-[10px] font-bold uppercase tracking-wider text-neutral-300 hover:text-white transition-colors"
             >
-              <Icon size={14} className="text-slate-400 shrink-0" />
+              <Icon size={13} className="text-neutral-400 shrink-0" />
               <span className="truncate flex-1">{item.label}</span>
-              <ArrowUpRight size={13} className="text-slate-500 shrink-0" />
+              <ArrowUpRight size={12} className="text-neutral-500 shrink-0" />
             </Link>
           );
         })}

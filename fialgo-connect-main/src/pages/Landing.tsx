@@ -1452,18 +1452,18 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
                         delay: Math.min(idx * 0.04, 0.8),
                         ease: EASE_OUT,
                       }}
-                      className={`h-8 rounded-md px-0.5 py-0.5 flex flex-col justify-between text-[7px] ${!cell.d
+                      className={`min-h-[34px] rounded-[7px] px-1 py-1 flex flex-col justify-between overflow-hidden ${!cell.d
                           ? "bg-transparent"
                           : cell.pos === true
-                            ? "bg-emerald-50/90 border border-emerald-200/70 text-emerald-800"
+                            ? "bg-emerald-50/95 border border-emerald-200/80 text-emerald-800"
                             : cell.pos === false
-                              ? "bg-rose-50/90 border border-rose-200/70 text-rose-700"
-                              : "bg-slate-50 border border-slate-100 text-slate-400"
+                              ? "bg-rose-50/95 border border-rose-200/80 text-rose-700"
+                              : "bg-slate-50 border border-slate-200/70 text-slate-400"
                         }`}
                     >
-                      <span className="font-semibold leading-none pl-0.5">{cell.d}</span>
+                      <span className="text-[7.5px] font-semibold leading-none">{cell.d}</span>
                       {cell.pnl && (
-                        <span className="font-mono font-bold truncate leading-none text-[6.5px] tracking-tighter">
+                        <span className="font-mono font-bold tabular-nums leading-none text-[6.5px] tracking-[-0.03em] whitespace-nowrap">
                           {cell.pnl}
                         </span>
                       )}
@@ -3168,20 +3168,24 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
                                   <span>P&amp;L calendar <span className="text-emerald-600 font-mono tabular-nums">+${liveNetPnl.toLocaleString()}</span></span>
                                   <span className="text-slate-400">Nov 2026</span>
                                 </div>
-                                <div className="grid grid-cols-7 gap-0.5">
+                                <div className="grid grid-cols-7 gap-1">
                                   {CALENDAR_DAYS.slice(4, 18).map((cell, idx) => (
                                     <div
                                       key={idx}
-                                      className={`h-6 rounded px-0.5 py-0.5 flex flex-col justify-between text-[6px] ${
+                                      className={`min-h-[28px] rounded-[6px] px-1 py-0.5 flex flex-col justify-between overflow-hidden ${
                                         cell.pos === true
-                                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                          ? "bg-emerald-500/15 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                                           : cell.pos === false
-                                          ? "bg-rose-500/15 text-rose-600 dark:text-rose-300"
-                                          : "bg-slate-100/70 dark:bg-white/[0.04] text-slate-400"
+                                          ? "bg-rose-500/15 border border-rose-500/20 text-rose-600 dark:text-rose-300"
+                                          : "bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200/60 dark:border-white/[0.06] text-slate-400"
                                       }`}
                                     >
-                                      <span className="font-bold">{cell.d}</span>
-                                      {cell.pnl && <span className="font-mono truncate">{cell.pnl}</span>}
+                                      <span className="text-[7px] font-bold leading-none">{cell.d}</span>
+                                      {cell.pnl && (
+                                        <span className="font-mono font-semibold tabular-nums leading-none text-[6px] tracking-[-0.03em] whitespace-nowrap">
+                                          {cell.pnl}
+                                        </span>
+                                      )}
                                     </div>
                                   ))}
                                 </div>
