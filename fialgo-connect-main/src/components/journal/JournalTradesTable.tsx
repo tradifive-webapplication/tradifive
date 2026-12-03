@@ -119,6 +119,7 @@ export default function JournalTradesTable({
     isSettingsLoading,
   } = useJournalSettings();
   const { activeMarket } = useMarket();
+  const currencySymbol = activeMarket === "indian" ? "₹" : "$";
   const { config: tradingTheme } = useTradingTheme();
   const isLoading = demoData ? isSettingsLoading : isDataLoading || isSettingsLoading;
 
