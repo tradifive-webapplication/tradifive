@@ -55,6 +55,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { CURRENT_APP_VERSION } from "@/lib/changelog";
 import {
   Home as IconlyHome,
   Category as IconlyCategory,
@@ -639,7 +640,7 @@ function HeroDashboard({ onStart }: { onStart: () => void }) {
             {/* Vertical Version Text */}
             <div className="flex-1 w-full flex items-center justify-center min-h-[70px] py-2 select-none">
               <span className="text-[8px] font-extrabold tracking-[0.2em] text-slate-400 rotate-[-90deg] whitespace-nowrap uppercase">
-                TRADIFIVE v1.2
+                TRADIFIVE {CURRENT_APP_VERSION.toUpperCase()}
               </span>
             </div>
           </div>
@@ -2623,7 +2624,7 @@ function OneSessionShowcase({ onStart }: { onStart: () => void }) {
                     </div>
                     <div className="flex-1 flex items-center justify-center min-h-[42px]">
                       <span className="text-[7px] font-extrabold tracking-[0.18em] text-slate-400 rotate-[-90deg] whitespace-nowrap uppercase">
-                        TRADIFIVE V1.2
+                        TRADIFIVE {CURRENT_APP_VERSION.toUpperCase()}
                       </span>
                     </div>
                   </div>

@@ -24,6 +24,7 @@ import defaultAvatar from "@/assets/default-avatar.svg";
 import WorkspaceSwitcher from "./WorkspaceSwitcher";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { VerifiedBadge } from "./VerifiedBadge";
+import { CURRENT_APP_VERSION, fetchChangelogReleases, getLatestMajorVersion } from "@/lib/changelog";
 
 import React, { useState, useEffect, useRef } from "react";
 
@@ -519,6 +520,19 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
   const location = useLocation();
   const navigate = useNavigate();
+  const [appVersion, setAppVersion] = useState(CURRENT_APP_VERSION);
+
+  useEffect(() => {
+    let active = true;
+    fetchChangelogReleases()
+      .then((list) => {
+        if (active) setAppVersion(getLatestMajorVersion(list));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const { activeMarket, setActiveMarket } = useMarket();
   const { isFiAlgo, isTradiFive, switchWorkspace } = useWorkspace();
@@ -1795,7 +1809,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
                 className={`flex-1 w-full flex items-center justify-center min-h-[90px] mb-3 select-none ${isFiAlgo ? 'cursor-pointer group' : ''}`}
               >
                 <span className="text-[10px] font-extrabold tracking-[0.2em] text-slate-400 dark:text-[#8C8C8E]/80 group-hover:text-slate-700 dark:group-hover:text-white rotate-[-90deg] whitespace-nowrap uppercase">
-                  TRADIFIVE v1.2
+                  TRADIFIVE {appVersion.toUpperCase()}
                 </span>
               </div>
             </div>
@@ -2644,7 +2658,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
               <div className="flex items-center justify-between text-[10px] text-slate-400 dark:text-zinc-500 font-mono px-1">
 
-                <span className="uppercase tracking-wider">v2.0.0 Stable</span>
+                <span className="uppercase tracking-wider">{appVersion} Stable</span>
 
                 <span className="flex items-center gap-1.5 text-emerald-500 font-sans font-medium text-[10px]">
 

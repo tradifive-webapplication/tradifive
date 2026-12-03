@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 import { applyThemeWithTransition } from '@/utils/themeTransition';
 import { getGamificationState, saveGamificationState } from '@/utils/gamification';
 import { validateUsername } from '@/utils/usernameValidation';
+import { CURRENT_APP_VERSION, fetchChangelogReleases, getLatestMajorVersion } from '@/lib/changelog';
 import { PricingCards } from '@/components/PricingCards';
 import { SubscriptionReceiptModal, type SubscriptionReceiptInfo } from '@/components/SubscriptionReceiptModal';
 import { downloadBillingInvoicePdf } from '@/utils/billingInvoicePdf';
@@ -202,6 +203,19 @@ const BrokerIcon = ({ name, size = 36 }: { name: string; size?: number }) => {
 export default function Settings() {
    const navigate = useNavigate();
    const [searchParams] = useSearchParams();
+   const [appVersion, setAppVersion] = useState(CURRENT_APP_VERSION);
+
+   useEffect(() => {
+      let active = true;
+      fetchChangelogReleases()
+         .then((list) => {
+            if (active) setAppVersion(getLatestMajorVersion(list));
+         })
+         .catch(() => {});
+      return () => {
+         active = false;
+      };
+   }, []);
    const { activeMarket } = useMarket();
    const { isStarter, isElite, brokerAccountLimit } = usePlan();
    const isBrokerLocked = isStarter || brokerAccountLimit <= 0;
@@ -2598,7 +2612,7 @@ export default function Settings() {
                      <div className="rounded-[14px] bg-[#F6F7F9] dark:bg-white/[0.03] border border-slate-200/75 dark:border-white/[0.07] p-3 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-white dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 text-[10px] font-mono font-semibold tracking-wider text-slate-700 dark:text-neutral-200 uppercase shadow-2xs">
-                              v2.0.0
+                              {appVersion}
                            </span>
                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/20 text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />

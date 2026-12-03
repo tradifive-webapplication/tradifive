@@ -172,6 +172,19 @@ export async function fetchChangelogReleases(): Promise<ChangelogEntry[]> {
   }
 }
 
+export function formatMajorAppVersion(rawVersion?: string): string {
+  const clean = String(rawVersion || DEFAULT_CHANGELOG_RELEASES[0]?.version || "v2.5").trim();
+  const match = clean.match(/^v?(\d+\.\d+)/i);
+  return match ? `v${match[1]}` : clean.startsWith("v") || clean.startsWith("V") ? clean : `v${clean}`;
+}
+
+export const CURRENT_APP_VERSION = formatMajorAppVersion(DEFAULT_CHANGELOG_RELEASES[0]?.version);
+
+export function getLatestMajorVersion(entries: ChangelogEntry[] = DEFAULT_CHANGELOG_RELEASES): string {
+  const majorEntry = entries.find((e) => e.category === "feature") || entries[0];
+  return formatMajorAppVersion(majorEntry?.version);
+}
+
 export function getLatestChangelogId(entries: ChangelogEntry[] = DEFAULT_CHANGELOG_RELEASES): string {
   return entries[0]?.id ?? DEFAULT_CHANGELOG_RELEASES[0].id;
 }
