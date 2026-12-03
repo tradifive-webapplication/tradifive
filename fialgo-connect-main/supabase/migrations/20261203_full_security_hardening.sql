@@ -1092,3 +1092,141 @@ BEGIN
   END IF;
 END $$;
 
+-- ── 14. Scoped Storage & RLS Policies for Social Feed (`attachments`, `post-media`, `social_posts`, etc.) ─
+DO $$
+BEGIN
+  DROP POLICY IF EXISTS "Public read feed media" ON storage.objects;
+  DROP POLICY IF EXISTS "Users upload own feed media" ON storage.objects;
+  DROP POLICY IF EXISTS "Users update own feed media" ON storage.objects;
+  DROP POLICY IF EXISTS "Users delete own feed media" ON storage.objects;
+
+  CREATE POLICY "Public read feed media"
+    ON storage.objects FOR SELECT
+    USING (bucket_id IN ('attachments', 'post-media'));
+
+  CREATE POLICY "Users upload own feed media"
+    ON storage.objects FOR INSERT TO authenticated
+    WITH CHECK (
+      bucket_id IN ('attachments', 'post-media')
+      AND (auth.uid()::text = (storage.foldername(name))[1] OR public.is_admin())
+    );
+
+  CREATE POLICY "Users update own feed media"
+    ON storage.objects FOR UPDATE TO authenticated
+    USING (
+      bucket_id IN ('attachments', 'post-media')
+      AND (auth.uid()::text = (storage.foldername(name))[1] OR public.is_admin())
+    )
+    WITH CHECK (
+      bucket_id IN ('attachments', 'post-media')
+      AND (auth.uid()::text = (storage.foldername(name))[1] OR public.is_admin())
+    );
+
+  CREATE POLICY "Users delete own feed media"
+    ON storage.objects FOR DELETE TO authenticated
+    USING (
+      bucket_id IN ('attachments', 'post-media')
+      AND (auth.uid()::text = (storage.foldername(name))[1] OR public.is_admin())
+    );
+
+  IF to_regclass('public.social_posts') IS NOT NULL THEN
+    ALTER TABLE public.social_posts ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.social_posts FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_posts TO authenticated;
+
+    DROP POLICY IF EXISTS "Authenticated read social_posts" ON public.social_posts;
+    DROP POLICY IF EXISTS "Users insert own social_posts" ON public.social_posts;
+    DROP POLICY IF EXISTS "Users update own social_posts" ON public.social_posts;
+    DROP POLICY IF EXISTS "Users delete own social_posts" ON public.social_posts;
+
+    CREATE POLICY "Authenticated read social_posts"
+      ON public.social_posts FOR SELECT TO authenticated
+      USING (true);
+
+    CREATE POLICY "Users insert own social_posts"
+      ON public.social_posts FOR INSERT TO authenticated
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users update own social_posts"
+      ON public.social_posts FOR UPDATE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+
+    CREATE POLICY "Users delete own social_posts"
+      ON public.social_posts FOR DELETE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.social_post_likes') IS NOT NULL THEN
+    ALTER TABLE public.social_post_likes ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.social_post_likes FROM anon;
+    GRANT SELECT, INSERT, DELETE ON public.social_post_likes TO authenticated;
+
+    DROP POLICY IF EXISTS "Authenticated read social_post_likes" ON public.social_post_likes;
+    DROP POLICY IF EXISTS "Users manage own social_post_likes" ON public.social_post_likes;
+
+    CREATE POLICY "Authenticated read social_post_likes"
+      ON public.social_post_likes FOR SELECT TO authenticated USING (true);
+    CREATE POLICY "Users manage own social_post_likes"
+      ON public.social_post_likes FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.social_post_comments') IS NOT NULL THEN
+    ALTER TABLE public.social_post_comments ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.social_post_comments FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_post_comments TO authenticated;
+
+    DROP POLICY IF EXISTS "Authenticated read social_post_comments" ON public.social_post_comments;
+    DROP POLICY IF EXISTS "Users manage own social_post_comments" ON public.social_post_comments;
+
+    CREATE POLICY "Authenticated read social_post_comments"
+      ON public.social_post_comments FOR SELECT TO authenticated USING (true);
+    CREATE POLICY "Users manage own social_post_comments"
+      ON public.social_post_comments FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.social_post_bookmarks') IS NOT NULL THEN
+    ALTER TABLE public.social_post_bookmarks ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.social_post_bookmarks FROM anon;
+    GRANT SELECT, INSERT, DELETE ON public.social_post_bookmarks TO authenticated;
+
+    DROP POLICY IF EXISTS "Users manage own social_post_bookmarks" ON public.social_post_bookmarks;
+    CREATE POLICY "Users manage own social_post_bookmarks"
+      ON public.social_post_bookmarks FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.social_follows') IS NOT NULL THEN
+    ALTER TABLE public.social_follows ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.social_follows FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_follows TO authenticated;
+
+    DROP POLICY IF EXISTS "Authenticated read social_follows" ON public.social_follows;
+    DROP POLICY IF EXISTS "Users manage own social_follows" ON public.social_follows;
+
+    CREATE POLICY "Authenticated read social_follows"
+      ON public.social_follows FOR SELECT TO authenticated USING (true);
+    CREATE POLICY "Users manage own social_follows"
+      ON public.social_follows FOR ALL TO authenticated
+      USING (auth.uid()::text = follower_id::text OR auth.uid()::text = following_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = follower_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.feed_watchlist') IS NOT NULL THEN
+    ALTER TABLE public.feed_watchlist ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.feed_watchlist FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.feed_watchlist TO authenticated;
+
+    DROP POLICY IF EXISTS "Users manage own feed_watchlist" ON public.feed_watchlist;
+    CREATE POLICY "Users manage own feed_watchlist"
+      ON public.feed_watchlist FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+END $$;
+
