@@ -49,6 +49,7 @@ import StrategyMonitorPage from './pages/StrategyMonitorPage';
 import TradeJournalMonitorPage from './pages/TradeJournalMonitorPage';
 import MarketplaceManagerPage from './pages/MarketplaceManagerPage';
 import MentorManagerPage from './pages/MentorManagerPage';
+import InstaReelsStudio from './pages/InstaReelsStudio';
 import HRDashboardPage from './pages/hr/HRDashboardPage';
 import EmployeeDirectoryPage from './pages/hr/EmployeeDirectoryPage';
 import HiringPipelinePage from './pages/hr/HiringPipelinePage';
@@ -189,6 +190,7 @@ function AppRoutes() {
 
         <Route path="/ceo/team-tracker" element={<RoleGuard pageId="team_tracker"><TeamTrackerCalendar /></RoleGuard>} />
         <Route path="/ceo/task-assignment" element={<RoleGuard pageId="task_assignment"><TaskAssignment /></RoleGuard>} />
+        <Route path="/insta-reels" element={<RoleGuard pageId="insta_reels"><InstaReelsStudio /></RoleGuard>} />
       </Route>
 
       {/* Catch all */}
