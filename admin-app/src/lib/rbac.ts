@@ -5,7 +5,7 @@ import {
   Receipt, Crown, Brain, Star, BotMessageSquare, Target, Landmark,
   Gauge, ScanSearch, Activity, UserPlus, CalendarDays, Building2,
   Home, User, DollarSign, Megaphone, Flag, Share2, Radio, BookOpen,
-  Workflow, BookMarked, ShoppingBag, GraduationCap, Bot
+  Workflow, BookMarked, ShoppingBag, GraduationCap, Bot, Clapperboard
 } from "lucide-react";
 
 export type AdminRole =
@@ -82,6 +82,7 @@ export type PageId =
   | "referrals_manager"
   | "notifications_broadcaster"
   | "learning_manager"
+  | "insta_reels"
   | "strategy_monitor"
   | "journal_monitor"
   | "marketplace_manager"
@@ -138,6 +139,7 @@ export const DEPARTMENT_ORDER = [
 const ALL_NAV_ITEMS: NavItem[] = [
   // OVERVIEW
   { id: "dashboard", label: "Executive Terminal", icon: Gauge, path: "/", department: "Overview" },
+  { id: "insta_reels", label: "Insta Reels Studio", icon: Clapperboard, path: "/insta-reels", department: "Overview", badge: "NEW" },
   { id: "system_status", label: "System Health", icon: Cpu, path: "/system-status", department: "Overview" },
 
   // USERS & CRM (Dedicated Executive User Control)
@@ -221,6 +223,7 @@ const PAGE_ACCESS: Record<AdminRole, PageId[]> = {
   ceo: [
     // Executive Overview
     "dashboard",
+    "insta_reels",
     "system_status",
 
     // Users & CRM (Master Control)
@@ -339,6 +342,7 @@ const PAGE_ACCESS: Record<AdminRole, PageId[]> = {
 
   community_manager: [
     "dashboard",
+    "insta_reels",
     "marketplace_manager",
     "channel_manager", "content_moderation", "notifications_broadcaster", "learning_manager",
     "agent_command",

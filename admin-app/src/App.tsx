@@ -47,6 +47,7 @@ import StrategyMonitorPage from './pages/StrategyMonitorPage';
 import TradeJournalMonitorPage from './pages/TradeJournalMonitorPage';
 import MarketplaceManagerPage from './pages/MarketplaceManagerPage';
 import MentorManagerPage from './pages/MentorManagerPage';
+import InstaReelsStudio from './pages/InstaReelsStudio';
 import HRDashboardPage from './pages/hr/HRDashboardPage';
 import EmployeeDirectoryPage from './pages/hr/EmployeeDirectoryPage';
 import HiringPipelinePage from './pages/hr/HiringPipelinePage';
@@ -162,6 +163,7 @@ function AppRoutes() {
         <Route path="/agent" element={<RoleGuard pageId="agent_command"><AdminAgentPage /></RoleGuard>} />
         <Route path="/global-radar" element={<RoleGuard pageId="global_radar"><AdminGlobalRadarPage /></RoleGuard>} />
         <Route path="/channels-admin" element={<RoleGuard pageId="channel_manager"><ChannelManagerPage /></RoleGuard>} />
+        <Route path="/insta-reels" element={<RoleGuard pageId="insta_reels"><InstaReelsStudio /></RoleGuard>} />
         <Route path="/content-admin" element={<RoleGuard pageId="content_moderation"><ContentModerationPage /></RoleGuard>} />
         <Route path="/referrals-admin" element={<RoleGuard pageId="referrals_manager"><ReferralsManagerPage /></RoleGuard>} />
         <Route path="/notifications-broadcast" element={<RoleGuard pageId="notifications_broadcaster"><NotificationsBroadcasterPage /></RoleGuard>} />

@@ -225,7 +225,7 @@ BEGIN
 
     CREATE POLICY "Admin profiles strict read"
       ON public.admin_profiles FOR SELECT TO authenticated
-      USING (auth.uid()::text = id::text OR public.is_admin());
+      USING (auth.uid() = id OR public.is_admin());
 
     CREATE POLICY "Admin profiles CEO manage"
       ON public.admin_profiles FOR ALL TO authenticated
@@ -285,10 +285,10 @@ BEGIN
     DROP POLICY IF EXISTS "Only admins update payouts" ON public.payout_requests;
     CREATE POLICY "Users view own payouts or admin"
       ON public.payout_requests FOR SELECT TO authenticated
-      USING (auth.uid()::text = user_id::text OR public.is_admin());
+      USING (auth.uid() = user_id OR public.is_admin());
     CREATE POLICY "Users create own payouts"
       ON public.payout_requests FOR INSERT TO authenticated
-      WITH CHECK (auth.uid()::text = user_id::text AND status = 'pending');
+      WITH CHECK (auth.uid() = user_id AND status = 'pending');
     CREATE POLICY "Only admins update payouts"
       ON public.payout_requests FOR UPDATE TO authenticated
       USING (public.is_admin())
@@ -301,10 +301,10 @@ BEGIN
     DROP POLICY IF EXISTS "Users view own transactions or admin" ON public.transactions;
     CREATE POLICY "Users view own transactions or admin"
       ON public.transactions FOR SELECT TO authenticated
-      USING (auth.uid()::text = user_id::text OR public.is_admin());
+      USING (auth.uid() = user_id OR public.is_admin());
   END IF;
 
-  IF to_regclass('public.ticket_replies') IS NOT NULL AND to_regclass('public.support_tickets') IS NOT NULL THEN
+  IF to_regclass('public.ticket_replies') IS NOT NULL THEN
     ALTER TABLE public.ticket_replies ENABLE ROW LEVEL SECURITY;
     REVOKE ALL ON public.ticket_replies FROM anon;
     DROP POLICY IF EXISTS "Ticket participants and admins read replies" ON public.ticket_replies;
@@ -315,7 +315,7 @@ BEGIN
         public.is_admin()
         OR EXISTS (
           SELECT 1 FROM public.support_tickets t
-          WHERE t.id::text = ticket_replies.ticket_id::text AND t.user_id::text = auth.uid()::text
+          WHERE t.id = ticket_replies.ticket_id AND t.user_id = auth.uid()
         )
       );
     CREATE POLICY "Ticket participants and admins insert replies"
@@ -324,7 +324,7 @@ BEGIN
         public.is_admin()
         OR EXISTS (
           SELECT 1 FROM public.support_tickets t
-          WHERE t.id::text = ticket_replies.ticket_id::text AND t.user_id::text = auth.uid()::text
+          WHERE t.id = ticket_replies.ticket_id AND t.user_id = auth.uid()
         )
       );
   END IF;
@@ -343,10 +343,10 @@ BEGIN
     DROP POLICY IF EXISTS "HR employee self or admin read" ON public.hr_employees;
     CREATE POLICY "HR employee self or admin read"
       ON public.hr_employees FOR SELECT TO authenticated
-      USING (auth.uid()::text = (to_jsonb(hr_employees)->>'auth_id') OR public.is_admin());
+      USING (auth.uid() = auth_id OR public.is_admin());
   END IF;
 
-  IF to_regclass('public.hr_attendance') IS NOT NULL AND to_regclass('public.hr_employees') IS NOT NULL THEN
+  IF to_regclass('public.hr_attendance') IS NOT NULL THEN
     ALTER TABLE public.hr_attendance ENABLE ROW LEVEL SECURITY;
     REVOKE ALL ON public.hr_attendance FROM anon;
     DROP POLICY IF EXISTS "HR attendance self or admin read" ON public.hr_attendance;
@@ -354,13 +354,11 @@ BEGIN
       ON public.hr_attendance FOR SELECT TO authenticated
       USING (
         public.is_admin()
-        OR employee_id::text IN (
-          SELECT id::text FROM public.hr_employees e WHERE (to_jsonb(e)->>'auth_id') = auth.uid()::text
-        )
+        OR employee_id IN (SELECT id FROM public.hr_employees WHERE auth_id = auth.uid())
       );
   END IF;
 
-  IF to_regclass('public.hr_payslips') IS NOT NULL AND to_regclass('public.hr_employees') IS NOT NULL THEN
+  IF to_regclass('public.hr_payslips') IS NOT NULL THEN
     ALTER TABLE public.hr_payslips ENABLE ROW LEVEL SECURITY;
     REVOKE ALL ON public.hr_payslips FROM anon;
     DROP POLICY IF EXISTS "HR payslips self or admin read" ON public.hr_payslips;
@@ -368,13 +366,11 @@ BEGIN
       ON public.hr_payslips FOR SELECT TO authenticated
       USING (
         public.is_admin()
-        OR employee_id::text IN (
-          SELECT id::text FROM public.hr_employees e WHERE (to_jsonb(e)->>'auth_id') = auth.uid()::text
-        )
+        OR employee_id IN (SELECT id FROM public.hr_employees WHERE auth_id = auth.uid())
       );
   END IF;
 
-  IF to_regclass('public.channel_messages') IS NOT NULL AND to_regclass('public.channels') IS NOT NULL THEN
+  IF to_regclass('public.channel_messages') IS NOT NULL THEN
     ALTER TABLE public.channel_messages ENABLE ROW LEVEL SECURITY;
     REVOKE ALL ON public.channel_messages FROM anon;
     DROP POLICY IF EXISTS "Channel members or public read messages" ON public.channel_messages;
@@ -384,13 +380,13 @@ BEGIN
       USING (
         EXISTS (
           SELECT 1 FROM public.channels c
-          WHERE c.id::text = channel_messages.channel_id::text
+          WHERE c.id = channel_messages.channel_id
             AND (
-              COALESCE(to_jsonb(c)->>'channel_type', 'public') = 'public'
-              OR (to_jsonb(c)->>'created_by') = auth.uid()::text
+              c.channel_type = 'public'
+              OR c.created_by = auth.uid()
               OR EXISTS (
                 SELECT 1 FROM public.channel_members m
-                WHERE m.channel_id::text = c.id::text AND m.user_id::text = auth.uid()::text
+                WHERE m.channel_id = c.id AND m.user_id = auth.uid()
               )
             )
         )
@@ -398,18 +394,16 @@ BEGIN
     CREATE POLICY "Non-muted channel members post messages"
       ON public.channel_messages FOR INSERT TO authenticated
       WITH CHECK (
-        auth.uid()::text = user_id::text
+        auth.uid() = user_id
         AND EXISTS (
           SELECT 1 FROM public.channels c
-          WHERE c.id::text = channel_messages.channel_id::text
+          WHERE c.id = channel_messages.channel_id
             AND (
-              COALESCE(to_jsonb(c)->>'channel_type', 'public') = 'public'
-              OR (to_jsonb(c)->>'created_by') = auth.uid()::text
+              c.channel_type = 'public'
+              OR c.created_by = auth.uid()
               OR EXISTS (
                 SELECT 1 FROM public.channel_members m
-                WHERE m.channel_id::text = c.id::text
-                  AND m.user_id::text = auth.uid()::text
-                  AND COALESCE((to_jsonb(m)->>'is_muted')::boolean, false) = false
+                WHERE m.channel_id = c.id AND m.user_id = auth.uid() AND COALESCE(m.is_muted, false) = false
               )
             )
         )
@@ -422,7 +416,7 @@ BEGIN
     DROP POLICY IF EXISTS "Users read own xp ledger" ON public.user_xp_ledger;
     CREATE POLICY "Users read own xp ledger"
       ON public.user_xp_ledger FOR SELECT TO authenticated
-      USING (auth.uid()::text = user_id::text OR public.is_admin());
+      USING (auth.uid() = user_id OR public.is_admin());
   END IF;
 END $$;
 
@@ -457,6 +451,7 @@ DECLARE
     '00000000-0000-4000-8000-000000000004',
     '00000000-0000-4000-8000-000000000005',
     '00000000-0000-4000-8000-000000000006',
+    '00000000-0000-4000-8000-000000000007',
     'maintenance_mode',
     'global_kill_switch',
     'mt5_telemetry_live'
