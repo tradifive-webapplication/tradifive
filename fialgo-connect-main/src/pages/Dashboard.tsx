@@ -15,6 +15,7 @@ import {
   Check,
   TrendingUp,
   GripVertical,
+  RefreshCw,
 } from "lucide-react";
 import { Lock as IconlyLock } from "react-iconly";
 import {
@@ -35,6 +36,7 @@ import Reports from "./dashboard/Reports";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useMarket } from "@/contexts/MarketContext";
 import { supabase } from "@/lib/supabase";
+import { syncMetaApiAccount } from "@/lib/metaapiSync";
 import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { usePlan } from "@/hooks/usePlan";
 import { toast } from "sonner";
@@ -259,6 +261,31 @@ const Dashboard = () => {
   });
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [isConnectBrokerDrawerOpen, setIsConnectBrokerDrawerOpen] = useState(false);
+  const [isSyncingMt5, setIsSyncingMt5] = useState(false);
+
+  const handleManualSyncMt5 = async () => {
+    if (isSyncingMt5) return;
+    setIsSyncingMt5(true);
+    try {
+      const res = await syncMetaApiAccount();
+      await refetch();
+      if (res?.ready) {
+        toast.success("MT5 Synced", {
+          description: "Balance, positions, and closed trades are up to date.",
+        });
+      } else {
+        toast.info("MT5 terminal is still connecting", {
+          description: "Please try syncing again in ~15 seconds.",
+        });
+      }
+    } catch (err: any) {
+      toast.error("Sync failed", {
+        description: err?.message || "Could not sync MT5 account right now.",
+      });
+    } finally {
+      setIsSyncingMt5(false);
+    }
+  };
   const [todayPlan, setTodayPlan] = useState<DailyPreMarketPlan | null>(() =>
     loadTodayPlan()
   );
@@ -739,6 +766,19 @@ const Dashboard = () => {
                       >
                         Import
                       </motion.button>
+                      {effectiveConnected && activeMarket !== "indian" && (
+                        <motion.button
+                          whileTap={{ scale: 0.96 }}
+                          type="button"
+                          onClick={handleManualSyncMt5}
+                          disabled={isSyncingMt5}
+                          title="Sync latest MT5 balance & trades"
+                          className="tactile-white-pill rounded-full px-3 py-1 text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-60"
+                        >
+                          <RefreshCw size={11} className={isSyncingMt5 ? "animate-spin" : ""} />
+                          {isSyncingMt5 ? "Syncing..." : "Sync"}
+                        </motion.button>
+                      )}
                       {!hasReachedBrokerLimit && (
                         <motion.button
                           whileTap={{ scale: 0.96 }}
