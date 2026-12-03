@@ -15,6 +15,7 @@ import FeedCard from "@/components/FeedCard";
 import HomeProfileCard from "@/components/HomeProfileCard";
 import DashboardNewsCard from "@/components/dashboard/DashboardNewsCard";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
+import { VerifiedBadge, isEliteOrVerified } from "@/components/VerifiedBadge";
 
 const HOME_EXPO_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -1274,8 +1275,8 @@ export default function Home() {
                                 <span className="text-[13.5px] font-semibold text-slate-900 dark:text-white truncate group-hover/user:text-indigo-600 dark:group-hover/user:text-indigo-400 transition-colors">
                                     {displayName}
                                 </span>
-                                {sug.is_pro && (
-                                    <span className="text-amber-500 text-[10px] font-bold shrink-0" title="Pro Trader">★</span>
+                                {isEliteOrVerified(sug) && (
+                                    <VerifiedBadge size={13} title="Verified Elite Trader" />
                                 )}
                             </div>
                             <p className="text-xs text-slate-400 dark:text-slate-500 truncate mt-0.5">

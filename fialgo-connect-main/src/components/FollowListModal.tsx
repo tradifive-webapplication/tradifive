@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, User, Crown, Loader2, Search } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
+import { VerifiedBadge, isEliteOrVerified } from '@/components/VerifiedBadge';
 
 interface FollowListModalProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ interface ProfileData {
   avatar_url: string;
   is_pro?: boolean;
   is_verified?: boolean;
+  subscription_status?: string;
 }
 
 export function FollowListModal({ isOpen, onClose, userId, type }: FollowListModalProps) {
@@ -51,7 +53,7 @@ export function FollowListModal({ isOpen, onClose, userId, type }: FollowListMod
         if (profileIds.length > 0) {
           const { data: profilesData } = await supabase
             .from('profiles')
-            .select('id, username, display_name, avatar_url, is_pro, is_verified')
+            .select('id, username, display_name, avatar_url, is_pro, is_verified, subscription_status')
             .in('id', profileIds);
             
           if (profilesData) {
@@ -179,13 +181,8 @@ export function FollowListModal({ isOpen, onClose, userId, type }: FollowListMod
                             <span className="text-[15px] font-bold text-slate-900 dark:text-white truncate font-sans">
                               {getCleanedFullName(user.display_name || "Trader")}
                             </span>
-                            {user.is_pro && (
-                              <div className="px-1 py-[1px] rounded bg-purple-100 dark:bg-purple-500/20 flex items-center shrink-0">
-                                <Crown size={9} className="text-purple-600 dark:text-purple-400 mr-0.5" />
-                                <span className="text-[8px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-                                  Pro
-                                </span>
-                              </div>
+                            {isEliteOrVerified(user) && (
+                              <VerifiedBadge size={14} title="Verified Elite Trader" />
                             )}
                           </div>
                           <span className="text-[13px] text-slate-500 dark:text-slate-400 font-medium truncate font-sans">

@@ -44,4 +44,15 @@ export function VerifiedBadge({
   );
 }
 
+export function isEliteOrVerified(profile?: {
+  is_verified?: boolean | null;
+  subscription_status?: string | null;
+  plan_type?: string | null;
+} | null): boolean {
+  if (!profile) return false;
+  if (profile.is_verified === true) return true;
+  const tier = String(profile.subscription_status || profile.plan_type || "").toLowerCase();
+  return tier === "elite" || tier === "advanced" || tier === "institutional";
+}
+
 export default VerifiedBadge;

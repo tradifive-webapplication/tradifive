@@ -23,6 +23,7 @@ import logoOnly from "@/assets/logo-only.png";
 import defaultAvatar from "@/assets/default-avatar.svg";
 import WorkspaceSwitcher from "./WorkspaceSwitcher";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { VerifiedBadge } from "./VerifiedBadge";
 
 import React, { useState, useEffect, useRef } from "react";
 
@@ -2856,6 +2857,8 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
                           </span>
 
+                          {isCreator && <VerifiedBadge size={14} title="Verified Elite Trader" />}
+
                         </div>
 
                         <div className="relative h-[16px] w-full overflow-hidden mt-0.5 select-none">
@@ -2996,6 +2999,8 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
                           {getCleanedFullName(displayName || "Trader")}
 
                         </span>
+
+                        {isCreator && <VerifiedBadge size={15} title="Verified Elite Trader" />}
 
                       </div>
 

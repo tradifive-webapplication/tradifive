@@ -12,7 +12,7 @@ import { getMergedSocialLinks } from "@/components/ProfileSocialIcons";
 import { motion, AnimatePresence } from "framer-motion";
 import LeaderboardPanel from "@/components/LeaderboardPanel";
 import { FollowButton } from "@/components/ui/FollowButton";
-import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { VerifiedBadge, isEliteOrVerified } from "@/components/VerifiedBadge";
 // --- STATIC CONSTANTS ---
 const CATEGORIES = ["All", "Marketplace", "Mentors", "People", "Leaderboard"];
 const PLACEHOLDER_NAMES = ['new trader', 'guest trader', 'demo trader', 'trader', 'guest'];
@@ -637,6 +637,7 @@ export default function Discover() {
                 hasSocials,
                 joinedFormatted,
                 is_pro: Boolean(p.is_pro),
+                is_verified: isEliteOrVerified(p as any),
                 total_trades: (p as any).total_trades || 0,
                 onlineCount: (charCodeSum * 19) % 200 + 1,
                 memberCount: 0,
@@ -1229,7 +1230,7 @@ export default function Discover() {
                                                             <div className="text-[14.5px] font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
                                                                 {person.name}
                                                             </div>
-                                                            {person.is_pro && <VerifiedBadge />}
+                                                            {person.is_verified && <VerifiedBadge />}
                                                         </div>
 
                                                         {/* Username + Signup Tags (Trading style / Edge tags selected at signup or updated in Settings) */}
