@@ -1230,3 +1230,279 @@ BEGIN
   END IF;
 END $$;
 
+-- ── 15. Scoped RLS Policies for Channels, DMs, Follow Requests, Risk Guard, Journal & AI ─
+DO $$
+BEGIN
+  IF to_regclass('public.channels') IS NOT NULL THEN
+    ALTER TABLE public.channels ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.channels FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.channels TO authenticated;
+
+    DROP POLICY IF EXISTS "Authenticated read channels" ON public.channels;
+    DROP POLICY IF EXISTS "Users create own channels" ON public.channels;
+    DROP POLICY IF EXISTS "Users update own channels" ON public.channels;
+    DROP POLICY IF EXISTS "Users delete own channels" ON public.channels;
+
+    CREATE POLICY "Authenticated read channels"
+      ON public.channels FOR SELECT TO authenticated USING (true);
+
+    CREATE POLICY "Users create own channels"
+      ON public.channels FOR INSERT TO authenticated
+      WITH CHECK (auth.uid()::text = created_by::text OR public.is_admin());
+
+    CREATE POLICY "Users update own channels"
+      ON public.channels FOR UPDATE TO authenticated
+      USING (auth.uid()::text = created_by::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = created_by::text OR public.is_admin());
+
+    CREATE POLICY "Users delete own channels"
+      ON public.channels FOR DELETE TO authenticated
+      USING (auth.uid()::text = created_by::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.channel_members') IS NOT NULL AND to_regclass('public.channels') IS NOT NULL THEN
+    ALTER TABLE public.channel_members ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.channel_members FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.channel_members TO authenticated;
+
+    DROP POLICY IF EXISTS "Authenticated read channel_members" ON public.channel_members;
+    DROP POLICY IF EXISTS "Users join or owners manage channel_members" ON public.channel_members;
+
+    CREATE POLICY "Authenticated read channel_members"
+      ON public.channel_members FOR SELECT TO authenticated USING (true);
+
+    CREATE POLICY "Users join or owners manage channel_members"
+      ON public.channel_members FOR ALL TO authenticated
+      USING (
+        auth.uid()::text = user_id::text
+        OR public.is_admin()
+        OR EXISTS (
+          SELECT 1 FROM public.channels c
+          WHERE c.id::text = channel_members.channel_id::text
+            AND c.created_by::text = auth.uid()::text
+        )
+      )
+      WITH CHECK (
+        auth.uid()::text = user_id::text
+        OR public.is_admin()
+        OR EXISTS (
+          SELECT 1 FROM public.channels c
+          WHERE c.id::text = channel_members.channel_id::text
+            AND c.created_by::text = auth.uid()::text
+        )
+      );
+  END IF;
+
+  IF to_regclass('public.channel_messages') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.channel_messages TO authenticated;
+    DROP POLICY IF EXISTS "Users delete own channel_messages" ON public.channel_messages;
+    CREATE POLICY "Users delete own channel_messages"
+      ON public.channel_messages FOR DELETE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.dm_conversations') IS NOT NULL THEN
+    ALTER TABLE public.dm_conversations ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.dm_conversations FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.dm_conversations TO authenticated;
+
+    DROP POLICY IF EXISTS "Participants manage dm_conversations" ON public.dm_conversations;
+    CREATE POLICY "Participants manage dm_conversations"
+      ON public.dm_conversations FOR ALL TO authenticated
+      USING (
+        auth.uid()::text = user1_id::text
+        OR auth.uid()::text = user2_id::text
+        OR public.is_admin()
+      )
+      WITH CHECK (
+        auth.uid()::text = user1_id::text
+        OR auth.uid()::text = user2_id::text
+        OR public.is_admin()
+      );
+  END IF;
+
+  IF to_regclass('public.direct_messages') IS NOT NULL THEN
+    ALTER TABLE public.direct_messages ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.direct_messages FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.direct_messages TO authenticated;
+
+    DROP POLICY IF EXISTS "Participants manage direct_messages" ON public.direct_messages;
+    CREATE POLICY "Participants manage direct_messages"
+      ON public.direct_messages FOR ALL TO authenticated
+      USING (
+        auth.uid()::text = sender_id::text
+        OR auth.uid()::text = receiver_id::text
+        OR public.is_admin()
+      )
+      WITH CHECK (
+        auth.uid()::text = sender_id::text
+        OR public.is_admin()
+      );
+  END IF;
+
+  IF to_regclass('public.social_follow_requests') IS NOT NULL THEN
+    ALTER TABLE public.social_follow_requests ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.social_follow_requests FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.social_follow_requests TO authenticated;
+
+    DROP POLICY IF EXISTS "Users manage social_follow_requests" ON public.social_follow_requests;
+    CREATE POLICY "Users manage social_follow_requests"
+      ON public.social_follow_requests FOR ALL TO authenticated
+      USING (
+        auth.uid()::text = requester_id::text
+        OR auth.uid()::text = target_id::text
+        OR public.is_admin()
+      )
+      WITH CHECK (
+        auth.uid()::text = requester_id::text
+        OR public.is_admin()
+      );
+  END IF;
+
+  IF to_regclass('public.social_post_reposts') IS NOT NULL THEN
+    ALTER TABLE public.social_post_reposts ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.social_post_reposts FROM anon;
+    GRANT SELECT, INSERT, DELETE ON public.social_post_reposts TO authenticated;
+
+    DROP POLICY IF EXISTS "Authenticated read social_post_reposts" ON public.social_post_reposts;
+    DROP POLICY IF EXISTS "Users manage own social_post_reposts" ON public.social_post_reposts;
+    CREATE POLICY "Authenticated read social_post_reposts"
+      ON public.social_post_reposts FOR SELECT TO authenticated USING (true);
+    CREATE POLICY "Users manage own social_post_reposts"
+      ON public.social_post_reposts FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.notifications') IS NOT NULL THEN
+    ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.notifications FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.notifications TO authenticated;
+
+    DROP POLICY IF EXISTS "Users read and update own notifications" ON public.notifications;
+    DROP POLICY IF EXISTS "Authenticated insert notifications" ON public.notifications;
+    CREATE POLICY "Users read and update own notifications"
+      ON public.notifications FOR SELECT TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+    CREATE POLICY "Users update own notifications"
+      ON public.notifications FOR UPDATE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+    CREATE POLICY "Users delete own notifications"
+      ON public.notifications FOR DELETE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+    CREATE POLICY "Authenticated insert notifications"
+      ON public.notifications FOR INSERT TO authenticated
+      WITH CHECK (true);
+  END IF;
+
+  IF to_regclass('public.user_risk_configs') IS NOT NULL THEN
+    ALTER TABLE public.user_risk_configs ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.user_risk_configs FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.user_risk_configs TO authenticated;
+
+    DROP POLICY IF EXISTS "Users manage own user_risk_configs" ON public.user_risk_configs;
+    CREATE POLICY "Users manage own user_risk_configs"
+      ON public.user_risk_configs FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.risk_breach_logs') IS NOT NULL THEN
+    ALTER TABLE public.risk_breach_logs ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.risk_breach_logs FROM anon;
+    GRANT SELECT, INSERT, UPDATE ON public.risk_breach_logs TO authenticated;
+
+    DROP POLICY IF EXISTS "Users manage own risk_breach_logs" ON public.risk_breach_logs;
+    CREATE POLICY "Users manage own risk_breach_logs"
+      ON public.risk_breach_logs FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.journal_entries') IS NOT NULL THEN
+    ALTER TABLE public.journal_entries ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.journal_entries FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.journal_entries TO authenticated;
+
+    DROP POLICY IF EXISTS "Users manage own journal_entries" ON public.journal_entries;
+    CREATE POLICY "Users manage own journal_entries"
+      ON public.journal_entries FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.journal_trades') IS NOT NULL THEN
+    ALTER TABLE public.journal_trades ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.journal_trades FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.journal_trades TO authenticated;
+
+    DROP POLICY IF EXISTS "Users manage own journal_trades" ON public.journal_trades;
+    CREATE POLICY "Users manage own journal_trades"
+      ON public.journal_trades FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.ai_coach_sessions') IS NOT NULL THEN
+    ALTER TABLE public.ai_coach_sessions ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.ai_coach_sessions FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.ai_coach_sessions TO authenticated;
+
+    DROP POLICY IF EXISTS "Users manage own ai_coach_sessions" ON public.ai_coach_sessions;
+    CREATE POLICY "Users manage own ai_coach_sessions"
+      ON public.ai_coach_sessions FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.ai_coach_messages') IS NOT NULL THEN
+    ALTER TABLE public.ai_coach_messages ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.ai_coach_messages FROM anon;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.ai_coach_messages TO authenticated;
+
+    DROP POLICY IF EXISTS "Users manage own ai_coach_messages" ON public.ai_coach_messages;
+    CREATE POLICY "Users manage own ai_coach_messages"
+      ON public.ai_coach_messages FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.economic_calendar') IS NOT NULL THEN
+    ALTER TABLE public.economic_calendar ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT ON public.economic_calendar TO authenticated;
+    DROP POLICY IF EXISTS "Authenticated read economic_calendar" ON public.economic_calendar;
+    CREATE POLICY "Authenticated read economic_calendar"
+      ON public.economic_calendar FOR SELECT TO authenticated USING (true);
+  END IF;
+
+  IF to_regclass('public.competitions') IS NOT NULL THEN
+    ALTER TABLE public.competitions ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT ON public.competitions TO authenticated;
+    DROP POLICY IF EXISTS "Authenticated read competitions" ON public.competitions;
+    CREATE POLICY "Authenticated read competitions"
+      ON public.competitions FOR SELECT TO authenticated USING (true);
+  END IF;
+
+  IF to_regclass('public.competition_entries') IS NOT NULL THEN
+    ALTER TABLE public.competition_entries ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.competition_entries FROM anon;
+    GRANT SELECT, INSERT, UPDATE ON public.competition_entries TO authenticated;
+    DROP POLICY IF EXISTS "Authenticated read competition_entries" ON public.competition_entries;
+    DROP POLICY IF EXISTS "Users manage own competition_entries" ON public.competition_entries;
+    CREATE POLICY "Authenticated read competition_entries"
+      ON public.competition_entries FOR SELECT TO authenticated USING (true);
+    CREATE POLICY "Users manage own competition_entries"
+      ON public.competition_entries FOR ALL TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
+  IF to_regclass('public.marketplace_items') IS NOT NULL THEN
+    ALTER TABLE public.marketplace_items ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT ON public.marketplace_items TO authenticated;
+    DROP POLICY IF EXISTS "Authenticated read marketplace_items" ON public.marketplace_items;
+    CREATE POLICY "Authenticated read marketplace_items"
+      ON public.marketplace_items FOR SELECT TO authenticated USING (true);
+  END IF;
+END $$;
+
