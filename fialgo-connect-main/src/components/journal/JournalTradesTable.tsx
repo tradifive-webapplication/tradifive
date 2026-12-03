@@ -8,6 +8,7 @@ import { useJournalSettings } from "@/contexts/JournalSettingsContext";
 import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { useMarket } from "@/contexts/MarketContext";
 import { toast } from "sonner";
+import TradeShareModal from "./TradeShareModal";
 
 interface TradeRecord {
   id: string;
@@ -33,6 +34,14 @@ interface TradeRecord {
   notes?: string | null;
   setup?: string | null;
   tags?: string[] | null;
+  source?: string | null;
+}
+
+function isManualTrade(trade: TradeRecord): boolean {
+  const src = String(trade.source || "").toLowerCase();
+  if (src === "manual" || src === "no_trade_day") return true;
+  if (String(trade.ticket || "").startsWith("MANUAL-")) return true;
+  return false;
 }
 
 interface AccountMetrics {
@@ -101,6 +110,7 @@ export default function JournalTradesTable({
   const [trades, setTrades] = useState<TradeRecord[]>([]);
   const [metrics, setMetrics] = useState<AccountMetrics | null>(null);
   const [isDataLoading, setIsLoading] = useState(true);
+  const [shareTrade, setShareTrade] = useState<TradeRecord | null>(null);
   const {
     formatMoney: fmtMoney,
     percentageOnly,
@@ -314,14 +324,17 @@ export default function JournalTradesTable({
     );
   };
 
-  const handleShareTrade = (e: React.MouseEvent, ticket: string) => {
+  const handleShareTrade = (e: React.MouseEvent, trade: TradeRecord) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(`TRADIFIVE-TRADE-${ticket || "LOG"}`);
-    toast.success(`Trade #${ticket || "LOG"} copied to clipboard!`);
+    setShareTrade(trade);
   };
 
   const handleDeleteTrade = (e: React.MouseEvent, trade: TradeRecord) => {
     e.stopPropagation();
+    if (!isManualTrade(trade)) {
+      toast.error("Synced broker trades cannot be deleted.");
+      return;
+    }
     toast(`Delete ${trade.symbol || "this"} trade?`, {
       description: "This permanently removes the trade from your Journal, Calendar, and stats.",
       action: {
@@ -803,18 +816,18 @@ export default function JournalTradesTable({
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={(e) => handleShareTrade(e, trade.ticket)}
+                          onClick={(e) => handleShareTrade(e, trade)}
                           className="p-1.5 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg transition-colors text-slate-400 hover:text-[#2563EB] cursor-pointer"
-                          title="Copy trade reference"
+                          title="Share trade card"
                         >
                           <Share2 size={13} />
                         </button>
-                        {!demoData && (
+                        {!demoData && isManualTrade(trade) && (
                           <button
                             type="button"
                             onClick={(e) => handleDeleteTrade(e, trade)}
                             className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-lg transition-colors text-slate-400 hover:text-rose-600 cursor-pointer"
-                            title="Delete trade"
+                            title="Delete manual trade"
                           >
                             <Trash2 size={13} />
                           </button>
@@ -828,6 +841,11 @@ export default function JournalTradesTable({
           </tbody>
         </table>
       </div>
+      <TradeShareModal
+        trade={shareTrade}
+        currencySymbol={currencySymbol}
+        onClose={() => setShareTrade(null)}
+      />
     </div>
   );
 }

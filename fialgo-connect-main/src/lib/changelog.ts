@@ -28,7 +28,8 @@ export const DEFAULT_CHANGELOG_RELEASES: ChangelogEntry[] = [
     highlights: [
       "Fixed automatic MT5 trade & cashflow sync plus a one-click Sync button directly on the Dashboard",
       "Corner MT5 Account Switcher for Elite traders managing up to 3 live MT5 accounts",
-      "Tighter Cumulative P&L Y-axis scaling and cleaner empty feed & profile layouts",
+      "Tighter Cumulative P&L Y-axis scaling, smooth cursor tracking, and Deposits/Withdrawals focus",
+      "Instagram Story Trade Share Card with TradiFive logo, verified badge & your referral link (manual trades only deletable in Journal)",
       "First-time Interactive App Tour on desktop (replay anytime in Settings → App Tour)",
       "Full 7-language UI & AI Coach support (Hindi, Kannada, Marathi, Telugu, Spanish, Chinese, French)",
       "Authenticator 2FA verification enforced on sign-in, green Verified Badge for Elite accounts, and working Support Desk & feed media uploads",
