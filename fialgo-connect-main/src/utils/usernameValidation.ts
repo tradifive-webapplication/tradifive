@@ -96,7 +96,10 @@ export interface UsernameValidationResult {
   message?: string;
 }
 
-export const validateUsername = (username: string): UsernameValidationResult => {
+export const validateUsername = (
+  username: string,
+  options?: { email?: string | null; currentUsername?: string | null }
+): UsernameValidationResult => {
   if (!username || !username.trim()) {
     return { isValid: false, message: "Username cannot be empty." };
   }
@@ -117,6 +120,14 @@ export const validateUsername = (username: string): UsernameValidationResult => 
       isValid: false,
       message: "Usernames can only contain letters, numbers, underscores, and periods, and cannot start or end with symbols."
     };
+  }
+
+  // Official company account or user keeping their already-assigned handle
+  if (
+    options?.email?.trim().toLowerCase() === "tradifive@gmail.com" ||
+    (options?.currentUsername && options.currentUsername.trim().toLowerCase() === clean)
+  ) {
+    return { isValid: true };
   }
 
   // 1. Check High-Priority Substrings anywhere in handle

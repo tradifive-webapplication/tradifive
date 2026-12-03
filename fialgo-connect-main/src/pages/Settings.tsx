@@ -1720,18 +1720,26 @@ export default function Settings() {
    const handleUpdateProfile = async (e?: React.FormEvent) => {
       if (e) e.preventDefault();
       
-      const requestedUsername = profile.username || profile.name || null;
-      if (requestedUsername) {
-         const validation = validateUsername(requestedUsername);
-         if (!validation.isValid) {
-            toast.error(validation.message);
-            return;
-         }
-      }
-
       try {
          const { data: { user } } = await supabase.auth.getUser();
          if (!user) return;
+
+         const requestedUsername = profile.username || profile.name || null;
+         if (requestedUsername) {
+            let currentUsername = user.user_metadata?.username || null;
+            try {
+               currentUsername = localStorage.getItem("tradifive_cached_username") || currentUsername;
+            } catch (_) {}
+            const validation = validateUsername(requestedUsername, {
+               email: user.email,
+               currentUsername,
+            });
+            if (!validation.isValid) {
+               toast.error(validation.message);
+               return;
+            }
+         }
+
          setLoading(true);
          
          const updatePayload = {

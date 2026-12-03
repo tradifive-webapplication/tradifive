@@ -459,7 +459,10 @@ export default function Profile() {
     if (!profile?.id) return;
 
     if (editUsername) {
-      const validation = validateUsername(editUsername);
+      const validation = validateUsername(editUsername, {
+        email: profile?.email,
+        currentUsername: profile?.username,
+      });
       if (!validation.isValid) {
         toast.error(validation.message);
         return;
