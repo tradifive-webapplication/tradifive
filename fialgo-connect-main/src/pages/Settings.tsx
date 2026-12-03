@@ -74,7 +74,6 @@ const TAB_TITLES: Record<string, string> = {
    ai: "AI Coach",
    trading: "Accounts & Brokers",
    subscription: "Subscription",
-   creator: "Creator Account",
    'app-tour': "App Tour",
    help: "Help Center",
    report: "Report a Problem",
@@ -94,7 +93,6 @@ const TAB_SUBTITLES: Record<string, string> = {
    ai: "Track your daily AI Coach quota and credit allowance",
    subscription: "Manage your active plan, perks and billing history",
    appearance: "Switch light or dark theme and display preferences",
-   creator: "Manage creator monetization, payouts and subscriber perks",
    terms: "Review terms of service, privacy, security, risk disclosures, and refund policies",
    help: "Guides, FAQs and direct TradiFive support",
    report: "Share bugs or issues directly with our engineering team",
@@ -2121,7 +2119,6 @@ export default function Settings() {
          items: [
             { id: "appearance", label: "Theme & Display", icon: Category, keywords: "preferences dark light mode pnl colors cursor fade" },
             { id: "subscription", label: "Subscription", icon: TicketStar, keywords: "plan billing pro elite coupon cancel refund" },
-            { id: "creator", label: "Creator Account", icon: Star, keywords: "monetization payouts" },
             { id: "app-tour", label: "App Tour", icon: Sparkles, keywords: "onboarding walkthrough guide tour features preview" },
             { id: "terms", label: "Terms & Policies", icon: FileText, keywords: "legal privacy policy risk disclosure refund" },
             { id: "help", label: "Help Center", icon: InfoCircle, keywords: "faq guides tickets support" },
@@ -2135,8 +2132,6 @@ export default function Settings() {
    const filteredSections = sidebarSections.map(section => {
       const q = searchQuery.trim().toLowerCase();
       const items = section.items.filter(item => {
-         // Hide Creator Account tab if not on Elite plan
-         if (item.id === 'creator' && activePlan !== 'elite') return false;
          if (!q) return true;
          return (
             item.label.toLowerCase().includes(q) ||
@@ -4607,31 +4602,6 @@ export default function Settings() {
          </motion.div>
       );
    })()}
-
-                     {/* TAB 12: CREATOR / BUSINESS ACCOUNT */}
-                     {activeTab === 'creator' && (
-                        <motion.div
-                           key="creator"
-                           initial={{ opacity: 0, y: 6 }}
-                           animate={{ opacity: 1, y: 0 }}
-                           exit={{ opacity: 0, y: -6 }}
-                           transition={{ duration: 0.16, ease: "easeOut" }}
-                           className="space-y-5 w-full max-w-[820px]"
-                        >
-                           <CreatorTab 
-                              privacySettings={privacySettings}
-                              setPrivacySettings={setPrivacySettings}
-                              creatorHandle={creatorHandle}
-                              setCreatorHandle={setCreatorHandle}
-                              creatorCategory={creatorCategory}
-                              setCreatorCategory={setCreatorCategory}
-                              creatorBio={creatorBio}
-                              setCreatorBio={setCreatorBio}
-                              profile={profile}
-                              selectedPlan={selectedPlan}
-                           />
-                        </motion.div>
-                     )}
 
                      {/* TAB 12B: APP ONBOARDING TOUR */}
                      {activeTab === 'app-tour' && (
