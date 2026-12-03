@@ -24,7 +24,7 @@ function getCachedDiscoverData(): DiscoverCacheData | null {
     return memoryDiscoverCache;
   }
   try {
-    const raw = sessionStorage.getItem('tradifive_discover_cache_v2');
+    const raw = sessionStorage.getItem('tradifive_discover_cache_v3');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Date.now() - parsed.timestamp < CACHE_TTL_MS) {
@@ -43,7 +43,8 @@ function setCachedDiscoverData(data: Omit<DiscoverCacheData, 'timestamp'>) {
   memoryDiscoverCache = entry;
   try {
     sessionStorage.removeItem('tradifive_discover_cache_v1');
-    sessionStorage.setItem('tradifive_discover_cache_v2', JSON.stringify(entry));
+    sessionStorage.removeItem('tradifive_discover_cache_v2');
+    sessionStorage.setItem('tradifive_discover_cache_v3', JSON.stringify(entry));
   } catch {
     // Ignore storage errors
   }
@@ -74,11 +75,11 @@ export function useDiscoverData(userId: string, searchQuery: string) {
     }
 
     try {
-      // 1. Mentors (is_pro = true)
+      // 1. Mentors (only explicit role = 'mentor', never regular Pro/Elite/company accounts)
       let mentorQuery = supabase
         .from('profiles')
         .select('*')
-        .eq('is_pro', true)
+        .eq('role', 'mentor')
         .order('created_at', { ascending: false })
         .limit(12);
       if (userId) mentorQuery = mentorQuery.neq('id', userId);

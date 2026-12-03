@@ -14,7 +14,8 @@ import LeaderboardPanel from "@/components/LeaderboardPanel";
 import { FollowButton } from "@/components/ui/FollowButton";
 import { VerifiedBadge, isEliteOrVerified } from "@/components/VerifiedBadge";
 // --- STATIC CONSTANTS ---
-const CATEGORIES = ["All", "Marketplace", "Mentors", "People", "Leaderboard"];
+const BASE_CATEGORIES = ["All", "Marketplace", "People", "Leaderboard"];
+const ALL_CATEGORIES = ["All", "Marketplace", "Mentors", "People", "Leaderboard"];
 const PLACEHOLDER_NAMES = ['new trader', 'guest trader', 'demo trader', 'trader', 'guest'];
 
 export interface MarketplaceProduct {
@@ -196,7 +197,7 @@ export default function Discover() {
     // Sync tab with URL
     useEffect(() => {
         const tabParam = searchParams.get("tab");
-        if (tabParam && CATEGORIES.includes(tabParam)) {
+        if (tabParam && ALL_CATEGORIES.includes(tabParam)) {
             setActiveTab(tabParam);
         } else if (
             location.pathname.startsWith('/marketplace') ||
@@ -593,20 +594,21 @@ export default function Discover() {
             const followingFormatted = formatStatNum(followingCount);
 
             const rawStyle = (p as any).trading_style;
+            const isOfficialTradifive =
+                String(p.username || '').trim().toLowerCase() === 'tradifive' ||
+                String((p as any).email || '').trim().toLowerCase() === 'tradifive@gmail.com';
             let userTags: string[] = [];
-            if (rawStyle && rawStyle !== 'Discipline Trader') {
+            if (!isOfficialTradifive && rawStyle && rawStyle !== 'Discipline Trader') {
                 const parts = String(rawStyle).split(',').map((s: string) => s.trim()).filter(Boolean);
                 if (parts.length > 0) {
                     userTags = parts;
                 }
             }
-            if (userTags.length === 0) {
-                const fallbackStyles = ['Day trading', 'SMC', 'Price Action', 'Swing trading', 'Scalping'];
-                userTags = [fallbackStyles[charCodeSum % fallbackStyles.length]];
-            }
-            const cleanTradingStyle = userTags[0];
+            const cleanTradingStyle = userTags[0] || '';
 
-            const displaySubtitle = p.username ? `@${p.username} · ${cleanTradingStyle}` : cleanTradingStyle;
+            const displaySubtitle = p.username
+                ? (cleanTradingStyle ? `@${p.username} · ${cleanTradingStyle}` : `@${p.username}`)
+                : cleanTradingStyle;
 
             const rawSocial = getMergedSocialLinks(p as any);
             const normalizedSocial = {
@@ -855,7 +857,7 @@ export default function Discover() {
                                 <span className="tracking-tight text-[16px] font-black" >Discover</span>
                             </div>
                             <div className="flex items-stretch gap-1 select-none pt-1">
-                                {CATEGORIES.map(category => {
+                                {(finalMentors.length > 0 ? ALL_CATEGORIES : BASE_CATEGORIES).map(category => {
                                     const isAll = category === "All";
                                     const label = isAll ? "Home" : category;
                                     const isActive = activeTab === category;
