@@ -119,6 +119,14 @@ export function useDashboardData() {
   const [recentTrades, setRecentTrades] = useState<any[]>(() => initialSnap?.recentTrades ?? []);
   const [cashflows, setCashflows] = useState<any[]>(() => initialSnap?.cashflows ?? []);
   const [connectedAccountsCount, setConnectedAccountsCount] = useState(() => initialSnap?.connectedAccountsCount ?? 0);
+  const [connectedAccounts, setConnectedAccounts] = useState<any[]>(() => initialSnap?.connectedAccounts ?? []);
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('tradifive_selected_mt5_account_id') || 'all';
+    } catch {
+      return 'all';
+    }
+  });
   const [lastClosedTrade, setLastClosedTrade] = useState<any>(() => initialSnap?.lastClosedTrade ?? null);
   const [profitFactor, setProfitFactor] = useState<number | null>(() => initialSnap?.profitFactor ?? null);
   const [openRiskPct, setOpenRiskPct] = useState<number | null>(() => initialSnap?.openRiskPct ?? null);
@@ -381,13 +389,23 @@ export function useDashboardData() {
             .eq('is_connected', true)
             .order('created_at', { ascending: false });
 
-          const accountData = mt5List && mt5List.length > 0 ? mt5List[0] : null;
+          const activeId = (() => {
+            try {
+              return localStorage.getItem('tradifive_selected_mt5_account_id') || selectedAccountId || 'all';
+            } catch {
+              return selectedAccountId || 'all';
+            }
+          })();
+          const matchedAccount = activeId !== 'all' && mt5List ? mt5List.find((a: any) => String(a.id) === String(activeId)) : null;
+          const accountData = matchedAccount || (mt5List && mt5List.length > 0 ? mt5List[0] : null);
           if (accountData && mt5List) {
+            setConnectedAccounts(mt5List);
             nextConnectedCount = mt5List.length;
             nextAccountMetrics = accountData;
-            nextBalance = mt5List.reduce((sum, a: any) => sum + Number(a.balance || 0), 0);
-            nextEquity = mt5List.reduce((sum, a: any) => sum + Number(a.equity ?? a.balance ?? 0), 0);
-            nextIsAlgoRunning = mt5List.some((a: any) => Boolean(a.algo_status));
+            const scopedList = matchedAccount ? [matchedAccount] : mt5List;
+            nextBalance = scopedList.reduce((sum, a: any) => sum + Number(a.balance || 0), 0);
+            nextEquity = scopedList.reduce((sum, a: any) => sum + Number(a.equity ?? a.balance ?? 0), 0);
+            nextIsAlgoRunning = scopedList.some((a: any) => Boolean(a.algo_status));
             nextDrawdown = nextBalance > 0 && nextEquity < nextBalance ? ((nextBalance - nextEquity) / nextBalance) * 100 : 0;
             nextLastImportTime = formatTime(new Date());
             setConnectedAccountsCount(nextConnectedCount);
@@ -398,6 +416,7 @@ export function useDashboardData() {
             setDrawdown(nextDrawdown);
             setLastImportTime(nextLastImportTime);
           } else {
+            setConnectedAccounts([]);
             setConnectedAccountsCount(0);
             setAccountMetrics(null);
             setBalance(0);
@@ -663,6 +682,26 @@ export function useDashboardData() {
     }
   };
 
+  const selectMt5Account = (accountId: string) => {
+    setSelectedAccountId(accountId);
+    try {
+      localStorage.setItem('tradifive_selected_mt5_account_id', accountId);
+    } catch {
+      // Ignore storage errors
+    }
+    if (connectedAccounts.length === 0) return;
+    const matched = accountId !== 'all' ? connectedAccounts.find((a: any) => String(a.id) === String(accountId)) : null;
+    const scoped = matched ? [matched] : connectedAccounts;
+    const nextAcc = matched || connectedAccounts[0];
+    const nextBal = scoped.reduce((sum, a: any) => sum + Number(a.balance || 0), 0);
+    const nextEq = scoped.reduce((sum, a: any) => sum + Number(a.equity ?? a.balance ?? 0), 0);
+    setAccountMetrics(nextAcc);
+    setBalance(nextBal);
+    setEquity(nextEq);
+    setIsAlgoRunning(scoped.some((a: any) => Boolean(a.algo_status)));
+    setDrawdown(nextBal > 0 && nextEq < nextBal ? ((nextBal - nextEq) / nextBal) * 100 : 0);
+  };
+
   const isConnected = !!accountMetrics?.account_number;
 
   const { terminalState } = useTrading();
@@ -677,6 +716,9 @@ export function useDashboardData() {
     recentTrades: recentTrades,
     cashflows,
     connectedAccountsCount,
+    connectedAccounts,
+    selectedAccountId,
+    selectMt5Account,
     isAlgoRunning,
     balance: balance,
     equity: equity,

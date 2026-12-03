@@ -235,6 +235,9 @@ const Dashboard = () => {
     avgDisciplineScore,
     isConnected,
     connectedAccountsCount,
+    connectedAccounts,
+    selectedAccountId,
+    selectMt5Account,
     accountMetrics,
     dailyXpEarned,
     tradesToday,
@@ -721,11 +724,29 @@ const Dashboard = () => {
                         }`}
                       />
                       <span className="font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                        {effectiveConnected && effectiveBroker
-                          ? `${effectiveBroker} · Live`
-                          : demoMode
-                          ? "Demo Account · Sample Data"
-                          : "No Broker Connected"}
+                        {effectiveConnected && activeMarket !== "indian" && connectedAccounts.length > 1 ? (
+                          <select
+                            aria-label="Switch MT5 Account"
+                            value={selectedAccountId}
+                            onChange={(e) => selectMt5Account(e.target.value)}
+                            className="bg-transparent font-semibold text-slate-800 dark:text-slate-100 outline-none cursor-pointer pr-1"
+                          >
+                            <option value="all" className="bg-white dark:bg-[#1a1a1d] text-slate-900 dark:text-white">
+                              All MT5 Accounts ({connectedAccounts.length}) · Live
+                            </option>
+                            {connectedAccounts.map((acc: any, idx: number) => (
+                              <option key={acc.id} value={acc.id} className="bg-white dark:bg-[#1a1a1d] text-slate-900 dark:text-white">
+                                MT5 #{idx + 1} · {acc.broker_server || acc.broker_name} ({acc.account_number})
+                              </option>
+                            ))}
+                          </select>
+                        ) : effectiveConnected && effectiveBroker ? (
+                          `${effectiveBroker} · Live`
+                        ) : demoMode ? (
+                          "Demo Account · Sample Data"
+                        ) : (
+                          "No Broker Connected"
+                        )}
                       </span>
                       {effectiveConnected && effectiveEquity > 0 && (
                         <span className="text-slate-400 dark:text-neutral-500 tabular-nums whitespace-nowrap">
