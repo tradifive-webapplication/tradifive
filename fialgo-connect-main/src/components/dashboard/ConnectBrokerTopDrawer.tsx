@@ -72,8 +72,8 @@ export default function ConnectBrokerTopDrawer({
     }
 
     setIsSubmitting(true);
-    const toastId = toast.loading("Connecting to MT5 via MetaAPI Cloud G2...", {
-      description: `Authenticating with ${cleanServer} (takes ~15-30s)...`,
+    const toastId = toast.loading("Connecting MT5 account...", {
+      description: "Verifying your credentials. This may take a moment...",
     });
 
     try {
@@ -117,16 +117,17 @@ export default function ConnectBrokerTopDrawer({
       window.dispatchEvent(new Event("tradifive_broker_connected_update"));
 
       if (deployData?.warning) {
-        toast.warning("MetaAPI Connected (Top-Up Required)", {
+        toast.warning("MT5 Account Connected", {
           description: deployData.warning,
           duration: 12000,
         });
       } else {
         toast.success("MT5 Account Connected!", {
-          description: `Booting ${cleanServer} (#${cleanAccount}). Live balance & trades will sync automatically in ~20-30s.`,
+          description: "Syncing your live balance and trade history...",
         });
         // Poll across initial warmup window until MetaAPI node reaches CONNECTED
         waitForMetaApiInitialSync(user?.id, {
+          maxAttempts: 24,
           onReady: () => {
             if (onConnected) onConnected();
             toast.success("MT5 Live Sync Complete", {

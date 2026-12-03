@@ -189,11 +189,14 @@ export function useDashboardData() {
 
         const { data: mt5Rows } = await supabase
           .from('mt5_accounts')
-          .select('id, metaapi_account_id')
+          .select('id, metaapi_account_id, connection_status')
           .eq('user_id', session.user.id)
           .eq('is_connected', true)
           .limit(3);
 
+        const hasPendingMetaApi = Boolean(
+          mt5Rows && mt5Rows.some((r: any) => r.metaapi_account_id && r.connection_status === 'pending')
+        );
         if (mt5Rows && mt5Rows.some((r: any) => r.metaapi_account_id)) {
           if (!guardOnly) {
             sessionStorage.setItem('tradifive_last_metaapi_sync', String(Date.now()));
@@ -202,6 +205,9 @@ export function useDashboardData() {
             .then((res) => {
               if (!guardOnly || (res?.enforcedViolations && res.enforcedViolations.length > 0)) {
                 fetchData();
+              }
+              if (hasPendingMetaApi && !res?.ready && !guardOnly) {
+                setTimeout(() => triggerMetaApiSync(true, false), 6_000);
               }
             })
             .catch(() => {});

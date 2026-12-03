@@ -69,7 +69,7 @@ export const MT5Connector: React.FC = () => {
       toast.success('MT5 Account Connected', {
         description:
           deployResult?.warning ||
-          'Cloud terminal booting (~15-30s). Syncing balance, positions, and trades automatically...',
+          'Syncing your live balance, positions, and trade history...',
       });
 
       // Poll across container warmup window so balance & trades land automatically

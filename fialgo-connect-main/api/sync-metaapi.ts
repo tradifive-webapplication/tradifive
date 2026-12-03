@@ -713,6 +713,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             open_price: pos.openPrice ?? null,
             entry_price: pos.openPrice ?? null,
             close_price: pos.currentPrice ?? null,
+            exit_price: null,
             stop_loss: pos.stopLoss ?? null,
             take_profit: pos.takeProfit ?? null,
             commission: Number(pos.commission ?? 0),
@@ -722,6 +723,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             is_pending: false,
             status: 'open',
             source: 'metaapi',
+            notes: null,
           });
         }
 
@@ -853,6 +855,7 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
               is_pending: false,
               status: 'closed',
               source: 'metaapi',
+              notes: null,
             });
           }
         }
