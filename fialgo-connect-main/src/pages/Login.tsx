@@ -142,6 +142,31 @@ export default function Login() {
       }
     }
 
+    const mfaParam = params.get('mfa');
+    if (mfaParam === 'required' && !isLogoutIntent) {
+      supabase.auth.getSession().then(async ({ data: { session } }) => {
+        if (!session?.user) return;
+        const { data: mfaList } = await supabase.auth.mfa.listFactors();
+        const verifiedTotp = mfaList?.totp?.find((f: any) => f.status === 'verified');
+        if (!verifiedTotp) {
+          await finalizeLogin(session.user, "Google OAuth");
+          return;
+        }
+        const { data: challengeData, error: challengeError } = await supabase.auth.mfa.challenge({
+          factorId: verifiedTotp.id,
+        });
+        if (challengeError || !challengeData?.id) {
+          toast.error("Could not start 2FA verification challenge. Please sign in again.");
+          return;
+        }
+        setMfaChallenge({ factorId: verifiedTotp.id, challengeId: challengeData.id });
+        setTempUser(session.user);
+        setOtpCode("");
+        setStep('otp');
+      });
+      return;
+    }
+
     const verifiedParam = params.get('verified');
     // Only auto-finalize if an explicit OAuth callback code or access_token is present and NOT an email signup confirmation
     const hash = window.location.hash || '';
@@ -150,6 +175,21 @@ export default function Login() {
     if (hasOAuthReturn) {
       const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
         if (session?.user && event === 'SIGNED_IN') {
+          const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
+            const { data: mfaList } = await supabase.auth.mfa.listFactors();
+            const verifiedTotp = mfaList?.totp?.find((f: any) => f.status === 'verified');
+            if (verifiedTotp) {
+              const { data: challengeData } = await supabase.auth.mfa.challenge({ factorId: verifiedTotp.id });
+              if (challengeData?.id) {
+                setMfaChallenge({ factorId: verifiedTotp.id, challengeId: challengeData.id });
+                setTempUser(session.user);
+                setOtpCode("");
+                setStep('otp');
+                return;
+              }
+            }
+          }
           const { data: prof } = await supabase
             .from('profiles')
             .select('has_chosen_username')
@@ -730,7 +770,7 @@ export default function Login() {
               {step === 'verify_signup' ? "Verify" : step === 'otp' ? "Verify" : step === 'forgot_password' ? "Forgot" : isLogin ? "Welcome" : "Get"} <span className="text-primary">{step === 'verify_signup' ? "Your Email" : step === 'otp' ? "Identity" : step === 'forgot_password' ? "Password?" : isLogin ? "Back" : "Started"}</span>
             </h2>
             <p className="text-slate-500 text-xs lg:text-sm font-semibold">
-              {step === 'verify_signup' ? "Activate your account to start trading." : step === 'otp' ? "Enter the institutional 2FA code to continue." : step === 'forgot_password' ? (isResetSent ? "Check your inbox for the reset link." : "Enter your email to receive reset instructions.") : isLogin ? "Please enter your details to sign in." : "Fill in the information to get started."}
+              {step === 'verify_signup' ? "Activate your account to start trading." : step === 'otp' ? "Enter the 6-digit code from your authenticator app to continue." : step === 'forgot_password' ? (isResetSent ? "Check your inbox for the reset link." : "Enter your email to receive reset instructions.") : isLogin ? "Please enter your details to sign in." : "Fill in the information to get started."}
             </p>
           </div>
 

@@ -112,6 +112,12 @@ export default function AuthCallback() {
         }
 
         if (session) {
+          const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
+            navigate('/login?mfa=required', { replace: true });
+            return;
+          }
+
           sessionStorage.setItem('fresh_login', 'true');
           sessionStorage.setItem('fialgo_loaded', 'true');
 

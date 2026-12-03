@@ -139,6 +139,15 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
 
         // Ensure a profile row exists for OAuth users (Google, GitHub)
         if (session?.user) {
+          const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
+            localStorage.removeItem(AUTH_VERIFIED_UID_KEY);
+            if (isMounted.current) {
+              navigate("/login?mfa=required", { replace: true });
+            }
+            return;
+          }
+
           const user = session.user;
           setSessionUser(user);
           const isValidUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id);
