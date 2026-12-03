@@ -12,6 +12,7 @@ import { getMergedSocialLinks } from "@/components/ProfileSocialIcons";
 import { motion, AnimatePresence } from "framer-motion";
 import LeaderboardPanel from "@/components/LeaderboardPanel";
 import { FollowButton } from "@/components/ui/FollowButton";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 // --- STATIC CONSTANTS ---
 const CATEGORIES = ["All", "Marketplace", "Mentors", "People", "Leaderboard"];
 const PLACEHOLDER_NAMES = ['new trader', 'guest trader', 'demo trader', 'trader', 'guest'];
@@ -84,14 +85,7 @@ const CARD_COVERS = [
     "linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%)"  // Mint blue
 ];
 
-// Verified Badge matching Discord's green badge exactly
-const VerifiedBadge = () => (
-    <span className="inline-flex items-center justify-center bg-[#23A55A] text-white rounded-full w-4 h-4 shrink-0 select-none" title="Verified TradiFive Official">
-        <svg viewBox="0 0 12 12" className="w-2.5 h-2.5 fill-current">
-            <path d="M4.5 9L1.5 6l1.2-1.2L4.5 6.6l4.8-4.8L10.5 3z" />
-        </svg>
-    </span>
-);
+// VerifiedBadge is imported from @/components/VerifiedBadge
 
 // Bespoke visual badge generator for algorithms and quantitative trading strategies
 const getAlgoVisual = (algo: MarketplaceProduct) => {
@@ -1164,11 +1158,6 @@ export default function Discover() {
                                                                 className="w-11 h-11 rounded-full object-cover ring-[3px] ring-white dark:ring-[#1A1A1E] bg-slate-100 dark:bg-white/10 shadow-md group-hover/avatar:ring-blue-200 dark:group-hover/avatar:ring-blue-900/40 transition-all"
                                                                 onError={handleImageError}
                                                             />
-                                                            {person.is_pro && (
-                                                                <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[8px] font-black shadow-xs ring-1.5 ring-white dark:ring-[#1A1A1E]" title="Verified Pro Trader">
-                                                                    ★
-                                                                </span>
-                                                            )}
                                                         </div>
 
                                                         {/* Right side: User Social Links (Instagram, YouTube, Twitter/X, Website) if present */}

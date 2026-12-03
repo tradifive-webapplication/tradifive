@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "@/lib/supabase";
 import { Crown, Trophy, Medal, Flame, TrendingUp, Star, Zap, RefreshCw, Sparkles, CheckCircle2, ShieldCheck } from "lucide-react";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 
 interface LeaderboardUser {
   id: string;
@@ -554,7 +555,7 @@ export default function LeaderboardPanel({ currentUserId }: { currentUserId?: st
                         <span className="text-[10px] font-bold text-blue-500">(You)</span>
                       )}
                       {u.is_verified && (
-                        <CheckCircle2 size={13} className="text-emerald-500 shrink-0 fill-emerald-500/20" />
+                        <VerifiedBadge size={14} />
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 mt-0.5">
