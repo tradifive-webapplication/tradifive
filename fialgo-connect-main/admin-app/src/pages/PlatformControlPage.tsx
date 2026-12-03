@@ -26,6 +26,7 @@ import {
   ArrowUpRight,
   Zap,
   Snowflake,
+  Clapperboard,
 } from "lucide-react";
 
 interface SeasonalThemeConfig {
@@ -74,21 +75,23 @@ function SectionCard({
   title,
   icon: Icon,
   children,
+  defaultOpen = true,
 }: {
   title: string;
   icon: any;
   children: React.ReactNode;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="bg-[#0f1117] border border-white/[0.08] rounded-2xl overflow-hidden mb-5">
+    <div className="bg-[#14151a] border border-white/[0.08] rounded-xl overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-white/[0.02] transition-colors"
+        className="w-full flex items-center gap-3 px-5 py-3.5 text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
       >
-        <div className="w-8 h-8 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-slate-300 shrink-0">
-          <Icon size={16} strokeWidth={1.6} />
+        <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-slate-300 shrink-0">
+          <Icon size={15} strokeWidth={1.6} />
         </div>
         <span className="flex-1 text-sm font-semibold text-white">{title}</span>
         {open ? (
@@ -110,7 +113,7 @@ function SaveBtn({ onClick, loading }: { onClick: () => void; loading: boolean }
       type="button"
       onClick={onClick}
       disabled={loading}
-      className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer"
+      className="h-9 inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-semibold px-4 rounded-lg transition-colors cursor-pointer"
     >
       {loading ? <RefreshCcw size={13} className="animate-spin" /> : <Save size={13} />}
       <span>{loading ? "Saving..." : "Save changes"}</span>
@@ -402,7 +405,7 @@ export default function PlatformControlPage() {
   };
 
   return (
-    <div className="p-6 max-w-4xl mx-auto relative">
+    <div className="max-w-5xl mx-auto space-y-5 relative">
       {toast && (
         <div
           className={`fixed top-5 right-5 z-50 rounded-xl px-4 py-3 flex items-center gap-2 text-xs font-medium border shadow-xl ${
@@ -417,27 +420,38 @@ export default function PlatformControlPage() {
       )}
 
       {/* Header */}
-      <div className="flex items-center gap-3.5 mb-6">
-        <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
-          <Globe size={18} strokeWidth={1.6} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
+            <Globe size={18} strokeWidth={1.6} />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-white tracking-tight">Platform Control Center</h1>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Manage landing banners, discount codes, live pricing, and jump to moderation or support tools
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-xl font-bold text-white tracking-tight">Platform Control Center</h1>
-          <p className="text-xs text-slate-400">
-            Manage landing banners, discount codes, live pricing, and jump to moderation or support tools
-          </p>
-        </div>
+
+        <Link
+          to="/insta-reels"
+          className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-lg bg-[#1a1c23] hover:bg-[#22252e] border border-white/[0.08] text-xs font-semibold text-slate-200 transition-colors"
+        >
+          <Clapperboard size={14} className="text-blue-400" />
+          <span>Insta Reels Studio</span>
+          <ArrowUpRight size={13} className="text-slate-500" />
+        </Link>
       </div>
 
       {/* Quick Admin Shortcuts */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {ADMIN_SHORTCUTS.map((item) => {
           const Icon = item.icon;
           return (
             <Link
               key={item.to + item.label}
               to={item.to}
-              className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#0f1117] hover:bg-[#161923] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors"
+              className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#14151a] hover:bg-[#1a1c23] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors"
             >
               <Icon size={14} className="text-slate-400 shrink-0" />
               <span className="truncate flex-1">{item.label}</span>
@@ -468,7 +482,7 @@ export default function PlatformControlPage() {
                   true
                 )
               }
-              className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
+              className="h-9 inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold px-3.5 rounded-lg transition-colors cursor-pointer"
             >
               Enable all
             </button>
@@ -481,7 +495,7 @@ export default function PlatformControlPage() {
                   false
                 )
               }
-              className="inline-flex items-center gap-1.5 bg-red-600/90 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
+              className="h-9 inline-flex items-center gap-1.5 bg-red-600/90 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-semibold px-3.5 rounded-lg transition-colors cursor-pointer"
             >
               Remove all in 1 click
             </button>
@@ -508,7 +522,7 @@ export default function PlatformControlPage() {
                 className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
                   on
                     ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-300"
-                    : "bg-[#171b25] border-white/[0.08] text-slate-400"
+                    : "bg-[#1a1c23] border-white/[0.08] text-slate-400"
                 }`}
               >
                 <span className="truncate">{item.label}</span>
@@ -555,7 +569,7 @@ export default function PlatformControlPage() {
                 value={(banner as any)[f.key] ?? ""}
                 onChange={(e) => setBanner((b) => ({ ...b, [f.key]: e.target.value }))}
                 placeholder={f.placeholder}
-                className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-blue-500/50"
+                className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg px-3 text-xs text-white outline-none focus:border-blue-500/50 transition-colors"
               />
             </div>
           ))}
@@ -569,12 +583,12 @@ export default function PlatformControlPage() {
             value={banner.subtext}
             onChange={(e) => setBanner((b) => ({ ...b, subtext: e.target.value }))}
             placeholder="Seasonal pricing available for a limited period"
-            className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-blue-500/50"
+            className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg px-3 text-xs text-white outline-none focus:border-blue-500/50 transition-colors"
           />
         </div>
 
         {banner.enabled && (
-          <div className="mb-4 rounded-xl bg-[#060A13] border border-white/[0.08] px-4 py-2.5 flex items-center justify-center flex-wrap gap-2.5 text-xs">
+          <div className="mb-4 rounded-xl bg-[#111216] border border-white/[0.08] px-4 py-2.5 flex items-center justify-center flex-wrap gap-2.5 text-xs">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-300 bg-blue-500/15 border border-blue-400/25 rounded-full px-2.5 py-0.5">
               <Tag size={11} />
               {banner.badge}
@@ -608,7 +622,7 @@ export default function PlatformControlPage() {
             {coupons.map((c) => (
               <div
                 key={c.code}
-                className="flex items-center gap-3 bg-[#171b25] border border-white/[0.07] rounded-xl px-3.5 py-2.5"
+                className="flex items-center gap-3 bg-[#1a1c23] border border-white/[0.08] rounded-xl px-3.5 py-2.5"
               >
                 <span
                   className={`font-mono text-xs font-semibold px-2.5 py-1 rounded-md border ${
@@ -655,7 +669,7 @@ export default function PlatformControlPage() {
           </div>
         )}
 
-        <div className="rounded-xl border border-dashed border-white/15 p-4 bg-[#12141c]">
+        <div className="rounded-xl border border-dashed border-white/15 p-4 bg-[#111216]">
           <div className="text-xs font-semibold text-slate-300 mb-3">Add coupon code</div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-2.5">
             <div>
@@ -664,7 +678,7 @@ export default function PlatformControlPage() {
                 value={newCoupon.code}
                 onChange={(e) => setNewCoupon((c) => ({ ...c, code: e.target.value }))}
                 placeholder="XMAS15"
-                className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg px-3 text-xs text-white outline-none focus:border-blue-500/50"
               />
             </div>
             <div>
@@ -674,7 +688,7 @@ export default function PlatformControlPage() {
                 value={newCoupon.percentOff}
                 onChange={(e) => setNewCoupon((c) => ({ ...c, percentOff: Number(e.target.value) }))}
                 placeholder="20"
-                className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg px-3 text-xs text-white outline-none focus:border-blue-500/50"
               />
             </div>
             <div>
@@ -683,7 +697,7 @@ export default function PlatformControlPage() {
                 value={newCoupon.label}
                 onChange={(e) => setNewCoupon((c) => ({ ...c, label: e.target.value }))}
                 placeholder="Christmas 20% Off"
-                className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg px-3 text-xs text-white outline-none focus:border-blue-500/50"
               />
             </div>
           </div>
@@ -694,14 +708,14 @@ export default function PlatformControlPage() {
               value={newCoupon.expiresAt ?? ""}
               onChange={(e) => setNewCoupon((c) => ({ ...c, expiresAt: e.target.value }))}
               style={{ colorScheme: "dark" }}
-              className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none"
+              className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg px-3 text-xs text-white outline-none focus:border-blue-500/50"
             />
           </div>
           <button
             type="button"
             onClick={addCoupon}
             disabled={couponsLoading || !newCoupon.code.trim()}
-            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
+            className="h-9 inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-3.5 rounded-lg transition-colors cursor-pointer"
           >
             <Plus size={13} />
             <span>Add coupon</span>
@@ -735,7 +749,7 @@ export default function PlatformControlPage() {
                   type="number"
                   value={(pricing as any)[f.key] ?? 0}
                   onChange={(e) => setPricing((p) => ({ ...p, [f.key]: Number(e.target.value) }))}
-                  className="w-full bg-[#171b25] border border-white/10 rounded-lg pl-7 pr-3 py-2 text-xs text-white tabular-nums outline-none focus:border-blue-500/50"
+                  className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg pl-7 pr-3 text-xs text-white tabular-nums outline-none focus:border-blue-500/50 transition-colors"
                 />
               </div>
             </div>
@@ -757,7 +771,7 @@ export default function PlatformControlPage() {
             {announcements.map((a) => (
               <div
                 key={a.id}
-                className="flex items-start gap-3 bg-[#171b25] border border-white/[0.07] rounded-xl px-3.5 py-3"
+                className="flex items-start gap-3 bg-[#1a1c23] border border-white/[0.08] rounded-xl px-3.5 py-3"
               >
                 <span className="text-[10px] font-semibold text-blue-300 bg-blue-500/10 border border-blue-500/20 rounded px-2 py-0.5 shrink-0 mt-0.5">
                   {a.badge}
@@ -779,7 +793,7 @@ export default function PlatformControlPage() {
           </div>
         )}
 
-        <div className="rounded-xl border border-dashed border-white/15 p-4 bg-[#12141c]">
+        <div className="rounded-xl border border-dashed border-white/15 p-4 bg-[#111216]">
           <div className="text-xs font-semibold text-slate-300 mb-3">Add announcement</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5">
             <div>
@@ -788,7 +802,7 @@ export default function PlatformControlPage() {
                 value={newAnn.badge}
                 onChange={(e) => setNewAnn((a) => ({ ...a, badge: e.target.value }))}
                 placeholder="NEW · v1.3"
-                className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg px-3 text-xs text-white outline-none focus:border-blue-500/50"
               />
             </div>
             <div>
@@ -797,7 +811,7 @@ export default function PlatformControlPage() {
                 value={newAnn.date ?? ""}
                 onChange={(e) => setNewAnn((a) => ({ ...a, date: e.target.value }))}
                 placeholder="Live Now"
-                className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg px-3 text-xs text-white outline-none focus:border-blue-500/50"
               />
             </div>
           </div>
@@ -807,7 +821,7 @@ export default function PlatformControlPage() {
               value={newAnn.title}
               onChange={(e) => setNewAnn((a) => ({ ...a, title: e.target.value }))}
               placeholder="Real-time Kill Switch Alerts"
-              className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none"
+              className="w-full h-9 bg-[#1a1c23] border border-white/10 rounded-lg px-3 text-xs text-white outline-none focus:border-blue-500/50"
             />
           </div>
           <div className="mb-3">
@@ -817,14 +831,14 @@ export default function PlatformControlPage() {
               onChange={(e) => setNewAnn((a) => ({ ...a, description: e.target.value }))}
               rows={2}
               placeholder="Short summary shown when users click the announcement pill"
-              className="w-full bg-[#171b25] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none resize-y"
+              className="w-full bg-[#1a1c23] border border-white/10 rounded-lg px-3 py-2 text-xs text-white outline-none resize-y focus:border-blue-500/50"
             />
           </div>
           <button
             type="button"
             onClick={addAnnouncement}
             disabled={annLoading || !newAnn.title.trim()}
-            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
+            className="h-9 inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold px-3.5 rounded-lg transition-colors cursor-pointer"
           >
             <Plus size={13} />
             <span>Add announcement</span>
