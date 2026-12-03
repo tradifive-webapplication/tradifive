@@ -85,7 +85,7 @@ export default function PerformanceChart({
 
     if (sorted.length === 0) {
       return {
-        data: [{ label: "Today", fullDate: "Today", profit: 0, delta: 0, symbol: "" }],
+        data: [{ idx: 0, label: "Today", fullDate: "Today", profit: 0, delta: 0, symbol: "" }],
         domain: [0, 100] as [number, number],
         ticks: [0, 50, 100],
       };
@@ -101,13 +101,14 @@ export default function PerformanceChart({
       day: "numeric",
     });
 
-    const points = sorted.map((t) => {
+    const points = sorted.map((t, i) => {
       const p = Number(t.profit || 0);
       cumulative = Math.round((cumulative + p) * 100) / 100;
       if (cumulative < minP) minP = cumulative;
       if (cumulative > maxP) maxP = cumulative;
       const dt = new Date(t.closed_at);
       return {
+        idx: i + 1,
         label: dt.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
         fullDate: dt.toLocaleDateString("en-US", {
           month: "short",
@@ -123,6 +124,7 @@ export default function PerformanceChart({
 
     const series = [
       {
+        idx: 0,
         label: startLabel,
         fullDate: "Start",
         profit: 0,
@@ -154,7 +156,7 @@ export default function PerformanceChart({
     const pt = payload[0].payload;
     return (
       <div
-        className={`px-3.5 py-2.5 rounded-2xl border text-[12px] backdrop-blur-md transition-all ${
+        className={`px-3.5 py-2.5 rounded-2xl border text-[12px] backdrop-blur-md ${
           isDark
             ? "bg-[#16161B]/95 border-white/12 text-white shadow-[0_14px_32px_rgba(0,0,0,0.45)]"
             : "bg-white/95 border-slate-200/90 text-slate-900 shadow-[0_12px_30px_-6px_rgba(15,23,42,0.12),0_4px_10px_-2px_rgba(15,23,42,0.05)]"
@@ -221,11 +223,12 @@ export default function PerformanceChart({
           />
 
           <XAxis
-            dataKey="label"
+            dataKey="idx"
             axisLine={false}
             tickLine={false}
             interval="preserveStartEnd"
             minTickGap={48}
+            tickFormatter={(val) => data[Number(val)]?.label ?? ""}
             tick={{
               fill: isDark ? "#71717A" : "#94A3B8",
               fontSize: 11,
@@ -251,6 +254,7 @@ export default function PerformanceChart({
 
           <Tooltip
             content={<CustomTooltip />}
+            isAnimationActive={false}
             cursor={{
               stroke: isDark ? "rgba(255,255,255,0.18)" : "rgba(15,23,42,0.18)",
               strokeWidth: 1,
