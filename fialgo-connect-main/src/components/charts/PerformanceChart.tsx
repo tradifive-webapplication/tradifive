@@ -21,20 +21,33 @@ function computeNiceScale(minVal: number, maxVal: number) {
   const low = Math.min(0, minVal);
   const high = Math.max(0, maxVal);
   const rawSpan = high - low || 100;
-  const roughStep = rawSpan / 3;
+  const roughStep = rawSpan / 4;
   const mag = Math.pow(10, Math.floor(Math.log10(roughStep)));
   const norm = roughStep / mag;
-  const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+  const niceNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
   const step = niceNorm * mag;
 
-  const niceMin = Math.floor(low / step) * step;
-  const niceMax = Math.ceil(high / step) * step;
+  const niceMax = high === 0 ? 0 : Math.ceil(high / step) * step;
+
+  // If the negative dip is small relative to `step`, pad tightly instead of adding a huge empty negative band
+  let domainMin = 0;
+  let tickStart = 0;
+  if (low < 0) {
+    if (Math.abs(low) < step * 0.35) {
+      const subStep = step / 4;
+      domainMin = Math.floor(low / subStep) * subStep;
+      tickStart = 0;
+    } else {
+      domainMin = Math.floor(low / step) * step;
+      tickStart = domainMin;
+    }
+  }
 
   const ticks: number[] = [];
-  for (let v = niceMin; v <= niceMax + step * 0.001; v += step) {
+  for (let v = tickStart; v <= niceMax + step * 0.001; v += step) {
     ticks.push(Math.round(v * 100) / 100);
   }
-  return { domain: [niceMin, niceMax] as [number, number], ticks };
+  return { domain: [domainMin, niceMax] as [number, number], ticks };
 }
 
 function formatAxisCurrency(val: number, sym: string): string {
