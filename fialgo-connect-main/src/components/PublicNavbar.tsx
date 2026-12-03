@@ -38,11 +38,11 @@ export interface PromoBannerConfig {
 }
 
 const DEFAULT_PROMO_BANNER: PromoBannerConfig = {
-  enabled: true,
-  badge: "Winter Offer",
-  headline: "15% off Pro & Elite plans",
+  enabled: false,
+  badge: "",
+  headline: "",
   subtext: "",
-  discountCode: "XMAS15",
+  discountCode: "",
   ctaLabel: "",
   ctaScrollTo: "pricing",
 };
@@ -56,18 +56,22 @@ function usePromoBannerConfig() {
       try {
         const val = await readSystemSetting<PromoBannerConfig>("landing_promo_banner");
         if (cancelled || !val || typeof val !== "object") return;
+        const badge = typeof val.badge === "string" ? val.badge.trim() : "";
+        const headline = typeof val.headline === "string" ? val.headline.trim() : "";
+        const discountCode = typeof val.discountCode === "string" ? val.discountCode.trim().toUpperCase() : "";
+        const hasContent = Boolean(badge || headline || discountCode);
         setConfig((prev) => ({
           ...prev,
-          enabled: val.enabled !== false,
-          badge: typeof val.badge === "string" && val.badge.trim() ? val.badge.trim() : prev.badge,
-          headline: typeof val.headline === "string" && val.headline.trim() ? val.headline.trim() : prev.headline,
-          subtext: typeof val.subtext === "string" ? val.subtext.trim() : prev.subtext,
-          discountCode: typeof val.discountCode === "string" ? val.discountCode.trim().toUpperCase() : prev.discountCode,
-          ctaLabel: typeof val.ctaLabel === "string" && val.ctaLabel.trim() ? val.ctaLabel.trim() : prev.ctaLabel,
+          enabled: val.enabled === true && hasContent,
+          badge,
+          headline,
+          subtext: typeof val.subtext === "string" ? val.subtext.trim() : "",
+          discountCode,
+          ctaLabel: typeof val.ctaLabel === "string" ? val.ctaLabel.trim() : "",
           ctaScrollTo: typeof val.ctaScrollTo === "string" && val.ctaScrollTo.trim() ? val.ctaScrollTo.trim() : prev.ctaScrollTo,
         }));
       } catch {
-        // Default seasonal config applies
+        // Default disabled banner config applies
       }
     })();
     return () => {
@@ -108,7 +112,7 @@ export function ChristmasPromoBanner() {
       resolved ?? {
         code,
         percentOff: 15,
-        label: "Winter Offer · 15% Off",
+        label: config.badge ? `${config.badge} · ${code}` : code,
       }
     );
     setCopied(true);

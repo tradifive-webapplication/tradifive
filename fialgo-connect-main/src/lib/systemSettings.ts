@@ -97,14 +97,7 @@ export interface AppliedCoupon {
   label: string;
 }
 
-export const DEFAULT_COUPONS: Record<string, AppliedCoupon & { active?: boolean; expiresAt?: string }> = {
-  XMAS15: {
-    code: "XMAS15",
-    percentOff: 15,
-    label: "Winter Offer · 15% Off",
-    active: true,
-  },
-};
+export const DEFAULT_COUPONS: Record<string, AppliedCoupon & { active?: boolean; expiresAt?: string }> = {};
 
 export const APPLIED_COUPON_STORAGE_KEY = "tradifive_applied_coupon";
 export const COUPON_CHANGE_EVENT = "tradifive_coupon_change";
@@ -142,17 +135,19 @@ export async function resolvePromoCode(rawCode?: string): Promise<AppliedCoupon 
   };
 }
 
-export async function getFeaturedPromoCode(preferredCode?: string): Promise<AppliedCoupon> {
-  const target = (preferredCode || "XMAS15").trim().toUpperCase();
+export async function getFeaturedPromoCode(preferredCode?: string): Promise<AppliedCoupon | null> {
+  const target = (preferredCode || "").trim().toUpperCase();
   const dbMap = await getSystemSetting<Record<string, any>>("promo_codes");
   if (dbMap && typeof dbMap === "object") {
-    const preferred = dbMap[target];
-    if (preferred && preferred.active !== false && Number(preferred.percentOff) > 0) {
-      return {
-        code: target,
-        percentOff: Number(preferred.percentOff),
-        label: preferred.label || `${preferred.percentOff}% off Pro & Elite`,
-      };
+    if (target) {
+      const preferred = dbMap[target];
+      if (preferred && preferred.active !== false && Number(preferred.percentOff) > 0) {
+        return {
+          code: target,
+          percentOff: Number(preferred.percentOff),
+          label: preferred.label || `${preferred.percentOff}% off Pro & Elite`,
+        };
+      }
     }
     const firstActive = Object.entries(dbMap).find(
       ([, v]) => v && v.active !== false && Number(v.percentOff ?? v.discount ?? 0) > 0
@@ -163,7 +158,7 @@ export async function getFeaturedPromoCode(preferredCode?: string): Promise<Appl
       return { code, percentOff: pct, label: v.label || `${pct}% off Pro & Elite` };
     }
   }
-  return DEFAULT_COUPONS.XMAS15;
+  return null;
 }
 
 export function readStoredCoupon(): AppliedCoupon | null {

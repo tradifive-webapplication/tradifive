@@ -152,11 +152,11 @@ export default function PlatformControlPage() {
   });
 
   const [banner, setBanner] = useState<PromoBanner>({
-    enabled: true,
-    badge: "Winter Offer",
-    headline: "15% off Pro & Elite plans",
+    enabled: false,
+    badge: "",
+    headline: "",
     subtext: "",
-    discountCode: "XMAS15",
+    discountCode: "",
     ctaLabel: "Apply code",
     ctaScrollTo: "pricing",
   });

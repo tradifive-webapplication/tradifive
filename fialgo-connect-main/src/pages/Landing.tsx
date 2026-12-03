@@ -79,7 +79,6 @@ import {
   readSystemSetting,
   readStoredCoupon,
   writeStoredCoupon,
-  getFeaturedPromoCode,
   COUPON_CHANGE_EVENT,
   type AppliedCoupon,
 } from "@/lib/systemSettings";
@@ -5586,22 +5585,13 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
     elite_credits: 150,
   });
   const [activeCoupon, setActiveCoupon] = useState<AppliedCoupon | null>(() => readStoredCoupon());
-  const [featuredCoupon, setFeaturedCoupon] = useState<AppliedCoupon>({
-    code: "XMAS15",
-    percentOff: 15,
-    label: "Winter Offer · 15% Off",
-  });
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [val, feat] = await Promise.all([
-          readSystemSetting<any>("pricing_config"),
-          getFeaturedPromoCode("XMAS15"),
-        ]);
+        const val = await readSystemSetting<any>("pricing_config");
         if (cancelled) return;
-        if (feat) setFeaturedCoupon(feat);
         if (val && typeof val === "object") {
           setPriceCfg((prev) => ({
             pro_monthly_inr: Number(val.pro_monthly_inr) || prev.pro_monthly_inr,
