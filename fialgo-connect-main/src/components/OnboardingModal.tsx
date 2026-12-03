@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { supabase } from "@/lib/supabase";
 import {
   ChevronRight,
   ChevronLeft,
@@ -173,19 +174,72 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
   const [currentStep, setCurrentStep] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    const checkViewport = () => setIsMobile(window.innerWidth < 768);
+    checkViewport();
+    window.addEventListener("resize", checkViewport);
+    return () => window.removeEventListener("resize", checkViewport);
+  }, []);
+
+  const markTourSeen = useCallback((uid?: string) => {
+    if (uid) {
+      try {
+        localStorage.setItem(`tradifive_onboarding_seen_${uid}`, "true");
+      } catch {
+        // ignore storage errors
+      }
+    }
+    supabase.auth.updateUser({ data: { app_tour_seen: true } }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!userId) return;
-    const userKey = `tradifive_onboarding_seen_${userId}`;
-    const hasSeen = localStorage.getItem(userKey);
-    if (!hasSeen) {
-      const timer = setTimeout(() => setIsVisible(true), 900);
-      return () => clearTimeout(timer);
-    }
-  }, [userId]);
+    if (typeof window !== "undefined" && window.innerWidth < 768) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const checkAndShowOnce = async () => {
+      const userKey = `tradifive_onboarding_seen_${userId}`;
+      try {
+        if (localStorage.getItem(userKey) === "true") return;
+      } catch {
+        // ignore storage errors
+      }
+
+      const { data: { session } } = await supabase.auth.getSession();
+      if (cancelled) return;
+      const meta = session?.user?.user_metadata;
+      if (meta?.app_tour_seen === true) {
+        try {
+          localStorage.setItem(userKey, "true");
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      timer = setTimeout(() => {
+        if (cancelled || window.innerWidth < 768) return;
+        markTourSeen(userId);
+        setIsVisible(true);
+      }, 900);
+    };
+
+    checkAndShowOnce();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [userId, markTourSeen]);
 
   useEffect(() => {
     const onOpenTour = () => {
+      if (window.innerWidth < 768) return;
       if (window.location.pathname.startsWith("/settings")) {
         navigate("/home", { replace: true });
         setTimeout(() => {
@@ -227,15 +281,9 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
 
   const handleComplete = useCallback(() => {
     setIsVisible(false);
-    if (userId) {
-      try {
-        localStorage.setItem(`tradifive_onboarding_seen_${userId}`, "true");
-      } catch {
-        // ignore storage errors
-      }
-    }
+    markTourSeen(userId);
     onComplete();
-  }, [userId, onComplete]);
+  }, [userId, markTourSeen, onComplete]);
 
   const handleNext = useCallback(() => {
     if (currentStep < TOUR_STEPS.length - 1) {
@@ -260,7 +308,7 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isVisible, handleComplete, handleNext, handleBack]);
 
-  if (!isVisible) return null;
+  if (!isVisible || isMobile) return null;
 
   const step = TOUR_STEPS[currentStep];
   const StepIcon = step.icon;

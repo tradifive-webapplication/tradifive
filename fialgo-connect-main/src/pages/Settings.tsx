@@ -4631,7 +4631,7 @@ export default function Settings() {
                                           window.dispatchEvent(new Event('tradifive:open-tour'));
                                        }, 250);
                                     }}
-                                    className="tactile-black-pill h-9 px-5 rounded-full text-[12px] font-bold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer active:scale-95 transition-all"
+                                    className="hidden md:inline-flex tactile-black-pill h-9 px-5 rounded-full text-[12px] font-bold items-center justify-center gap-2 shrink-0 cursor-pointer active:scale-95 transition-all"
                                  >
                                     <span>Start App Tour</span>
                                     <ArrowRight size={13} />
