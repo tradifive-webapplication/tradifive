@@ -52,7 +52,9 @@ import {
   Heart,
   Tag,
   Megaphone,
+  Trophy,
 } from "lucide-react";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import {
   Home as IconlyHome,
   Category as IconlyCategory,
@@ -6059,12 +6061,12 @@ const PROOF_COLUMNS: ProofReview[][] = [
 function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
   const [feedLiked, setFeedLiked] = useState(false);
   const [activeTag, setActiveTag] = useState<"$XAU" | "#NYOpen" | "All">("All");
-  const [activeStory, setActiveStory] = useState(0);
+  const [activeMetric, setActiveMetric] = useState(0);
 
-  const stories = [
-    { label: "London", summary: "Skipped choppy pre-open · 0 trades", tone: "from-blue-500 to-cyan-400" },
-    { label: "NY Open", summary: "Clean sweep setup · 0.5% risk", tone: "from-emerald-500 to-teal-400" },
-    { label: "Review", summary: "Rule checklist 5/5 complete", tone: "from-amber-400 to-orange-500" },
+  const profileMetrics = [
+    { label: "Win Rate", value: "68%", summary: "68% across 120 verified trades" },
+    { label: "Profit Factor", value: "2.42", summary: "2.42 PF · 1:2.3 avg R:R" },
+    { label: "Streak", value: "14d", summary: "14-day zero-violation streak" },
   ];
 
   return (
@@ -6078,7 +6080,7 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
               {[
                 { icon: Flame, bg: "bg-[#0F172A]", ring: "border-slate-700/80" },
                 { icon: Users, bg: "bg-[#172554]", ring: "border-blue-500/40" },
-                { icon: AudioLines, bg: "bg-[#064E3B]", ring: "border-emerald-500/40" },
+                { icon: Trophy, bg: "bg-[#064E3B]", ring: "border-emerald-500/40" },
               ].map((tile, idx) => {
                 const Icon = tile.icon;
                 return (
@@ -6240,44 +6242,53 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
               </div>
             </div>
 
-            {/* CARD 02: STORIES & CUSTOM PROFILE */}
+            {/* CARD 02: VERIFIED PROFILE & TRACK RECORD */}
             <div className="group rounded-[26px] bg-white/95 backdrop-blur-xl border border-white/90 p-5 sm:p-6 shadow-[0_18px_42px_-18px_rgba(15,23,42,0.2)] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all">
-              {/* Top Interactive Story Rings + Mini Profile Strip */}
+              {/* Top Interactive Profile & Verified Stats Strip */}
               <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {stories.map((st, idx) => (
-                      <button
-                        key={st.label}
-                        type="button"
-                        onClick={() => setActiveStory(idx)}
-                        className="flex flex-col items-center gap-1 cursor-pointer group/st"
-                      >
-                        <span
-                          className={`p-[2px] rounded-full bg-gradient-to-tr ${st.tone} transition-transform ${
-                            activeStory === idx ? "scale-105 shadow-sm" : "opacity-65 hover:opacity-100"
-                          }`}
-                        >
-                          <span className="w-7 h-7 rounded-full bg-white text-slate-900 text-[9px] font-bold flex items-center justify-center">
-                            {st.label.slice(0, 2)}
-                          </span>
-                        </span>
-                        <span className="text-[9px] font-semibold text-slate-600">{st.label}</span>
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                      ER
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11.5px] font-bold text-slate-900 truncate">Elena R.</span>
+                        <VerifiedBadge size={13} />
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">@elena_fx</div>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <div className="text-[11px] font-bold text-slate-900">Elena R.</div>
-                    <div className="text-[10px] font-mono text-emerald-600">Discipline · 96%</div>
+                  <div className="text-right shrink-0">
+                    <div className="text-[10px] font-mono font-bold text-emerald-600">Discipline · 96%</div>
+                    <div className="text-[9.5px] text-slate-400">Elite Trader</div>
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-white border border-slate-200/80 px-3 py-2 flex items-center justify-between text-[11px]">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {profileMetrics.map((m, idx) => (
+                    <button
+                      key={m.label}
+                      type="button"
+                      onClick={() => setActiveMetric(idx)}
+                      className={`rounded-xl px-2 py-1.5 text-left border transition-colors cursor-pointer ${
+                        activeMetric === idx
+                          ? "bg-white border-blue-200 shadow-2xs"
+                          : "bg-white/60 border-slate-200/70 hover:bg-white"
+                      }`}
+                    >
+                      <div className="text-[9px] font-semibold text-slate-400 truncate">{m.label}</div>
+                      <div className="text-[11px] font-bold font-mono text-slate-900 tabular-nums">{m.value}</div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="rounded-xl bg-white border border-slate-200/80 px-3 py-1.5 flex items-center justify-between text-[10.5px]">
                   <span className="font-medium text-slate-700 truncate">
-                    {stories[activeStory].label}: {stories[activeStory].summary}
+                    {profileMetrics[activeMetric].summary}
                   </span>
-                  <span className="text-[9.5px] font-mono font-bold text-[#2563EB] shrink-0 ml-2">
-                    Story ✓
+                  <span className="text-[9.5px] font-mono font-bold text-emerald-600 shrink-0 ml-2">
+                    Verified ✓
                   </span>
                 </div>
               </div>
@@ -6290,15 +6301,15 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
                   </span>
                   <div>
                     <div className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                      Identity &amp; Recaps
+                      Public Profile
                     </div>
                     <h3 className="text-[18px] font-bold tracking-tight text-slate-950 leading-tight">
-                      Stories and a profile of your own
+                      Verified profile &amp; track record
                     </h3>
                   </div>
                 </div>
                 <p className="text-[13px] text-slate-600 leading-relaxed mb-4">
-                  Share daily session stories in seconds. Showcase your chosen rule consistency, win rate, and setups cleanly inside your personal profile.
+                  Showcase your chosen rule consistency, win rate, profit factor, and streak cleanly inside your public trader profile.
                 </p>
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11.5px]">
                   <span className="font-medium text-slate-500">Your rules, your track record</span>
@@ -6310,12 +6321,12 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
               </div>
             </div>
 
-            {/* CARD 03: DESKS, CHANNELS & MESSAGES */}
+            {/* CARD 03: CHANNELS & DIRECT CHAT */}
             <div className="group rounded-[26px] bg-white/95 backdrop-blur-xl border border-white/90 p-5 sm:p-6 shadow-[0_18px_42px_-18px_rgba(15,23,42,0.2)] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all">
-              {/* Top Interactive Desk Chat Snippet */}
+              {/* Top Interactive Channel Chat Snippet */}
               <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-3.5 space-y-2">
                 <div className="flex items-center justify-between text-[10.5px] pb-1.5 border-b border-slate-200/70">
-                  <span className="font-bold text-slate-900">#london-ny-desk</span>
+                  <span className="font-bold text-slate-900">#ny-open-channel</span>
                   <span className="font-mono text-emerald-600 font-semibold">38 traders active</span>
                 </div>
                 <div className="space-y-1.5 text-[11px]">
@@ -6336,18 +6347,18 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
                   </span>
                   <div>
                     <div className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                      Desks &amp; DMs
+                      Channels &amp; DMs
                     </div>
                     <h3 className="text-[18px] font-bold tracking-tight text-slate-950 leading-tight">
-                      Desks, channels, and direct chat
+                      Channels, mentors, and direct chat
                     </h3>
                   </div>
                 </div>
                 <p className="text-[13px] text-slate-600 leading-relaxed mb-4">
-                  Join structured accountability desks, exchange private feedback with peers, and keep mentions, replies, and room discussions in one place.
+                  Join public or private signal channels, message peers directly in Inbox, and keep replies and setup feedback in one place.
                 </p>
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11.5px]">
-                  <span className="font-medium text-slate-500">Find your accountability desk</span>
+                  <span className="font-medium text-slate-500">Connect inside focused channels</span>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-800" />
                     Daniel B.
@@ -6356,40 +6367,31 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
               </div>
             </div>
 
-            {/* CARD 04: LIVE AUDIO ROOMS & MARKET OPENS */}
+            {/* CARD 04: COMPETITIONS & LEADERBOARD XP */}
             <div className="group rounded-[26px] bg-white/95 backdrop-blur-xl border border-white/90 p-5 sm:p-6 shadow-[0_18px_42px_-18px_rgba(15,23,42,0.2)] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all">
-              {/* Top Creative Orbital Live Audio Stage */}
+              {/* Top Dark Leaderboard & Competition Stage */}
               <div className="relative rounded-2xl bg-[#0B0F19] text-white border border-slate-800 p-3.5 overflow-hidden flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative w-12 h-12 rounded-full bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center shrink-0">
-                    <span className="absolute inset-0 rounded-full bg-emerald-400/20 animate-ping" />
-                    <Radio size={18} className="text-emerald-300 relative z-10" />
+                  <div className="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shrink-0">
+                    <Trophy size={18} className="text-amber-300" />
                   </div>
                   <div className="min-w-0">
-                    <div className="inline-flex items-center gap-1.5 text-[9.5px] font-mono font-bold uppercase text-rose-400">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-                      LIVE · NY OPEN ROOM
+                    <div className="inline-flex items-center gap-1.5 text-[9.5px] font-mono font-bold uppercase text-emerald-400">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      ACTIVE CHALLENGE
                     </div>
                     <div className="text-[12.5px] font-bold text-white truncate">
-                      TradiFive Live Audio Desk
+                      Discipline Sprint · 7 Days
                     </div>
                     <div className="text-[10px] text-slate-400">
-                      34 listening · Audio &amp; chart walkthrough
+                      Rank #3 · 94% Discipline Score
                     </div>
                   </div>
                 </div>
 
-                {/* Live Sound Equalizer Micro-Bars */}
-                <div className="flex items-end gap-1 h-6 shrink-0" aria-hidden="true">
-                  {[0.55, 0.95, 0.45, 0.85, 0.65].map((h, i) => (
-                    <motion.span
-                      key={i}
-                      animate={{ scaleY: [h, Math.min(1, h + 0.35), Math.max(0.3, h - 0.25), h] }}
-                      transition={{ duration: 1.1 + i * 0.14, repeat: Infinity, ease: "easeInOut" }}
-                      style={{ height: 22, transformOrigin: "bottom" }}
-                      className="w-1 rounded-full bg-gradient-to-t from-emerald-500 to-cyan-300"
-                    />
-                  ))}
+                <div className="text-right shrink-0">
+                  <div className="text-[12px] font-mono font-bold text-amber-300">+1,450 XP</div>
+                  <div className="text-[9.5px] text-slate-400">14d Streak</div>
                 </div>
               </div>
 
@@ -6397,22 +6399,22 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
               <div>
                 <div className="flex items-center gap-3 mb-2.5">
                   <span className="w-10 h-10 rounded-[13px_5px_13px_5px] bg-slate-950 text-amber-300 inline-flex items-center justify-center shadow-sm">
-                    <Radio size={17} />
+                    <Trophy size={17} />
                   </span>
                   <div>
                     <div className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-slate-400">
-                      Market Open Audio
+                      Competitions &amp; XP
                     </div>
                     <h3 className="text-[18px] font-bold tracking-tight text-slate-950 leading-tight">
-                      Go live at market open
+                      Compete &amp; climb the leaderboard
                     </h3>
                   </div>
                 </div>
                 <p className="text-[13px] text-slate-600 leading-relaxed mb-4">
-                  Drop into live audio rooms at London or NY open. Listen in, raise your hand, or host clean post-session recaps without leaving your journal.
+                  Enter rule-based trading competitions, earn Discipline XP streaks, unlock badges, and track your rank against verified traders.
                 </p>
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11.5px]">
-                  <span className="font-medium text-slate-500">Live audio &amp; session breakdowns</span>
+                  <span className="font-medium text-slate-500">XP rewards &amp; verified rankings</span>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold text-[11px]">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                     Hannah M.
