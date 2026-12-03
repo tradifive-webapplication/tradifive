@@ -1763,9 +1763,23 @@ export default function Settings() {
             banner_url: profile.bannerUrl
          };
          
-         const { error } = await supabase.from('profiles').update(updatePayload).eq('id', user.id);
-         
+         const { data: updatedRows, error } = await supabase
+            .from('profiles')
+            .update(updatePayload)
+            .eq('id', user.id)
+            .select('id');
+
          if (error) throw error;
+         if (!updatedRows || updatedRows.length === 0) {
+            const { data: upsertedRows, error: upsertErr } = await supabase
+               .from('profiles')
+               .upsert({ id: user.id, email: user.email, ...updatePayload }, { onConflict: 'id' })
+               .select('id');
+            if (upsertErr) throw upsertErr;
+            if (!upsertedRows || upsertedRows.length === 0) {
+               throw new Error('Profile update matched 0 rows. Please ensure database RLS policies are applied.');
+            }
+         }
          
          try {
             // Save privacy settings locally

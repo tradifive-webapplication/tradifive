@@ -544,8 +544,15 @@ export default function Profile() {
         fetchPostsData(0);
       }
     };
+    const handleProfileUpdate = () => {
+      fetchCoreProfile();
+    };
     window.addEventListener("tradifive:post_action_sync", handlePostSync);
-    return () => window.removeEventListener("tradifive:post_action_sync", handlePostSync);
+    window.addEventListener("tradifive_profile_update", handleProfileUpdate);
+    return () => {
+      window.removeEventListener("tradifive:post_action_sync", handlePostSync);
+      window.removeEventListener("tradifive_profile_update", handleProfileUpdate);
+    };
   }, []);
 
   const fetchCoreProfile = async () => {
