@@ -317,8 +317,8 @@ export const OnboardingModal = ({ onComplete, userId }: OnboardingModalProps) =>
           <button
             type="button"
             onClick={() => {
-              handleComplete();
               navigate(step.route);
+              setTimeout(updateTargetRect, 120);
             }}
             className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-900 dark:text-white hover:underline cursor-pointer"
           >

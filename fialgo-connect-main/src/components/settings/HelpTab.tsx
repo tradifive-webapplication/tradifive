@@ -670,6 +670,31 @@ export default function HelpTab() {
             </div>
           </div>
 
+          {/* Interactive App Tour Banner */}
+          <div className={`${SETTINGS_CARD} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
+            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-neutral-200 flex items-center justify-center shrink-0">
+                <LayoutGrid size={17} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-[14px] font-bold text-slate-900 dark:text-white">
+                  Interactive App Onboarding Tour
+                </h3>
+                <p className="text-[12px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                  Missed the walkthrough? Preview every feature in the sidebar step by step.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event("tradifive:open-tour"))}
+              className={`${PRIMARY_PILL_BTN} shrink-0`}
+            >
+              <span>Preview App Tour</span>
+              <ChevronRight size={14} />
+            </button>
+          </div>
+
           {/* Card Grid: 3 Consistent Support Contact Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Card A: Open a Ticket */}
