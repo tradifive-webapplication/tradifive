@@ -2855,22 +2855,6 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
                           </span>
 
-                          {isCreator && (
-
-                            <div className="px-1 py-0.5 rounded border shrink-0 flex items-center bg-purple-100 dark:bg-purple-500/20 border-purple-200 dark:border-purple-500/30">
-
-                              <Crown size={8} className="text-purple-600 dark:text-purple-400 mr-0.5" />
-
-                              <span className="text-[8px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-
-                                Creator
-
-                              </span>
-
-                            </div>
-
-                          )}
-
                         </div>
 
                         <div className="relative h-[16px] w-full overflow-hidden mt-0.5 select-none">
@@ -3011,22 +2995,6 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
                           {getCleanedFullName(displayName || "Trader")}
 
                         </span>
-
-                        {isCreator && (
-
-                          <div className="px-1.5 py-0.5 rounded-md border shrink-0 flex items-center bg-purple-100 dark:bg-purple-500/20 border-purple-200 dark:border-purple-500/30">
-
-                            <Crown size={9} className="text-purple-600 dark:text-purple-400 mr-1" />
-
-                            <span className="text-[9px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-
-                              Creator
-
-                            </span>
-
-                          </div>
-
-                        )}
 
                       </div>
 
