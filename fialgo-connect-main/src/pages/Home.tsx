@@ -1122,8 +1122,16 @@ export default function Home() {
     const feedCardsList = useMemo(() => {
         if (feeds.length === 0) {
             return (
-                <div className="p-8 rounded-[22px] text-center border-2 border-dashed border-slate-200 dark:border-white/5 text-slate-400 dark:text-slate-400 font-bold text-[14px]">
-                    No social feeds available. Make a new post to get started!
+                <div className="py-14 px-6 flex flex-col items-center justify-center text-center select-none">
+                    <div className="w-11 h-11 rounded-full bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center text-slate-400 dark:text-zinc-500 mb-3">
+                        <MessageSquare size={20} strokeWidth={1.75} />
+                    </div>
+                    <p className="text-[15px] font-semibold text-slate-800 dark:text-zinc-100">
+                        No posts yet
+                    </p>
+                    <p className="text-[13px] text-slate-500 dark:text-zinc-400 mt-1 max-w-[260px] leading-relaxed">
+                        Share a trade setup, lesson, or market note above to start the conversation.
+                    </p>
                 </div>
             );
         }
