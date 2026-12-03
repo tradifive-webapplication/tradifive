@@ -1757,6 +1757,7 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
                     <Tooltip delayDuration={0} key={pillar.id}>
                       <TooltipTrigger asChild>
                         <div
+                          data-tour={`pillar-${pillar.id}`}
                           onClick={() => {
                             if (isLocked) {
                               playSound('tab');
