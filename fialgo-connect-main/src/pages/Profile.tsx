@@ -45,6 +45,7 @@ import {
 
 import { createPortal } from "react-dom";
 import DashboardLayout from "@/components/DashboardLayout";
+import VerifiedBadge, { isEliteOrVerified } from "@/components/VerifiedBadge";
 import defaultAvatar from "@/assets/default-avatar.svg";
 import {
   CheckCircle2, MapPin, Calendar, MoreHorizontal, X,
@@ -1447,8 +1448,9 @@ export default function Profile() {
                   {/* Identity & Metadata (Clean Twitter/X Layout) */}
                   <div className="mt-3 text-left">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h1 className="text-[20px] sm:text-[22px] font-bold text-slate-900 dark:text-white leading-tight tracking-tight">
-                        {profile?.display_name || "Guest Trader"}
+                      <h1 className="text-[20px] sm:text-[22px] font-bold text-slate-900 dark:text-white leading-tight tracking-tight inline-flex items-center gap-1.5">
+                        <span>{profile?.display_name || "Guest Trader"}</span>
+                        {isEliteOrVerified(profile) && <VerifiedBadge size={18} />}
                       </h1>
                       {gamState.level > 1 && (
                         <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.07] text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-white/10 shrink-0 tabular-nums">

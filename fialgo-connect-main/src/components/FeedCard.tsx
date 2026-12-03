@@ -11,6 +11,7 @@ import { supabase } from "@/lib/supabase";
 import ReactMarkdown from "react-markdown";
 import { UserHoverCard } from "@/components/UserHoverCard";
 import PostActionBar from "@/components/PostActionBar";
+import VerifiedBadge, { isEliteOrVerified } from "@/components/VerifiedBadge";
 
 import {
   Chat as IconlyChat,
@@ -694,8 +695,9 @@ function FeedCard({
                                 onToggleFollow={onToggleFollow}
                             >
                                 <Link to={`/user/${targetProfileParam}`} className="hover:opacity-85 transition-opacity group/feedcard flex items-baseline gap-1.5 min-w-0">
-                                    <p className="text-[14.5px] font-semibold text-slate-900 dark:text-white leading-tight truncate group-hover/feedcard:text-blue-600 dark:group-hover/feedcard:text-blue-400 transition-colors">
-                                        {authorName}
+                                    <p className="text-[14.5px] font-semibold text-slate-900 dark:text-white leading-tight truncate group-hover/feedcard:text-blue-600 dark:group-hover/feedcard:text-blue-400 transition-colors inline-flex items-center gap-1">
+                                        <span className="truncate">{authorName}</span>
+                                        {isEliteOrVerified(feed.profiles) && <VerifiedBadge size={14} />}
                                     </p>
                                     {feed.profiles?.username && (
                                         <span className="text-[13px] text-slate-400 dark:text-zinc-500 font-normal truncate hidden sm:inline">

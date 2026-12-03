@@ -43,6 +43,7 @@ import { toast } from "sonner";
 import { calculateTradingMetrics } from "@/utils/tradeMetrics";
 import { FollowListModal } from "@/components/FollowListModal";
 import { CommentModal } from "@/components/CommentModal";
+import VerifiedBadge, { isEliteOrVerified } from "@/components/VerifiedBadge";
 import ShareProfileModal from "@/components/ShareProfileModal";
 import { ProfileSocialIcons } from "@/components/ProfileSocialIcons";
 import { ProfileTradesLedger } from "@/components/profile/ProfileTradesLedger";
@@ -267,7 +268,7 @@ export default function UserProfilePublic() {
       const isParamUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawParam) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanUsername);
 
       const PUBLIC_PROFILE_COLS =
-        'id, username, display_name, full_name, avatar_url, banner_url, cover_url, bio, location, preferred_market, trading_style, is_pro, is_verified, streak_days, win_rate, total_trades, roi_all_time, avg_rr, xp_level, xp_total, show_portfolio, show_roi, show_streak, show_trades, show_winrate, created_at';
+        'id, username, display_name, full_name, avatar_url, banner_url, cover_url, bio, location, preferred_market, trading_style, is_pro, is_verified, subscription_status, plan_type, streak_days, win_rate, total_trades, roi_all_time, avg_rr, xp_level, xp_total, show_portfolio, show_roi, show_streak, show_trades, show_winrate, created_at';
 
       let profileData: any = null;
 
@@ -1348,11 +1349,14 @@ export default function UserProfilePublic() {
                 {/* Profile Identity & Info (Clean Twitter/X Layout) */}
                 <div className="mt-3 text-left">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h1 className="text-[20px] sm:text-[22px] font-bold text-slate-900 dark:text-white leading-tight tracking-tight">
+                    <h1 className="text-[20px] sm:text-[22px] font-bold text-slate-900 dark:text-white leading-tight tracking-tight inline-flex items-center gap-1.5">
                       {loading ? (
                         <div className="h-7 w-44 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
                       ) : (
-                        profile?.display_name || profile?.full_name || (!isUUID(username || '') ? username : "Anonymous Trader")
+                        <>
+                          <span>{profile?.display_name || profile?.full_name || (!isUUID(username || '') ? username : "Anonymous Trader")}</span>
+                          {isEliteOrVerified(profile) && <VerifiedBadge size={18} />}
+                        </>
                       )}
                     </h1>
                     {levelVal > 1 && (
