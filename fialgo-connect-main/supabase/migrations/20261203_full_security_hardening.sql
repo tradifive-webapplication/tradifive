@@ -477,7 +477,22 @@ DO $$
 BEGIN
   IF to_regclass('public.system_settings') IS NOT NULL THEN
     ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
-    REVOKE ALL ON public.system_settings FROM anon;
+    REVOKE ALL ON public.system_settings FROM anon, authenticated;
+    GRANT SELECT ON public.system_settings TO anon, authenticated;
+    GRANT INSERT, UPDATE, DELETE ON public.system_settings TO authenticated;
+
+    DROP POLICY IF EXISTS "Public read system_settings" ON public.system_settings;
+    DROP POLICY IF EXISTS "Admins manage system_settings" ON public.system_settings;
+
+    CREATE POLICY "Public read system_settings"
+      ON public.system_settings FOR SELECT TO anon, authenticated
+      USING (true);
+
+    CREATE POLICY "Admins manage system_settings"
+      ON public.system_settings FOR ALL TO authenticated
+      USING (public.is_admin())
+      WITH CHECK (public.is_admin());
+
     DROP TRIGGER IF EXISTS trg_protect_system_settings_admin_keys ON public.system_settings;
     CREATE TRIGGER trg_protect_system_settings_admin_keys
       BEFORE INSERT OR UPDATE OR DELETE ON public.system_settings
