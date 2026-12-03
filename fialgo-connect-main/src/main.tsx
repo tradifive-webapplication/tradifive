@@ -3,13 +3,14 @@ import App from "./App.tsx";
 import "./index.css";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 
-// Sync light/dark class before first render to prevent white/dark flash on initial loader
+// Sync light/dark class before first render (default to light/white theme for new users)
 try {
   const savedTheme = localStorage.getItem("theme");
-  if (savedTheme === "light") {
-    document.documentElement.classList.remove("dark");
-  } else if (savedTheme === "dark") {
+  if (savedTheme === "dark") {
     document.documentElement.classList.add("dark");
+  } else {
+    document.documentElement.classList.remove("dark");
+    if (!savedTheme) localStorage.setItem("theme", "light");
   }
 } catch {
   // Ignore storage access errors
