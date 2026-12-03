@@ -317,9 +317,29 @@ BEGIN
       USING (auth.uid()::text = user_id::text OR public.is_admin());
   END IF;
 
+  IF to_regclass('public.support_tickets') IS NOT NULL THEN
+    ALTER TABLE public.support_tickets ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON public.support_tickets FROM anon;
+    GRANT SELECT, INSERT, UPDATE ON public.support_tickets TO authenticated;
+    DROP POLICY IF EXISTS "Users and admins read support tickets" ON public.support_tickets;
+    DROP POLICY IF EXISTS "Users create own support tickets" ON public.support_tickets;
+    DROP POLICY IF EXISTS "Users and admins update support tickets" ON public.support_tickets;
+    CREATE POLICY "Users and admins read support tickets"
+      ON public.support_tickets FOR SELECT TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin());
+    CREATE POLICY "Users create own support tickets"
+      ON public.support_tickets FOR INSERT TO authenticated
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+    CREATE POLICY "Users and admins update support tickets"
+      ON public.support_tickets FOR UPDATE TO authenticated
+      USING (auth.uid()::text = user_id::text OR public.is_admin())
+      WITH CHECK (auth.uid()::text = user_id::text OR public.is_admin());
+  END IF;
+
   IF to_regclass('public.ticket_replies') IS NOT NULL AND to_regclass('public.support_tickets') IS NOT NULL THEN
     ALTER TABLE public.ticket_replies ENABLE ROW LEVEL SECURITY;
     REVOKE ALL ON public.ticket_replies FROM anon;
+    GRANT SELECT, INSERT ON public.ticket_replies TO authenticated;
     DROP POLICY IF EXISTS "Ticket participants and admins read replies" ON public.ticket_replies;
     DROP POLICY IF EXISTS "Ticket participants and admins insert replies" ON public.ticket_replies;
     CREATE POLICY "Ticket participants and admins read replies"

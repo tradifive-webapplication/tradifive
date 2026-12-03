@@ -488,7 +488,8 @@ export default function FloatingHelpButton() {
         .single();
 
       if (ticketErr || !newTicket) {
-        setSendError("Could not start a support ticket. Please try again.");
+        console.warn("Support ticket error:", ticketErr);
+        setSendError(ticketErr?.message ? `Could not start support ticket: ${ticketErr.message}` : "Could not start a support ticket. Please try again.");
         setIsSending(false);
         return;
       }
