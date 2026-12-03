@@ -1759,57 +1759,61 @@ export default function Settings() {
          
          if (error) throw error;
          
-         // Save privacy settings locally
-         const updatedPrivacySettings = { ...privacySettings, is_private: privacySettings.is_private };
-         localStorage.setItem(`tradifive_privacy_${user.id}`, JSON.stringify(updatedPrivacySettings));
-         const effectiveUsername = profile.username || profile.name || user.id;
-         localStorage.setItem(`tradifive_privacy_user_${effectiveUsername.toLowerCase()}`, JSON.stringify(updatedPrivacySettings));
-         localStorage.setItem("tradifive_cached_account_type", privacySettings.account_type || 'personal');
-         window.dispatchEvent(new Event("storage"));
-         
-         // Save social links locally so Profile & Public Profile display them immediately
-         const socialLinksPayload = {
-            website: profile.website || '',
-            instagram: profile.instagram || '',
-            youtube: profile.youtube || '',
-            discord: (profile as any).discord || '',
-            tradingview: (profile as any).tradingview || '',
-            twitter: profile.twitter || '',
-         };
-         localStorage.setItem(`tradifive_social_links_${user.id}`, JSON.stringify(socialLinksPayload));
-         localStorage.setItem(`tradifive_social_links_user_${effectiveUsername.toLowerCase()}`, JSON.stringify(socialLinksPayload));
+         try {
+            // Save privacy settings locally
+            const updatedPrivacySettings = { ...privacySettings, is_private: privacySettings.is_private };
+            localStorage.setItem(`tradifive_privacy_${user.id}`, JSON.stringify(updatedPrivacySettings));
+            const effectiveUsername = profile.username || profile.name || user.id;
+            localStorage.setItem(`tradifive_privacy_user_${effectiveUsername.toLowerCase()}`, JSON.stringify(updatedPrivacySettings));
+            localStorage.setItem("tradifive_cached_account_type", privacySettings.account_type || 'personal');
+            window.dispatchEvent(new Event("storage"));
 
-         const updatedCache = {
-            id: user.id,
-            first_name: profile.firstName,
-            last_name: profile.lastName,
-            display_name: profile.display_name !== undefined ? profile.display_name : (profile.name || `${profile.firstName} ${profile.lastName}`.trim()),
-            username: effectiveUsername,
-            avatar_url: profile.avatarUrl,
-            banner_url: profile.bannerUrl,
-            bio: profile.bio,
-            website: profile.website || '',
-            instagram_id: profile.instagram || '',
-            youtube_url: profile.youtube || '',
-            discord: (profile as any).discord || '',
-            tradingview: (profile as any).tradingview || '',
-            twitter_url: profile.twitter || '',
-            location: profile.city,
-            country: profile.country,
-            country_emoji: profile.countryEmoji
-         };
-         
-         localStorage.setItem('prof_cache_data', JSON.stringify(updatedCache));
-         localStorage.setItem(`tradifive_mock_profile_${effectiveUsername.toLowerCase()}`, JSON.stringify(updatedCache));
-         
-         // Update tradifive cache keys for sidebar
-         localStorage.setItem("tradifive_cached_display_name", profile.display_name !== undefined ? profile.display_name : (profile.name || `${profile.firstName} ${profile.lastName}`.trim()));
-         localStorage.setItem("tradifive_cached_username", effectiveUsername);
-         localStorage.setItem("tradifive_cached_avatar_url", profile.avatarUrl);
-         if (profile.bannerUrl) {
-            localStorage.setItem("tradifive_cached_banner_url", profile.bannerUrl);
-         } else {
-            localStorage.removeItem("tradifive_cached_banner_url");
+            // Save social links locally so Profile & Public Profile display them immediately
+            const socialLinksPayload = {
+               website: profile.website || '',
+               instagram: profile.instagram || '',
+               youtube: profile.youtube || '',
+               discord: (profile as any).discord || '',
+               tradingview: (profile as any).tradingview || '',
+               twitter: profile.twitter || '',
+            };
+            localStorage.setItem(`tradifive_social_links_${user.id}`, JSON.stringify(socialLinksPayload));
+            localStorage.setItem(`tradifive_social_links_user_${effectiveUsername.toLowerCase()}`, JSON.stringify(socialLinksPayload));
+
+            const updatedCache = {
+               id: user.id,
+               first_name: profile.firstName,
+               last_name: profile.lastName,
+               display_name: profile.display_name !== undefined ? profile.display_name : (profile.name || `${profile.firstName} ${profile.lastName}`.trim()),
+               username: effectiveUsername,
+               avatar_url: profile.avatarUrl,
+               banner_url: profile.bannerUrl,
+               bio: profile.bio,
+               website: profile.website || '',
+               instagram_id: profile.instagram || '',
+               youtube_url: profile.youtube || '',
+               discord: (profile as any).discord || '',
+               tradingview: (profile as any).tradingview || '',
+               twitter_url: profile.twitter || '',
+               location: profile.city,
+               country: profile.country,
+               country_emoji: profile.countryEmoji
+            };
+
+            localStorage.setItem('prof_cache_data', JSON.stringify(updatedCache));
+            localStorage.setItem(`tradifive_mock_profile_${effectiveUsername.toLowerCase()}`, JSON.stringify(updatedCache));
+
+            // Update tradifive cache keys for sidebar
+            localStorage.setItem("tradifive_cached_display_name", profile.display_name !== undefined ? profile.display_name : (profile.name || `${profile.firstName} ${profile.lastName}`.trim()));
+            localStorage.setItem("tradifive_cached_username", effectiveUsername);
+            localStorage.setItem("tradifive_cached_avatar_url", profile.avatarUrl);
+            if (profile.bannerUrl) {
+               localStorage.setItem("tradifive_cached_banner_url", profile.bannerUrl);
+            } else {
+               localStorage.removeItem("tradifive_cached_banner_url");
+            }
+         } catch (storageErr) {
+            console.warn("Local profile cache skipped (storage quota):", storageErr);
          }
          
          // Dispatch update event
@@ -2124,6 +2128,38 @@ export default function Settings() {
    const displayName = `${profile.firstName} ${profile.lastName}`.trim() || profile.name || "username";
 
    const tabTitles = TAB_TITLES;
+
+   const uploadProfileImage = async (file: File, kind: 'avatar' | 'banner'): Promise<string> => {
+      const maxW = kind === 'avatar' ? 512 : 1600;
+      const maxH = kind === 'avatar' ? 512 : 900;
+      const quality = kind === 'avatar' ? 0.9 : 0.86;
+      const dataUrl = await resizeImageFile(file, maxW, maxH, quality);
+
+      try {
+         const { data: { user } } = await supabase.auth.getUser();
+         if (user?.id) {
+            const resp = await fetch(dataUrl);
+            const blob = await resp.blob();
+            const ext = blob.type === 'image/png' ? 'png' : 'jpg';
+            const path = `${user.id}/${kind}-${Date.now()}.${ext}`;
+            const { error: uploadErr } = await supabase.storage
+               .from('avatars')
+               .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
+
+            if (!uploadErr) {
+               const { data: pub } = supabase.storage.from('avatars').getPublicUrl(path);
+               if (pub?.publicUrl) return pub.publicUrl;
+            } else {
+               console.warn(`Storage upload fallback for ${kind}:`, uploadErr.message);
+            }
+         }
+      } catch (storageErr) {
+         console.warn(`Storage upload error for ${kind}, using compressed data URL:`, storageErr);
+      }
+
+      // Compact fallback if storage bucket upload isn't permitted
+      return await resizeImageFile(file, kind === 'avatar' ? 320 : 960, kind === 'avatar' ? 320 : 540, 0.78);
+   };
 
    const resizeImageFile = (file: File, maxWidth: number, maxHeight: number, quality: number = 0.95): Promise<string> => {
       return new Promise((resolve, reject) => {
@@ -2770,23 +2806,29 @@ export default function Settings() {
                            {/* Hidden inputs triggers */}
                            <input type="file" ref={avatarUploadRef} accept="image/*" className="hidden" onChange={async (e) => {
                               const file = e.target.files?.[0];
+                              e.target.value = "";
                               if (file) {
                                  try {
-                                    const base64 = await resizeImageFile(file, 768, 768, 0.94);
-                                    setProfile((p: any) => ({...p, avatarUrl: base64}));
+                                    const uploadedUrl = await uploadProfileImage(file, 'avatar');
+                                    setProfile((p: any) => ({...p, avatarUrl: uploadedUrl}));
+                                    toast.success("Profile photo updated — click Save to apply.");
                                  } catch (err) {
-                                    console.error("Failed to resize avatar", err);
+                                    console.error("Failed to upload avatar", err);
+                                    toast.error("Could not process profile photo. Please try another image.");
                                  }
                               }
                            }} />
                            <input type="file" ref={bannerUploadRef} accept="image/*" className="hidden" onChange={async (e) => {
                               const file = e.target.files?.[0];
+                              e.target.value = "";
                               if (file) {
                                  try {
-                                    const base64 = await resizeImageFile(file, 2560, 1600, 0.95);
-                                    setProfile((p: any) => ({...p, bannerUrl: base64}));
+                                    const uploadedUrl = await uploadProfileImage(file, 'banner');
+                                    setProfile((p: any) => ({...p, bannerUrl: uploadedUrl}));
+                                    toast.success("Banner image updated — click Save to apply.");
                                  } catch (err) {
-                                    console.error("Failed to resize banner", err);
+                                    console.error("Failed to upload banner", err);
+                                    toast.error("Could not process banner image. Please try another image.");
                                  }
                               }
                            }} />

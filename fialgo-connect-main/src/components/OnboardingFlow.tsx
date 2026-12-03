@@ -162,7 +162,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
         }
       }
 
-      const finalUsername = handle || `trader_${user.id.slice(0, 6)}`;
+      const derivedHandle =
+        handle.trim() ||
+        name.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15) ||
+        user.email?.split('@')[0]?.toLowerCase().replace(/[^a-z0-9_]/g, '') ||
+        `trader_${user.id.slice(0, 6)}`;
+      const finalUsername = derivedHandle.length >= 3 ? derivedHandle : `${derivedHandle}_${user.id.slice(0, 4)}`;
       const finalName = name.trim() || user.email?.split('@')[0] || "Trader";
 
       // Combine style and edge tags into comma-separated list for profile badges
@@ -188,6 +193,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
 
       if (updateError) {
         console.warn("Profile update note:", updateError);
+        if (updateError.code === '23505') {
+          toast.error("This handle is already taken. Please pick another one.");
+          setIsSaving(false);
+          return;
+        }
       }
 
       if (!updatedRow) {
@@ -196,6 +206,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
           .upsert({ id: user.id, ...profilePayload }, { onConflict: 'id' });
         if (insertError) {
           console.warn("Profile upsert note:", insertError);
+          if (insertError.code === '23505') {
+            toast.error("This handle is already taken. Please pick another one.");
+            setIsSaving(false);
+            return;
+          }
         }
       }
 

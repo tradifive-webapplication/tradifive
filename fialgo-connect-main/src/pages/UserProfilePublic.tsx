@@ -741,12 +741,11 @@ export default function UserProfilePublic() {
             } catch (e) { }
           }
         } else {
-          // Fallback level for other public profiles
-          const seed = (cleanUsername || username || '').length;
-          const userLevel = 10 + (seed % 15);
-          setLevelVal(userLevel);
-          setXpVal(Math.floor(500 * Math.pow(userLevel, 1.1) * 0.4));
-          setXpRequiredVal(Math.floor(500 * Math.pow(userLevel, 1.2)));
+          // Use actual persisted level from profile (default 1, never fabricate random level)
+          const actualLevel = Number(profileData?.xp_level) || 1;
+          setLevelVal(actualLevel);
+          setXpVal(Number(profileData?.xp_total) || 0);
+          setXpRequiredVal(Math.floor(500 * Math.pow(actualLevel, 1.2)));
         }
       }
 

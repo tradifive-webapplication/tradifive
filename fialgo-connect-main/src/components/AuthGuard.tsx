@@ -217,7 +217,15 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
                 }
               } else {
                 if (existingProfile.has_chosen_username !== true && user.user_metadata?.onboarding_completed === true) {
-                  supabase.from('profiles').update({ has_chosen_username: true }).eq('id', user.id).then(() => {});
+                  const metaPatch: Record<string, any> = { has_chosen_username: true };
+                  if (user.user_metadata?.username) {
+                    metaPatch.username = user.user_metadata.username;
+                  }
+                  if (user.user_metadata?.display_name || user.user_metadata?.full_name) {
+                    metaPatch.display_name = user.user_metadata.display_name || user.user_metadata.full_name;
+                    metaPatch.full_name = user.user_metadata.full_name || user.user_metadata.display_name;
+                  }
+                  supabase.from('profiles').update(metaPatch).eq('id', user.id).then(() => {});
                 }
                 localStorage.setItem(AUTH_VERIFIED_UID_KEY, user.id);
               }
