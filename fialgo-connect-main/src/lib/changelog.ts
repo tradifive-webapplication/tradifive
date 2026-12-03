@@ -18,6 +18,25 @@ export const SEEN_CHANGELOG_KEY = "tradifive_seen_changelog_id";
 
 export const DEFAULT_CHANGELOG_RELEASES: ChangelogEntry[] = [
   {
+    id: "v2.5.0-mt5-sync-tour-2fa",
+    version: "v2.5",
+    title: "Live MT5 Sync, Multi-Account Switcher, 7 Languages & App Tour",
+    summary:
+      "Major upgrade across live broker syncing, Dashboard analytics, multi-language support, interactive onboarding, and account security for all traders.",
+    date: "2026-12-03",
+    category: "feature",
+    highlights: [
+      "Fixed automatic MT5 trade & cashflow sync plus a one-click Sync button directly on the Dashboard",
+      "Corner MT5 Account Switcher for Elite traders managing up to 3 live MT5 accounts",
+      "Tighter Cumulative P&L Y-axis scaling and cleaner empty feed & profile layouts",
+      "First-time Interactive App Tour on desktop (replay anytime in Settings → App Tour)",
+      "Full 7-language UI & AI Coach support (Hindi, Kannada, Marathi, Telugu, Spanish, Chinese, French)",
+      "Authenticator 2FA verification enforced on sign-in, green Verified Badge for Elite accounts, and working Support Desk & feed media uploads",
+    ],
+    linkLabel: "Open Dashboard",
+    linkTo: "/dashboard",
+  },
+  {
     id: "v2.4.0-changelog-whats-new",
     version: "v2.4",
     title: "Public Changelog & In-App What's New Feed",
