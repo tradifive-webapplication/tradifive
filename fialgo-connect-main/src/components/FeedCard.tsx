@@ -11,6 +11,7 @@ import { supabase } from "@/lib/supabase";
 import ReactMarkdown from "react-markdown";
 import { UserHoverCard } from "@/components/UserHoverCard";
 import PostActionBar from "@/components/PostActionBar";
+import PollCard from "@/components/PollCard";
 import VerifiedBadge, { isEliteOrVerified } from "@/components/VerifiedBadge";
 
 import {
@@ -202,6 +203,9 @@ function FeedCard({
         parsedBody = parsedBody.replace(/^###\s+.+(?:\n|$)/, "");
     }
     parsedBody = parsedBody.trim();
+    if (parsedHeading && parsedBody && parsedHeading.toLowerCase() === parsedBody.toLowerCase()) {
+        parsedBody = "";
+    }
 
     // Filter out tags already typed inline in parsedBody so they don't appear twice
     const inlineTagsLower = new Set(
@@ -618,44 +622,13 @@ function FeedCard({
         return storedOverride !== undefined ? storedOverride : comments;
     });
 
-    // Vote state
-    const votedOptionKey = `tradifive_voted_poll_${feed.id}`;
-    const [votedOption, setVotedOption] = useState<number | null>(() => {
-        const val = localStorage.getItem(votedOptionKey);
-        return val !== null ? Number(val) : null;
-    });
-
-    // Parse poll details if applicable
-    let pollData: { options: string[]; votes: number[] } | null = null;
+    // Parse signal details if applicable
     let signalData: { action: string; asset: string; entry: string; tp: string; sl: string } | null = null;
-    if (feed.post_type === "poll" && feed.media_url) {
-        try {
-            pollData = JSON.parse(feed.media_url);
-        } catch (e) { }
-    } else if (feed.post_type === "signal" && feed.media_url) {
+    if (feed.post_type === "signal" && feed.media_url) {
         try {
             signalData = JSON.parse(feed.media_url);
         } catch (e) { }
     }
-
-    const handleVoteOption = (e: React.MouseEvent, index: number) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!pollData || votedOption !== null || feed.user_id === currentUserId) return;
-        const updatedVotes = [...pollData.votes];
-        updatedVotes[index]++;
-        const updatedPoll = { ...pollData, votes: updatedVotes };
-
-        localStorage.setItem(votedOptionKey, String(index));
-        setVotedOption(index);
-
-        if (onVote) {
-            onVote(feed.id, JSON.stringify(updatedPoll));
-        }
-    };
-
-    const totalPollVotes = pollData ? pollData.votes.reduce((a, b) => a + b, 0) : 0;
-    const hasVotedOrOwns = votedOption !== null || feed.user_id === currentUserId;
 
     return (
         <div ref={cardRef} className="px-4 py-3.5 sm:px-5 sm:py-4 bg-white dark:bg-transparent border-b border-slate-200/85 dark:border-white/[0.09] hover:bg-slate-50/45 dark:hover:bg-white/[0.015] transition-colors">
@@ -1123,49 +1096,14 @@ function FeedCard({
                     )}
                 </div>
             )}
-            {pollData && (
-                <div className="mb-4 mt-2 space-y-2">
-                    {pollData.options.map((opt, idx) => {
-                        const votes = pollData!.votes[idx] || 0;
-                        const percentage = totalPollVotes > 0 ? Math.round((votes / totalPollVotes) * 100) : 0;
-                        const isWinner = totalPollVotes > 0 && percentage === Math.max(...pollData!.options.map((_, i) => totalPollVotes > 0 ? Math.round(((pollData!.votes[i] || 0) / totalPollVotes) * 100) : 0));
-
-                        return hasVotedOrOwns ? (
-                            <div key={idx} className={`relative w-full p-4 rounded-2xl border transition-all duration-300 overflow-hidden select-none flex items-center justify-between group ${votedOption === idx ? 'border-blue-500/30 bg-blue-500/5' : 'border-slate-200/60 dark:border-white/5 bg-slate-50/50 dark:bg-white/[0.02]'}`}>
-                                <div
-                                    className={`absolute left-0 top-0 bottom-0 transition-all duration-1000 ease-out ${votedOption === idx ? 'bg-blue-500/10 dark:bg-blue-500/15' : 'bg-slate-200/50 dark:bg-white/5'}`}
-                                    style={{ width: `${percentage}%` }}
-                                />
-                                <span className={`relative z-10 flex items-center gap-3 font-bold text-[14px] ${votedOption === idx ? 'text-blue-600 dark:text-blue-400' : 'text-slate-900 dark:text-white'}`}>
-                                    {opt}
-                                    {votedOption === idx && (
-                                        <CheckCircle2 size={16} className="text-blue-500" />
-                                    )}
-                                </span>
-                                <div className="relative z-10 flex items-center gap-2">
-                                    <span className={`font-bold text-[13px] ${isWinner ? 'text-slate-900 dark:text-white' : 'text-slate-500'}`}>
-                                        {percentage}%
-                                    </span>
-                                </div>
-                            </div>
-                        ) : (
-                            <button
-                                key={idx}
-                                onClick={(e) => handleVoteOption(e, idx)}
-                                className="w-full text-left p-4 rounded-2xl border border-slate-200/60 dark:border-white/5 hover:border-blue-500/50 hover:bg-blue-50/50 dark:hover:bg-blue-500/5 transition-all flex items-center justify-between group cursor-pointer"
-                            >
-                                <span className="font-bold text-[14px] text-slate-800 dark:text-slate-200 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                                    {opt}
-                                </span>
-                                <div className="w-4 h-4 rounded-full border-2 border-slate-300 dark:border-slate-600 group-hover:border-blue-500 transition-colors" />
-                            </button>
-                        );
-                    })}
-                    <div className="text-[11px] font-semibold text-slate-500 px-1 pt-2 flex items-center justify-between">
-                        <span>{totalPollVotes} vote{totalPollVotes !== 1 ? 's' : ''} • Final results</span>
-                        {feed.user_id === currentUserId && <span className="text-blue-500 bg-blue-500/10 px-2 py-0.5 rounded-full">Your Poll</span>}
-                    </div>
-                </div>
+            {feed.post_type === "poll" && feed.media_url && (
+                <PollCard
+                    postId={feed.id}
+                    mediaUrl={feed.media_url}
+                    authorId={feed.user_id}
+                    currentUserId={currentUserId}
+                    onVotePersisted={onVote}
+                />
             )}
 
 

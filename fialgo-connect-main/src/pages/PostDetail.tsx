@@ -21,6 +21,7 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import PostActionBar from "@/components/PostActionBar";
+import PollCard from "@/components/PollCard";
 import {
   Heart as IconlyHeart,
   Chat as IconlyChat,
@@ -341,6 +342,9 @@ export default function PostDetail() {
     parsedContent = parsedContent.replace(/^###\s+.+(?:\n|$)/, "");
   }
   parsedContent = parsedContent.trim();
+  if (parsedHeadingVal && parsedContent && parsedHeadingVal.toLowerCase() === parsedContent.toLowerCase()) {
+    parsedContent = "";
+  }
 
   const postTags: string[] = Array.isArray(post?.tags) ? post.tags : [];
   const inlineTagsLower = new Set(
@@ -366,14 +370,9 @@ export default function PostDetail() {
         ? post?.media_url
         : null;
 
-  let pollData: { options: string[]; votes: number[] } | null = null;
   let signalData: { action: string; asset: string; entry: string; tp: string; sl: string } | null =
     null;
-  if (post?.post_type === "poll" && post?.media_url) {
-    try {
-      pollData = JSON.parse(post.media_url);
-    } catch {}
-  } else if (post?.post_type === "signal" && post?.media_url) {
+  if (post?.post_type === "signal" && post?.media_url) {
     try {
       signalData = JSON.parse(post.media_url);
     } catch {}
@@ -956,33 +955,17 @@ export default function PostDetail() {
                         </div>
                       )}
 
-                      {/* Poll Preview */}
-                      {pollData && (
-                        <div className="mt-3 space-y-2">
-                          {pollData.options.map((opt, idx) => {
-                            const total = pollData!.votes.reduce((a, b) => a + b, 0);
-                            const pct =
-                              total > 0 ? Math.round(((pollData!.votes[idx] || 0) / total) * 100) : 0;
-                            return (
-                              <div
-                                key={idx}
-                                className="relative p-3 rounded-xl border border-slate-200/70 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] flex items-center justify-between overflow-hidden"
-                              >
-                                <div
-                                  className="absolute inset-y-0 left-0 bg-blue-500/10"
-                                  style={{ width: `${pct}%` }}
-                                />
-                                <span className="relative z-10 text-[13.5px] font-semibold flex items-center gap-2">
-                                  <CheckCircle2 size={14} className="text-slate-400" />
-                                  {opt}
-                                </span>
-                                <span className="relative z-10 text-[12.5px] font-bold text-slate-500">
-                                  {pct}%
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
+                      {/* Interactive Poll */}
+                      {post?.post_type === "poll" && post?.media_url && (
+                        <PollCard
+                          postId={post.id}
+                          mediaUrl={post.media_url}
+                          authorId={authorId}
+                          currentUserId={currentUserId}
+                          onVotePersisted={(_id, nextMediaUrl) =>
+                            setPost((prev: any) => (prev ? { ...prev, media_url: nextMediaUrl } : prev))
+                          }
+                        />
                       )}
 
                       {/* Redesigned Real-time Action Bar */}

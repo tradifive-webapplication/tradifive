@@ -52,90 +52,6 @@ import { ProfileTradesLedger } from "@/components/profile/ProfileTradesLedger";
 // Placeholder display names to filter out from suggestions
 const PLACEHOLDER_NAMES = ["new trader", "guest trader", "demo trader", "trader", "guest"];
 
-// --- MOCK FALLBACK TRADES ---
-
-
-function PollBlock({
-  post,
-  currentUserId,
-  onVoteSuccess
-}: {
-  post: any;
-  currentUserId: string;
-  onVoteSuccess: () => void;
-}) {
-  const votedOptionKey = `tradifive_voted_poll_${post.id}`;
-  const [votedOption, setVotedOption] = useState<number | null>(() => {
-    const val = localStorage.getItem(votedOptionKey);
-    return val !== null ? Number(val) : null;
-  });
-
-  let pollData: { options: string[]; votes: number[] } | null = null;
-  if (post.post_type === "poll" && post.media_url) {
-    try {
-      pollData = JSON.parse(post.media_url);
-    } catch (e) { }
-  }
-
-  if (!pollData) return null;
-
-  const handleVoteOption = async (e: React.MouseEvent, index: number) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!pollData || votedOption !== null || post.user_id === currentUserId) return;
-    const updatedVotes = [...pollData.votes];
-    updatedVotes[index]++;
-    const updatedPoll = { ...pollData, votes: updatedVotes };
-    localStorage.setItem(votedOptionKey, String(index));
-    setVotedOption(index);
-    try {
-      const { error } = await supabase
-        .from('social_posts')
-        .update({ media_url: JSON.stringify(updatedPoll) })
-        .eq('id', post.id);
-      if (error) throw error;
-      onVoteSuccess();
-    } catch (err) {
-      console.error("Error voting:", err);
-    }
-  };
-
-  const totalPollVotes = pollData.votes.reduce((a, b) => a + b, 0);
-  const hasVotedOrOwns = votedOption !== null || post.user_id === currentUserId;
-
-  return (
-    <div className="mb-4 p-4 rounded-2xl border border-slate-200 dark:border-white/5 bg-slate-50/30 dark:bg-[#1E1E1E]/10 space-y-3">
-      {pollData.options.map((opt, idx) => {
-        const votes = pollData!.votes[idx] || 0;
-        const percentage = totalPollVotes > 0 ? Math.round((votes / totalPollVotes) * 100) : 0;
-        return hasVotedOrOwns ? (
-          <div key={idx} className="relative w-full p-3.5 rounded-xl border border-slate-200 dark:border-white/5 bg-slate-50/50 dark:bg-[#1E1E1E] overflow-hidden select-none font-semibold text-xs text-slate-800 dark:text-white flex items-center justify-between">
-            <div className="absolute left-0 top-0 bottom-0 bg-blue-500/10 dark:bg-blue-500/15 transition-all duration-500" style={{ width: `${percentage}%` }} />
-            <span className="relative z-10 flex items-center gap-2 font-bold">
-              {opt} {votedOption === idx && <span className="text-[10px] text-blue-500 font-extrabold">(Your Vote)</span>}
-            </span>
-            <span className="relative z-10 font-extrabold text-slate-700 dark:text-slate-355">
-              {percentage}% ({votes})
-            </span>
-          </div>
-        ) : (
-          <button
-            key={idx}
-            onClick={(e) => handleVoteOption(e, idx)}
-            className="w-full text-left p-3.5 rounded-xl border-2 border-slate-200 dark:border-white/5 hover:border-blue-500 dark:hover:border-blue-600 hover:bg-blue-50/10 dark:hover:bg-blue-500/5 transition-all font-semibold text-xs text-slate-700 dark:text-[#CCC] hover:text-blue-500 select-none cursor-pointer"
-          >
-            {opt}
-          </button>
-        );
-      })}
-      <div className="text-[10.5px] font-bold text-slate-400 dark:text-slate-400 px-1 pt-1 flex justify-between">
-        <span>Total: {totalPollVotes} vote{totalPollVotes !== 1 ? 's' : ''}</span>
-        {post.user_id === currentUserId && <span className="text-blue-500">Your Poll</span>}
-      </div>
-    </div>
-  );
-}
-
 export default function UserProfilePublic() {
   const { username } = useParams<{ username: string }>();
   const [currentUserId, setCurrentUserId] = useState<string>("");
@@ -1002,13 +918,9 @@ export default function UserProfilePublic() {
     </div>
   );
 
-  const handleVote = useCallback(async (postId, updatedMediaUrl) => {
-    try {
-      await supabase.from('social_posts').update({ media_url: updatedMediaUrl }).eq('id', postId);
-      setPosts(prev => prev.map(p => p.id === postId ? { ...p, media_url: updatedMediaUrl } : p));
-    } catch (error) {
-      console.error("Error saving vote:", error);
-    }
+  const handleVote = useCallback(async (postId: string, updatedMediaUrl: string) => {
+    setPosts(prev => prev.map(p => p.id === postId ? { ...p, media_url: updatedMediaUrl } : p));
+    setSavedPosts(prev => prev.map(p => p.id === postId ? { ...p, media_url: updatedMediaUrl } : p));
   }, []);
 
   const handleDeletePost = useCallback(async (postId: any) => {

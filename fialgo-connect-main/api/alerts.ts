@@ -43,6 +43,7 @@ import {
   sendTelegramMessage,
 } from './_alertsHelper.js';
 import { handleEconomicCalendar } from './_economicCalendarHelper.js';
+import { handlePollVoteRequest } from './_pollVoteHelper.js';
 
 const ADMIN_ROLES = new Set(['super_admin', 'support_agent', 'finance_admin']);
 
@@ -265,6 +266,11 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     (req.method === 'GET' ? 'status' : '');
 
   try {
+    if (req.method === 'POST' && action === 'vote-poll') {
+      const result = await handlePollVoteRequest(admin, auth.user.id, body);
+      return sendJson(res, result.status, result.payload);
+    }
+
     // 1. User status
     if (req.method === 'GET' && action === 'status') {
       const [{ data: channel, error: chErr }, { count: pushCount, error: pushErr }, botUsername] =

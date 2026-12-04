@@ -767,10 +767,12 @@ export default function CreatePostModal({
       if (locationName.trim()) {
         finalContent += `📍 ${locationName.trim()}\n`;
       }
-      if (heading.trim()) {
-        finalContent += `### ${heading.trim()}\n`;
+      const trimmedHeading = heading.trim();
+      const trimmedBody = content.trim();
+      if (trimmedHeading && trimmedHeading.toLowerCase() !== trimmedBody.toLowerCase()) {
+        finalContent += `### ${trimmedHeading}\n`;
       }
-      finalContent += `${content.trim()}`;
+      finalContent += `${trimmedBody}`;
       finalContent = finalContent.trim();
 
       const createdTime = isScheduled && scheduleDate && scheduleTime
@@ -1096,7 +1098,7 @@ export default function CreatePostModal({
                    onChange={handleTextareaChange}
                    onClick={(e) => setCursorPosition((e.target as HTMLTextAreaElement).selectionStart)}
                    onKeyUp={(e) => setCursorPosition((e.target as HTMLTextAreaElement).selectionStart)}
-                   placeholder="What's happening in the markets?"
+                   placeholder={attachmentType === "poll" ? "Ask a poll question..." : "What's happening in the markets?"}
                    className="w-full bg-transparent border-none text-[16px] sm:text-[18px] outline-none resize-none text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-zinc-500 leading-relaxed font-medium"
                  />
                  
@@ -1201,8 +1203,8 @@ export default function CreatePostModal({
                           value={opt}
                           onChange={(e) => handlePollOptionChange(i, e.target.value)}
                           placeholder={`Choice ${i + 1}`}
-                          maxLength={25}
-                          className="flex-1 bg-white dark:bg-[#1C1C1E] border border-slate-200 dark:border-zinc-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500"
+                          maxLength={60}
+                          className="flex-1 bg-white dark:bg-[#1C1C1E] border border-slate-200 dark:border-zinc-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white outline-none focus:border-blue-500"
                         />
                         {pollOptions.length > 2 && (
                           <button type="button" onClick={() => removePollOption(i)} className="text-slate-400 hover:text-rose-500"><LucideX size={18} /></button>

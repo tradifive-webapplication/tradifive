@@ -985,17 +985,8 @@ export default function Home() {
         }
     }, [removePost]);
 
-    const handleVote = useCallback(async (postId: string, updatedMediaUrl: string) => {
-        try {
-            const { error } = await supabase
-                .from('social_posts')
-                .update({ media_url: updatedMediaUrl })
-                .eq('id', postId);
-            if (error) throw error;
-            refetch();
-        } catch (err: any) {
-            console.error("Error updating vote:", err);
-        }
+    const handleVote = useCallback(async (_postId: string, _updatedMediaUrl: string) => {
+        refetch();
     }, [refetch]);
 
     // Fetch follows and liked posts on user load
