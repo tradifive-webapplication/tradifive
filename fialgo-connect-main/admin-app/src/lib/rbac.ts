@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, BarChart3, ShieldAlert, Monitor, Zap, Bell,
-  CreditCard, FileText, Settings, UserCog, Cpu, Wrench, Headphones,
+  CreditCard, FileText, Settings, UserCog, Cpu, HardDrive, Wrench, Headphones,
   ClipboardList, type LucideIcon, MessageSquare, Trophy, Banknote,
   Receipt, Crown, Brain, Star, BotMessageSquare, Target, Landmark,
   Gauge, ScanSearch, Activity, UserPlus, CalendarDays, Building2,
@@ -142,7 +142,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
   // OVERVIEW
   { id: "dashboard", label: "Executive Terminal", icon: Gauge, path: "/", department: "Overview" },
   { id: "insta_reels", label: "Insta Reels Studio", icon: Clapperboard, path: "/insta-reels", department: "Overview", badge: "NEW" },
-  { id: "system_status", label: "System Health", icon: Cpu, path: "/system-status", department: "Overview" },
+  { id: "system_status", label: "System Storage", icon: HardDrive, path: "/system-status", department: "Overview" },
 
   // USERS & CRM (Dedicated Executive User Control)
   { id: "users", label: "User Registry", icon: Users, path: "/users", department: "Users & CRM" },

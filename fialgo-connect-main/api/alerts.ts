@@ -44,6 +44,7 @@ import {
 } from './_alertsHelper.js';
 import { handleEconomicCalendar } from './_economicCalendarHelper.js';
 import { handlePollVoteRequest } from './_pollVoteHelper.js';
+import { collectSystemStorageSnapshot } from './_systemStorageHelper.js';
 
 const ADMIN_ROLES = new Set(['super_admin', 'support_agent', 'finance_admin']);
 
@@ -533,15 +534,22 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       return sendJson(res, 200, { success: true, ...result });
     }
 
-    // Admin actions below
-    const { data: callerProfile } = await admin
-      .from('profiles')
-      .select('role')
-      .eq('id', auth.user.id)
-      .maybeSingle();
+    // Admin actions below (accepts web admin role OR active admin-app employee/exec profile)
+    const [{ data: callerProfile }, { data: adminProfile }] = await Promise.all([
+      admin.from('profiles').select('role').eq('id', auth.user.id).maybeSingle(),
+      admin.from('admin_profiles').select('role, is_active').eq('id', auth.user.id).maybeSingle(),
+    ]);
 
-    if (!callerProfile || !ADMIN_ROLES.has(callerProfile.role)) {
+    const isAllowedWebAdmin = Boolean(callerProfile?.role && ADMIN_ROLES.has(callerProfile.role));
+    const isAllowedAdminApp = Boolean(adminProfile && adminProfile.is_active !== false);
+
+    if (!isAllowedWebAdmin && !isAllowedAdminApp) {
       return sendJson(res, 403, { error: 'Forbidden: Admin privileges required.' });
+    }
+
+    if (action === 'system-storage') {
+      const snapshot = await collectSystemStorageSnapshot(admin);
+      return sendJson(res, 200, { success: true, snapshot });
     }
 
     if (action === 'admin-stats') {

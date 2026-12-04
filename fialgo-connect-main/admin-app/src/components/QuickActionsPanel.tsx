@@ -72,7 +72,7 @@ export default function QuickActionsPanel() {
     { section: "Navigation", label: "Go to Users", description: "View all registered users", shortcut: "U", icon: Users, onAction: () => go("/users") },
     { section: "Navigation", label: "Go to Trades", description: "Live execution feed", shortcut: "J", icon: BarChart3, onAction: () => go("/trades") },
     { section: "Navigation", label: "Go to Audit Logs", description: "View activity logs", shortcut: "A", icon: FileText, onAction: () => go("/audit-logs") },
-    { section: "Navigation", label: "System Health", description: "View infrastructure status", shortcut: "S", icon: Shield, onAction: () => go("/system-status") },
+    { section: "Navigation", label: "System Storage", description: "View Supabase & MetaAPI quotas", shortcut: "S", icon: Shield, onAction: () => go("/system-status") },
     { section: "Navigation", label: "HR Dashboard", description: "People & hiring overview", shortcut: "H", icon: Building2, onAction: () => go("/hr") },
     { section: "Navigation", label: "Hiring Pipeline", description: "Candidate management", shortcut: "K", icon: UserPlus, onAction: () => go("/hr/hiring") },
     { section: "Navigation", label: "Attendance", description: "Employee attendance records", icon: CalendarDays, onAction: () => go("/hr/attendance") },

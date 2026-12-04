@@ -1,130 +1,211 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
-  Cpu, Wifi, Server, Globe, Shield, HardDrive, Activity, RefreshCw,
-  CheckCircle, AlertTriangle, XCircle, TrendingUp, TrendingDown,
-  Database, Zap, Clock, Monitor,
+  Database,
+  HardDrive,
+  Server,
+  RefreshCw,
+  CheckCircle,
+  AlertTriangle,
+  XCircle,
+  ExternalLink,
+  Activity,
+  Users,
+  Layers,
+  ShieldCheck,
+  FileImage,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
-interface MetricHistory { value: number; ts: number; }
-
-interface ServiceStatus {
+interface BucketStorageStat {
+  id: string;
   name: string;
-  status: "operational" | "degraded" | "down";
-  latency: number;
-  uptime: number;
-  icon: any;
-  color: string;
+  public: boolean;
+  fileCount: number;
+  totalBytes: number;
 }
 
-function MiniSparkline({ data, color }: { data: MetricHistory[]; color: string }) {
-  if (data.length < 2) return <div className="h-8 bg-white/[0.02] rounded" />;
-  const vals = data.map(d => d.value);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
-  const range = max - min || 1;
-  const W = 120, H = 32;
-  const points = vals.map((v, i) => {
-    const x = (i / (vals.length - 1)) * W;
-    const y = H - ((v - min) / range) * H;
-    return `${x},${y}`;
-  }).join(" ");
-
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="overflow-visible">
-      <defs>
-        <linearGradient id={`sg-${color.replace("#", "")}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <polygon
-        points={`0,${H} ${points} ${W},${H}`}
-        fill={`url(#sg-${color.replace("#", "")})`}
-      />
-      <polyline points={points} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      {vals.length > 0 && (
-        <circle
-          cx={(vals.length - 1) / (vals.length - 1) * W}
-          cy={H - ((vals[vals.length - 1] - min) / range) * H}
-          r="2.5"
-          fill={color}
-        />
-      )}
-    </svg>
-  );
+interface MetaApiQuotaMetric {
+  quota: number;
+  used: number;
+  remaining: number;
+  usageInPercents: number;
 }
 
-function MetricCard({
-  label, value, unit, color, history, icon: Icon, description, trend,
-}: {
-  label: string; value: number | string; unit: string; color: string;
-  history: MetricHistory[]; icon: any; description: string; trend?: "up" | "down" | "stable";
-}) {
-  return (
-    <div className="bg-[#1E1E1E] border border-white/5 rounded-lg p-5 hover:border-white/8 transition-none">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-black/30 border border-white/5 flex items-center justify-center" style={{ borderColor: `${color}20` }}>
-            <Icon size={14} style={{ color }} />
-          </div>
-          <div>
-            <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{label}</p>
-            <p className="text-[8px] text-neutral-700">{description}</p>
-          </div>
-        </div>
-        <div className="text-right">
-          <div className="flex items-baseline gap-1">
-            <span className="text-xl font-black text-white font-mono">{value}</span>
-            <span className="text-[10px] text-neutral-600 font-bold">{unit}</span>
-          </div>
-          {trend && (
-            <div className={`flex items-center justify-end gap-1 mt-1 ${trend === "up" ? "text-green-500" : trend === "down" ? "text-red-500" : "text-neutral-600"}`}>
-              {trend === "up" ? <TrendingUp size={9} /> : trend === "down" ? <TrendingDown size={9} /> : null}
-              <span className="text-[8px] font-bold">{trend === "stable" ? "STABLE" : trend === "up" ? "↑ RISING" : "↓ FALLING"}</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Progress bar */}
-      <div className="h-1 bg-black/30 rounded-full overflow-hidden mb-3">
-        <div
-          className="h-full rounded-full transition-all duration-1000"
-          style={{
-            width: `${typeof value === "number" ? Math.min(value, 100) : 50}%`,
-            background: typeof value === "number" && value > 80 ? "#ef4444" : typeof value === "number" && value > 60 ? "#f59e0b" : color,
-          }}
-        />
-      </div>
-
-    </div>
-  );
+interface MetaApiRegionQuota {
+  region: string;
+  maxAccounts: MetaApiQuotaMetric | null;
+  maxDeployedG2Accounts: MetaApiQuotaMetric | null;
+  maxDeployedG1Accounts: MetaApiQuotaMetric | null;
+  maxDeployedCopyFactoryAccounts: MetaApiQuotaMetric | null;
 }
 
-function ServiceRow({ service }: { service: ServiceStatus }) {
-  const statusConfig = {
-    operational: { color: "#10b981", label: "Operational", icon: CheckCircle },
-    degraded: { color: "#f59e0b", label: "Degraded", icon: AlertTriangle },
-    down: { color: "#ef4444", label: "Down", icon: XCircle },
+interface MetaApiAccountSummary {
+  id: string;
+  name: string;
+  login: string;
+  server: string;
+  state: string;
+  connectionStatus: string;
+  type: string;
+  region: string;
+}
+
+interface SystemStorageSnapshot {
+  generatedAt: string;
+  dbLatencyMs: number;
+  activeDbConnections: number | null;
+  supabase: {
+    storage: {
+      totalBytes: number;
+      totalFiles: number;
+      buckets: BucketStorageStat[];
+    };
+    database: {
+      tables: {
+        profiles: number;
+        trades: number;
+        mt5_accounts: number;
+        social_posts: number;
+        social_post_comments: number;
+        notifications: number;
+        ai_chat_messages: number;
+      };
+      plans: {
+        starter: number;
+        pro: number;
+        elite: number;
+      };
+      mt5ConnectedRows: number;
+      storyBase64Count: number;
+      storyBase64Bytes: number;
+    };
   };
-  const cfg = statusConfig[service.status];
-  const Icon = cfg.icon;
+  metaApi: {
+    configured: boolean;
+    reachable: boolean;
+    error: string | null;
+    billingDashboardUrl: string;
+    billingNote: string;
+    totalAccounts: number;
+    deployedCount: number;
+    undeployedCount: number;
+    connectedCount: number;
+    cloudG2Count: number;
+    cloudG1Count: number;
+    regions: MetaApiRegionQuota[];
+    primarySummary: {
+      maxAccounts: MetaApiQuotaMetric | null;
+      maxDeployedG2Accounts: MetaApiQuotaMetric | null;
+    };
+    accounts: MetaApiAccountSummary[];
+  };
+  integrations: {
+    supabaseServiceRole: boolean;
+    metaApi: boolean;
+    geminiAi: boolean;
+    resendEmail: boolean;
+    razorpay: boolean;
+    telegramBot: boolean;
+    webPush: boolean;
+  };
+}
+
+type SupabasePlanTier = "free" | "pro";
+
+const SUPABASE_PLAN_LIMITS: Record<
+  SupabasePlanTier,
+  { label: string; storageLimitBytes: number; storageLabel: string; dbLimitMb: number; dbLabel: string }
+> = {
+  free: {
+    label: "Supabase Free",
+    storageLimitBytes: 1024 * 1024 * 1024, // 1 GB
+    storageLabel: "1 GB",
+    dbLimitMb: 500,
+    dbLabel: "500 MB",
+  },
+  pro: {
+    label: "Supabase Pro",
+    storageLimitBytes: 100 * 1024 * 1024 * 1024, // 100 GB
+    storageLabel: "100 GB",
+    dbLimitMb: 8 * 1024,
+    dbLabel: "8 GB",
+  },
+};
+
+function getSystemStorageApiUrl() {
+  const host = typeof window !== "undefined" ? window.location.hostname : "";
+  const isSameWebOrigin = host === "www.tradifive.in" || host === "tradifive.in";
+  const base = isSameWebOrigin
+    ? ""
+    : (import.meta.env.VITE_API_BASE_URL || "https://www.tradifive.in").replace(/\/$/, "");
+  return `${base}/api/alerts?action=system-storage`;
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(2)} MB`;
+  const gb = mb / 1024;
+  return `${gb.toFixed(2)} GB`;
+}
+
+function UsageCard({
+  label,
+  primaryValue,
+  sublabel,
+  remainingText,
+  percent,
+  color,
+  icon: Icon,
+}: {
+  label: string;
+  primaryValue: string;
+  sublabel: string;
+  remainingText: string;
+  percent: number;
+  color: string;
+  icon: any;
+}) {
+  const safePct = Math.max(0, Math.min(100, percent));
+  const barColor = safePct > 85 ? "#ef4444" : safePct > 65 ? "#f59e0b" : color;
 
   return (
-    <div className="flex items-center gap-4 py-3 border-b border-white/[0.03] last:border-0">
-      <div className="w-7 h-7 rounded bg-black/20 border border-white/5 flex items-center justify-center">
-        <service.icon size={13} className="text-neutral-600" />
+    <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-5 flex flex-col justify-between gap-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-9 h-9 rounded-lg bg-black/30 border flex items-center justify-center shrink-0"
+            style={{ borderColor: `${color}30` }}
+          >
+            <Icon size={15} style={{ color }} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest truncate">
+              {label}
+            </p>
+            <p className="text-[10px] text-neutral-600 truncate mt-0.5">{sublabel}</p>
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <p className="text-lg sm:text-xl font-black text-white font-mono leading-none">
+            {primaryValue}
+          </p>
+          <p className="text-[10px] font-mono text-neutral-400 mt-1">{safePct.toFixed(1)}%</p>
+        </div>
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-[11px] font-bold text-white">{service.name}</p>
-        <p className="text-[9px] text-neutral-600">Uptime {service.uptime}%</p>
-      </div>
-      <div className="flex items-center gap-3">
-        <span className="text-[10px] font-mono text-neutral-500">{service.latency}ms</span>
-        <div className="flex items-center gap-1.5">
-          <Icon size={12} style={{ color: cfg.color }} />
-          <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: cfg.color }}>{cfg.label}</span>
+
+      <div>
+        <div className="h-1.5 bg-black/40 rounded-full overflow-hidden mb-2">
+          <div
+            className="h-full rounded-full transition-all duration-700"
+            style={{ width: `${Math.max(safePct, 2)}%`, background: barColor }}
+          />
+        </div>
+        <div className="flex items-center justify-between text-[10px] font-mono">
+          <span className="text-neutral-500">Remaining</span>
+          <span className="text-neutral-200 font-bold">{remainingText}</span>
         </div>
       </div>
     </div>
@@ -133,225 +214,526 @@ function ServiceRow({ service }: { service: ServiceStatus }) {
 
 export default function SystemStatusPage() {
   const [time, setTime] = useState(new Date());
-  const [metrics, setMetrics] = useState({
-    cpu: 25, memory: 45, network_in: "2.0", network_out: "0.5",
-    db_latency: 20, active_connections: 80, requests_per_min: 400, error_rate: "0.00"
-  });
-  const [realLatency, setRealLatency] = useState(0);
-  const [cpuHistory, setCpuHistory] = useState<MetricHistory[]>([]);
-  const [memHistory, setMemHistory] = useState<MetricHistory[]>([]);
-  const [netHistory, setNetHistory] = useState<MetricHistory[]>([]);
-  const [dbHistory, setDbHistory] = useState<MetricHistory[]>([]);
-  const [lastRefresh, setLastRefresh] = useState(new Date());
-  const [refreshing, setRefreshing] = useState(false);
-  const noiseSeed = useRef(Math.random() * 1000);
-
-  const services: ServiceStatus[] = [
-    { name: "Supabase Database Cluster", status: "operational", latency: realLatency || metrics.db_latency, uptime: 99.97, icon: Database, color: "#10b981" },
-    { name: "MT5 Protocol Bridge", status: "operational", latency: realLatency + 22, uptime: 99.91, icon: Activity, color: "#6366f1" },
-    { name: "Webhook Engine", status: "operational", latency: 8, uptime: 99.99, icon: Zap, color: "#f59e0b" },
-    { name: "Authentication Service", status: "operational", latency: 15, uptime: 100, icon: Shield, color: "#10b981" },
-    { name: "CDN / Static Assets", status: "operational", latency: 4, uptime: 99.99, icon: Globe, color: "#3b82f6" },
-    { name: "Realtime WebSocket", status: "operational", latency: 12, uptime: 99.94, icon: Wifi, color: "#a855f7" },
-  ];
-
-
-
-  const refresh = async () => {
-    setRefreshing(true);
-    const start = Date.now();
-    await supabase.from("hr_employees").select("id", { count: "exact", head: true });
-    const lat = Date.now() - start;
-    
-    let sysMetrics: any = null;
+  const [planTier, setPlanTier] = useState<SupabasePlanTier>(() => {
     try {
-      const res = await fetch("http://localhost:8005/metrics");
-      if (res.ok) {
-        sysMetrics = await res.json();
-      }
-    } catch (e) {
-      console.warn("Python metrics server not reachable, falling back to cached metrics");
+      const saved = localStorage.getItem("tradifive_admin_supabase_tier");
+      return saved === "pro" ? "pro" : "free";
+    } catch {
+      return "free";
     }
+  });
+  const [snapshot, setSnapshot] = useState<SystemStorageSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-    noiseSeed.current += 0.1;
-    const t = noiseSeed.current;
-    
-    const newMetrics = {
-      cpu: sysMetrics ? Math.round(sysMetrics.cpu) : metrics.cpu,
-      memory: sysMetrics ? Math.round(sysMetrics.memory) : metrics.memory,
-      network_in: sysMetrics ? sysMetrics.network_in.toFixed(1) : metrics.network_in,
-      network_out: sysMetrics ? sysMetrics.network_out.toFixed(1) : metrics.network_out,
-      db_latency: lat,
-      active_connections: sysMetrics ? sysMetrics.active_connections : Math.floor(105 + Math.sin(t * 0.2) * 15),
-      requests_per_min: Math.floor(500 + Math.sin(t * 0.8) * 100),
-      error_rate: (Math.max(0, Math.sin(t * 3) * 0.05)).toFixed(2),
-    };
-
-    setRealLatency(lat);
-    setMetrics(newMetrics);
-    const ts = Date.now();
-    setCpuHistory(h => [...h.slice(-29), { value: newMetrics.cpu, ts }]);
-    setMemHistory(h => [...h.slice(-29), { value: newMetrics.memory, ts }]);
-    setNetHistory(h => [...h.slice(-29), { value: parseFloat(newMetrics.network_in), ts }]);
-    setDbHistory(h => [...h.slice(-29), { value: lat, ts }]);
-    setLastRefresh(new Date());
-    setRefreshing(false);
+  const handlePlanChange = (tier: SupabasePlanTier) => {
+    setPlanTier(tier);
+    try {
+      localStorage.setItem("tradifive_admin_supabase_tier", tier);
+    } catch {
+      // ignore storage failure
+    }
   };
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        setErrorMsg("Sign in with your Admin account to inspect live infrastructure storage.");
+        setRefreshing(false);
+        setLoading(false);
+        return;
+      }
+
+      const res = await fetch(getSystemStorageApiUrl(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ action: "system-storage" }),
+      });
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.snapshot) {
+        throw new Error(json?.error || `Failed to load system storage metrics (HTTP ${res.status}).`);
+      }
+
+      setSnapshot(json.snapshot as SystemStorageSnapshot);
+      setErrorMsg(null);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Unable to load live Supabase & MetaAPI telemetry.");
+    } finally {
+      setRefreshing(false);
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     refresh();
     const clock = setInterval(() => setTime(new Date()), 1000);
-    const poller = setInterval(refresh, 3000); // Poll every 3 seconds for smoother real-time feel
-    return () => { clearInterval(clock); clearInterval(poller); };
-  }, []);
+    const poller = setInterval(refresh, 30000);
+    return () => {
+      clearInterval(clock);
+      clearInterval(poller);
+    };
+  }, [refresh]);
 
-  const overallStatus = "All Systems Operational";
-  const incidents = [
-    { date: "Jun 13", desc: "MT5 Bridge elevated latency — resolved in 4 min", severity: "minor" },
-    { date: "Jun 08", desc: "Supabase connection pool peak — auto-scaled", severity: "minor" },
-    { date: "May 30", desc: "Webhook Engine deployment — 12s downtime", severity: "minor" },
-  ];
+  const planSpec = SUPABASE_PLAN_LIMITS[planTier];
+  const totalStorageBytes = snapshot?.supabase.storage.totalBytes ?? 0;
+  const storageRemainingBytes = Math.max(0, planSpec.storageLimitBytes - totalStorageBytes);
+  const storageUsedPct = (totalStorageBytes / planSpec.storageLimitBytes) * 100;
+
+  const g2Quota = snapshot?.metaApi.primarySummary.maxDeployedG2Accounts ?? null;
+  const accQuota = snapshot?.metaApi.primarySummary.maxAccounts ?? null;
+
+  const g2Used = g2Quota ? g2Quota.used : snapshot?.metaApi.deployedCount ?? 0;
+  const g2Limit = g2Quota ? g2Quota.quota : 0;
+  const g2Remaining = g2Quota ? g2Quota.remaining : 0;
+  const g2Pct = g2Limit > 0 ? (g2Used / g2Limit) * 100 : g2Quota?.usageInPercents ?? 0;
+
+  const accUsed = accQuota ? accQuota.used : snapshot?.metaApi.totalAccounts ?? 0;
+  const accLimit = accQuota ? accQuota.quota : 0;
+  const accRemaining = accQuota ? accQuota.remaining : 0;
+  const accPct = accLimit > 0 ? (accUsed / accLimit) * 100 : accQuota?.usageInPercents ?? 0;
+
+  const totalDbRecords = snapshot
+    ? Object.values(snapshot.supabase.database.tables).reduce((a, b) => a + b, 0)
+    : 0;
+
+  const metaHealthy = Boolean(snapshot?.metaApi.configured && snapshot?.metaApi.reachable);
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold tracking-widest text-white uppercase">System Health</h1>
-          <p className="text-neutral-500 text-[9px] font-bold uppercase tracking-[0.2em] mt-0.5">
-            Real-time Infrastructure Monitoring
+          <h1 className="text-lg sm:text-xl font-bold tracking-widest text-white uppercase">
+            System Storage &amp; Quotas
+          </h1>
+          <p className="text-neutral-500 text-[10px] font-bold uppercase tracking-[0.2em] mt-0.5">
+            Live Supabase Buckets, Postgres Footprint &amp; MetaAPI Remaining Capacity
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Supabase Tier Selector */}
+          <div className="inline-flex bg-[#1E1E1E] border border-white/5 rounded-lg p-0.5">
+            {(["free", "pro"] as SupabasePlanTier[]).map((tier) => (
+              <button
+                key={tier}
+                type="button"
+                onClick={() => handlePlanChange(tier)}
+                className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                  planTier === tier
+                    ? "bg-white text-black"
+                    : "text-neutral-400 hover:text-white"
+                }`}
+              >
+                {tier === "free" ? "SB Free (1 GB)" : "SB Pro (100 GB)"}
+              </button>
+            ))}
+          </div>
+
           <div className="px-3 py-1.5 bg-[#1E1E1E] border border-white/5 rounded-lg font-mono">
             <span className="text-[10px] text-neutral-400">{time.toLocaleTimeString()}</span>
           </div>
+
           <button
+            type="button"
             onClick={refresh}
             disabled={refreshing}
-            className="flex items-center gap-2 px-3 py-1.5 bg-[#1E1E1E] border border-white/5 rounded-lg hover:border-white/10 transition-none text-[10px] font-bold text-neutral-400 hover:text-white"
+            className="flex items-center gap-2 px-3 py-1.5 bg-[#1E1E1E] border border-white/5 rounded-lg hover:border-white/15 text-[10px] font-bold text-neutral-300 hover:text-white cursor-pointer"
           >
             <RefreshCw size={11} className={refreshing ? "animate-spin" : ""} />
             Refresh
           </button>
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-500/10 border border-emerald-500/20 rounded-lg">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[9px] font-bold text-emerald-500 uppercase tracking-widest">{overallStatus}</span>
+
+          <div
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border ${
+              errorMsg
+                ? "bg-amber-500/10 border-amber-500/20 text-amber-400"
+                : "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
+            }`}
+          >
+            <div
+              className={`w-1.5 h-1.5 rounded-full ${
+                errorMsg ? "bg-amber-400" : "bg-emerald-500 animate-pulse"
+              }`}
+            />
+            <span className="text-[9px] font-bold uppercase tracking-widest">
+              {errorMsg ? "Telemetry Degraded" : "Live Sync Active"}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Real-time Metrics Grid */}
-      <div>
-        <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-[0.2em] mb-3">Live Metrics</p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
-          <MetricCard
-            label="CPU Usage" value={metrics.cpu} unit="%" color="#6366f1"
-            history={cpuHistory} icon={Cpu} description="Server Load"
-            trend={metrics.cpu > 70 ? "up" : metrics.cpu < 30 ? "down" : "stable"}
-          />
-          <MetricCard
-            label="Memory" value={metrics.memory} unit="%" color="#a855f7"
-            history={memHistory} icon={HardDrive} description="RAM Usage"
-            trend="stable"
-          />
-          <MetricCard
-            label="Network In" value={metrics.network_in} unit="KB/s" color="#3b82f6"
-            history={netHistory} icon={Wifi} description="Inbound"
-            trend="stable"
-          />
-          <MetricCard
-            label="DB Latency" value={realLatency || metrics.db_latency} unit="ms" color="#10b981"
-            history={dbHistory} icon={Database} description="Supabase Ping"
-            trend={realLatency > 60 ? "up" : "stable"}
-          />
+      {errorMsg && (
+        <div className="bg-amber-500/10 border border-amber-500/25 rounded-xl px-4 py-3 flex items-center gap-3 text-amber-300 text-xs">
+          <AlertTriangle size={16} className="shrink-0" />
+          <span>{errorMsg}</span>
         </div>
+      )}
+
+      {/* Top Capacity Overview */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <UsageCard
+          label="Supabase Storage"
+          primaryValue={loading ? "..." : formatBytes(totalStorageBytes)}
+          sublabel={`${snapshot?.supabase.storage.totalFiles ?? 0} files across ${snapshot?.supabase.storage.buckets.length ?? 0} buckets (${planSpec.storageLabel})`}
+          remainingText={formatBytes(storageRemainingBytes)}
+          percent={storageUsedPct}
+          color="#10b981"
+          icon={HardDrive}
+        />
+
+        <UsageCard
+          label="MetaAPI Deployed G2"
+          primaryValue={loading ? "..." : g2Limit > 0 ? `${g2Used} / ${g2Limit}` : String(g2Used)}
+          sublabel={`${snapshot?.metaApi.connectedCount ?? 0} broker-connected · ${snapshot?.metaApi.undeployedCount ?? 0} standby`}
+          remainingText={g2Limit > 0 ? `${g2Remaining} G2 slots` : metaHealthy ? "Unlimited / Check Billing" : "Unavailable"}
+          percent={g2Pct}
+          color="#6366f1"
+          icon={Server}
+        />
+
+        <UsageCard
+          label="MetaAPI Provisioned"
+          primaryValue={loading ? "..." : accLimit > 0 ? `${accUsed} / ${accLimit}` : String(accUsed)}
+          sublabel={`${snapshot?.metaApi.cloudG2Count ?? 0} G2 · ${snapshot?.metaApi.cloudG1Count ?? 0} G1 containers`}
+          remainingText={accLimit > 0 ? `${accRemaining} account slots` : metaHealthy ? "Check Billing" : "Unavailable"}
+          percent={accPct}
+          color="#3b82f6"
+          icon={Activity}
+        />
+
+        <UsageCard
+          label="Supabase DB Latency"
+          primaryValue={loading ? "..." : `${snapshot?.dbLatencyMs ?? 0} ms`}
+          sublabel={`${totalDbRecords.toLocaleString()} indexed rows · ${snapshot?.supabase.database.tables.profiles ?? 0} users`}
+          remainingText={
+            snapshot?.activeDbConnections !== null && snapshot?.activeDbConnections !== undefined
+              ? `${snapshot.activeDbConnections} active conns`
+              : `${planSpec.dbLabel} DB quota`
+          }
+          percent={Math.min(100, ((snapshot?.dbLatencyMs ?? 20) / 500) * 100)}
+          color="#f59e0b"
+          icon={Database}
+        />
       </div>
 
-      {/* Second row metrics */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
-        {[
-          { label: "Active Conns", value: metrics.active_connections, unit: "", icon: Monitor, color: "#f59e0b", desc: "Live DB pool" },
-          { label: "Req / min", value: metrics.requests_per_min, unit: "rpm", icon: Activity, color: "#ec4899", desc: "Throughput" },
-          { label: "Error Rate", value: metrics.error_rate, unit: "%", icon: AlertTriangle, color: "#10b981", desc: "5xx / total" },
-          { label: "Network Out", value: metrics.network_out, unit: "KB/s", icon: Globe, color: "#06b6d4", desc: "Outbound" },
-        ].map(m => (
-          <div key={m.label} className="bg-[#1E1E1E] border border-white/5 rounded-xl p-3 sm:p-4 flex items-center gap-3">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-black/30 border border-white/5 flex items-center justify-center shrink-0" style={{ borderColor: `${m.color}20` }}>
-              <m.icon size={14} style={{ color: m.color }} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-widest truncate">{m.label}</p>
-              <div className="flex items-baseline gap-1">
-                <span className="text-base sm:text-lg font-black text-white font-mono">{m.value}</span>
-                <span className="text-[9px] text-neutral-500">{m.unit}</span>
-              </div>
-              <p className="text-[8px] text-neutral-600 truncate">{m.desc}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Services + Incidents */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-        {/* Services */}
-        <div className="bg-[#1E1E1E] border border-white/5 rounded-lg p-5">
-          <h3 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-            <Server size={13} className="text-neutral-700" /> Service Status
-          </h3>
-          {services.map(s => <ServiceRow key={s.name} service={s} />)}
-        </div>
-
-        {/* Security + Incidents */}
+      {/* Main Detail Columns: Left = Supabase Storage & DB, Right = MetaAPI Remaining & Containers */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
+        {/* Left: Supabase Buckets + Story DB Bloat + Table Counts */}
         <div className="space-y-4">
-          {/* Security */}
-          <div className="bg-[#1E1E1E] border border-white/5 rounded-lg p-5">
-            <h3 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-              <Shield size={13} className="text-neutral-700" /> Security Overlay
-            </h3>
-            <div className="space-y-2">
-              {[
-                { label: "Firewall", value: "Strict Institutional", ok: true },
-                { label: "WAF Filtering", value: "Node-Link Shield v2", ok: true },
-                { label: "Auth Protocol", value: "Supabase Guard v3", ok: true },
-                { label: "DDoS Protection", value: "Cloudflare Pro", ok: true },
-                { label: "SSL/TLS", value: "TLS 1.3 Enforced", ok: true },
-                { label: "Data Encryption", value: "AES-256 at rest", ok: true },
-              ].map(item => (
-                <div key={item.label} className="flex items-center justify-between py-1.5 border-b border-white/[0.02] last:border-0">
-                  <span className="text-[10px] text-neutral-600 font-bold uppercase">{item.label}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-neutral-400 font-bold">{item.value}</span>
-                    <CheckCircle size={10} className="text-emerald-500" />
-                  </div>
+          <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+                <HardDrive size={13} className="text-emerald-400" />
+                Supabase Storage Buckets
+              </h3>
+              <span className="text-[10px] font-mono text-neutral-400">
+                {formatBytes(totalStorageBytes)} / {planSpec.storageLabel}
+              </span>
+            </div>
+
+            {!snapshot || snapshot.supabase.storage.buckets.length === 0 ? (
+              <p className="text-xs text-neutral-500 py-6 text-center">
+                {loading ? "Scanning storage buckets..." : "No storage buckets returned."}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {snapshot.supabase.storage.buckets.map((bucket) => {
+                  const pct =
+                    planSpec.storageLimitBytes > 0
+                      ? (bucket.totalBytes / planSpec.storageLimitBytes) * 100
+                      : 0;
+                  return (
+                    <div
+                      key={bucket.id}
+                      className="p-3 rounded-lg bg-black/25 border border-white/[0.04]"
+                    >
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-white font-mono">
+                            {bucket.name}
+                          </span>
+                          <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-neutral-400 font-bold">
+                            {bucket.public ? "Public" : "Private"}
+                          </span>
+                        </div>
+                        <div className="text-right font-mono text-xs">
+                          <span className="text-white font-bold">
+                            {formatBytes(bucket.totalBytes)}
+                          </span>
+                          <span className="text-neutral-500 ml-2">
+                            ({bucket.fileCount.toLocaleString()} files)
+                          </span>
+                        </div>
+                      </div>
+                      <div className="h-1 bg-black/40 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-500 rounded-full"
+                          style={{ width: `${Math.max(pct, bucket.totalBytes > 0 ? 2 : 0)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Story Inline Base64 DB Footprint Monitor */}
+            <div className="mt-4 p-3 rounded-lg bg-black/30 border border-white/[0.05] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FileImage size={14} className="text-amber-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-white truncate">
+                    Inline Base64 Stories in Postgres
+                  </p>
+                  <p className="text-[10px] text-neutral-500 truncate">
+                    {snapshot?.supabase.database.storyBase64Count ?? 0} stories stored directly in `social_posts.media_url`
+                  </p>
                 </div>
-              ))}
+              </div>
+              <span className="text-xs font-mono font-bold text-amber-300 shrink-0">
+                {formatBytes(snapshot?.supabase.database.storyBase64Bytes ?? 0)}
+              </span>
             </div>
           </div>
 
-          {/* Past Incidents */}
-          <div className="bg-[#1E1E1E] border border-white/5 rounded-lg p-5">
-            <h3 className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest mb-4 flex items-center gap-2">
-              <Clock size={13} className="text-neutral-700" /> Past Incidents (90 days)
-            </h3>
-            <div className="space-y-2">
-              {incidents.map((inc, i) => (
-                <div key={i} className="flex items-start gap-3 py-2 border-b border-white/[0.02] last:border-0">
-                  <span className="text-[8px] font-bold text-neutral-700 w-12 shrink-0 pt-0.5">{inc.date}</span>
-                  <span className="text-[9px] text-neutral-500">{inc.desc}</span>
-                  <span className="text-[7px] font-bold text-yellow-500 bg-yellow-500/10 px-1.5 py-0.5 rounded shrink-0">MINOR</span>
-                </div>
-              ))}
+          {/* Core Postgres Table Counts & Plan Split */}
+          <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+                <Layers size={13} className="text-amber-400" />
+                Database Tables &amp; User Tiers
+              </h3>
+              <div className="flex items-center gap-2 text-[10px] font-mono">
+                <span className="text-neutral-400">
+                  Starter {snapshot?.supabase.database.plans.starter ?? 0}
+                </span>
+                <span className="text-blue-400">
+                  Pro {snapshot?.supabase.database.plans.pro ?? 0}
+                </span>
+                <span className="text-emerald-400">
+                  Elite {snapshot?.supabase.database.plans.elite ?? 0}
+                </span>
+              </div>
             </div>
-            <p className="text-[8px] text-neutral-700 mt-3 text-center">No major incidents in 90 days ✓</p>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {snapshot &&
+                Object.entries(snapshot.supabase.database.tables).map(([tableName, rowCount]) => (
+                  <div
+                    key={tableName}
+                    className="p-3 rounded-lg bg-black/25 border border-white/[0.04]"
+                  >
+                    <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider truncate">
+                      {tableName}
+                    </p>
+                    <p className="text-base font-black text-white font-mono mt-1">
+                      {rowCount.toLocaleString()}
+                    </p>
+                  </div>
+                ))}
+              <div className="p-3 rounded-lg bg-black/25 border border-white/[0.04]">
+                <p className="text-[9px] font-bold text-neutral-500 uppercase tracking-wider truncate">
+                  MT5 Linked Rows
+                </p>
+                <p className="text-base font-black text-emerald-400 font-mono mt-1">
+                  {(snapshot?.supabase.database.mt5ConnectedRows ?? 0).toLocaleString()}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: MetaAPI Remaining Quotas, Wallet Link & Active Terminals */}
+        <div className="space-y-4">
+          <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-5">
+            <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+              <h3 className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+                <Server size={13} className="text-indigo-400" />
+                MetaAPI Quotas &amp; Remaining Capacity
+              </h3>
+              <a
+                href={snapshot?.metaApi.billingDashboardUrl || "https://app.metaapi.cloud/billing"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white text-black hover:bg-neutral-200 text-[10px] font-bold transition-colors"
+              >
+                <span>Open MetaAPI Billing Wallet</span>
+                <ExternalLink size={11} />
+              </a>
+            </div>
+
+            {snapshot?.metaApi.error && (
+              <div className="mb-3 p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs">
+                {snapshot.metaApi.error}
+              </div>
+            )}
+
+            {snapshot && snapshot.metaApi.regions.length > 0 ? (
+              <div className="space-y-3">
+                {snapshot.metaApi.regions.map((reg) => (
+                  <div
+                    key={reg.region}
+                    className="p-3 rounded-lg bg-black/25 border border-white/[0.04] space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-300">
+                        Region: {reg.region}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                      {[
+                        { label: "Max Accounts", metric: reg.maxAccounts },
+                        { label: "Deployed G2", metric: reg.maxDeployedG2Accounts },
+                        { label: "Deployed G1", metric: reg.maxDeployedG1Accounts },
+                        { label: "CopyFactory", metric: reg.maxDeployedCopyFactoryAccounts },
+                      ].map(
+                        (item) =>
+                          item.metric && (
+                            <div
+                              key={item.label}
+                              className="p-2 rounded bg-black/30 border border-white/[0.03]"
+                            >
+                              <div className="flex items-center justify-between text-[9px] text-neutral-500 uppercase">
+                                <span>{item.label}</span>
+                                <span>{item.metric.usageInPercents}%</span>
+                              </div>
+                              <div className="flex items-baseline justify-between mt-1">
+                                <span className="text-white font-bold">
+                                  {item.metric.used}/{item.metric.quota}
+                                </span>
+                                <span className="text-emerald-400 text-[10px]">
+                                  {item.metric.remaining} left
+                                </span>
+                              </div>
+                            </div>
+                          )
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-4 rounded-lg bg-black/25 border border-white/[0.04] text-xs text-neutral-400">
+                {loading
+                  ? "Fetching MetaAPI regional quotas..."
+                  : "MetaAPI regional quota data unavailable right now."}
+              </div>
+            )}
+
+            <p className="text-[10px] text-neutral-500 mt-3 leading-relaxed">
+              {snapshot?.metaApi.billingNote ||
+                "MetaAPI REST API reports live account & G2 container slot quotas. Exact USD wallet balance is only shown inside MetaAPI Billing Dashboard."}
+            </p>
+          </div>
+
+          {/* Live MetaAPI Terminals List */}
+          <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+                <Users size={13} className="text-blue-400" />
+                Live MetaAPI Containers ({snapshot?.metaApi.totalAccounts ?? 0})
+              </h3>
+              <span className="text-[10px] font-mono text-neutral-500">
+                {snapshot?.metaApi.deployedCount ?? 0} deployed ·{" "}
+                {snapshot?.metaApi.undeployedCount ?? 0} asleep
+              </span>
+            </div>
+
+            {!snapshot || snapshot.metaApi.accounts.length === 0 ? (
+              <p className="text-xs text-neutral-500 py-5 text-center">
+                {loading ? "Loading containers..." : "No provisioned MetaAPI terminals found."}
+              </p>
+            ) : (
+              <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+                {snapshot.metaApi.accounts.map((acc) => {
+                  const isDeployed = acc.state.toUpperCase() === "DEPLOYED";
+                  const isConnected = acc.connectionStatus.toUpperCase() === "CONNECTED";
+                  return (
+                    <div
+                      key={acc.id}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-black/25 border border-white/[0.04]"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white font-mono truncate">
+                          {acc.login || acc.name} ·{" "}
+                          <span className="text-neutral-400 font-normal">{acc.server}</span>
+                        </p>
+                        <p className="text-[10px] text-neutral-500 font-mono">
+                          {acc.type} · {acc.region}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase ${
+                            isDeployed
+                              ? "bg-emerald-500/15 text-emerald-400"
+                              : "bg-neutral-700/40 text-neutral-400"
+                          }`}
+                        >
+                          {acc.state}
+                        </span>
+                        <span
+                          className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase ${
+                            isConnected
+                              ? "bg-blue-500/15 text-blue-400"
+                              : "bg-amber-500/10 text-amber-400"
+                          }`}
+                        >
+                          {acc.connectionStatus}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Last updated */}
-      <p className="text-[8px] text-neutral-700 text-right">
-        Last refreshed: {lastRefresh.toLocaleTimeString()} · Auto-refresh every 10s
-      </p>
+      {/* Bottom: Server Integration Readiness */}
+      <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-5">
+        <h3 className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+          <ShieldCheck size={13} className="text-emerald-400" />
+          Production Service Configuration Status
+        </h3>
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          {[
+            { label: "Supabase Admin", ok: snapshot?.integrations.supabaseServiceRole },
+            { label: "MetaAPI Bridge", ok: snapshot?.integrations.metaApi },
+            { label: "Gemini AI", ok: snapshot?.integrations.geminiAi },
+            { label: "Resend Email", ok: snapshot?.integrations.resendEmail },
+            { label: "Razorpay Keys", ok: snapshot?.integrations.razorpay },
+            { label: "Telegram Bot", ok: snapshot?.integrations.telegramBot },
+            { label: "Web Push VAPID", ok: snapshot?.integrations.webPush },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="p-3 rounded-lg bg-black/25 border border-white/[0.04] flex items-center justify-between gap-2"
+            >
+              <span className="text-[10px] font-bold text-neutral-300 truncate">{item.label}</span>
+              {loading ? (
+                <span className="w-2 h-2 rounded-full bg-neutral-600 shrink-0" />
+              ) : item.ok ? (
+                <CheckCircle size={13} className="text-emerald-400 shrink-0" />
+              ) : (
+                <XCircle size={13} className="text-rose-400 shrink-0" />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
