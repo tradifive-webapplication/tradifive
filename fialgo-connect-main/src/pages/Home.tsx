@@ -12,6 +12,7 @@ import { usePlan } from "@/hooks/usePlan";
 import { checkDailyFeedPostLimit, getDailyPostLimitToastMessage } from "@/lib/postLimits";
 import CreatePostModal from "@/components/CreatePostModal";
 import FeedCard from "@/components/FeedCard";
+import CommentModal from "@/components/CommentModal";
 import HomeProfileCard from "@/components/HomeProfileCard";
 import DashboardNewsCard from "@/components/dashboard/DashboardNewsCard";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
@@ -479,6 +480,7 @@ export default function Home() {
     const [searchedTraders, setSearchedTraders] = useState<any[]>([]);
     const [searchingTraders, setSearchingTraders] = useState(false);
     const [isRefreshingFeed, setIsRefreshingFeed] = useState(false);
+    const [activeCommentPost, setActiveCommentPost] = useState<FeedPost | null>(null);
 
     // Live debounced trader search for the Home top search bar so ANY user (even with 0 posts) is searchable
     useEffect(() => {
@@ -933,6 +935,7 @@ export default function Home() {
         const postIdStr = String(postId);
 
         // 1. Immediately remove from state & optimistic UI
+        setActiveCommentPost((prev) => (prev?.id === postIdStr ? null : prev));
         playSound('delete');
         removePost(postId);
 
@@ -1240,6 +1243,7 @@ export default function Home() {
                 onEdit={setEditPost}
                 onDelete={handleDeletePost}
                 onVote={handleVote}
+                onOpenComments={setActiveCommentPost}
             />
         ));
     }, [feeds, feedSort, feedMarketFilter, feedSearchQuery, likedPosts, likesOffsets, followedUsers, user?.id, toggleFollowUser, handleLikePost, handleDeletePost, handleVote]);
@@ -1625,8 +1629,13 @@ export default function Home() {
     const followerCountText = followers?.count?.toLocaleString() || "0";
     const followersAvatarsList = followers?.avatars || [];
 
+    const resolvedActiveCommentPost = useMemo(() => {
+        if (!activeCommentPost) return null;
+        return feeds.find((f) => f.id === activeCommentPost.id) || activeCommentPost;
+    }, [activeCommentPost, feeds]);
+
     const hasLeftCol = currentTab !== 'calendar' && (showWatchlist || showCalendar || showFollowers);
-    const hasRightCol = currentTab !== 'calendar' && (showProfileCard || showRequests || showSuggestions || showStreaks || showDisciplined);
+    const hasRightCol = currentTab !== 'calendar' && (Boolean(resolvedActiveCommentPost) || showProfileCard || showRequests || showSuggestions || showStreaks || showDisciplined);
     const homeGridClass =
         currentTab === 'calendar'
             ? "grid grid-cols-1 gap-0 relative items-start min-h-full"
@@ -2219,6 +2228,7 @@ export default function Home() {
                                                         onLike={handleLikePost}
                                                         onEdit={setEditPost}
                                                         onDelete={handleDeletePost}
+                                                        onOpenComments={setActiveCommentPost}
                                                     />
                                                 ))}
                                             </div>
@@ -2258,14 +2268,54 @@ export default function Home() {
                             </div>
                         </div>
 
-                        {/* --- COLUMN 3: RIGHT SIDEBAR (Profile Card + Optional Community Widgets) --- */}
+                        {/* --- COLUMN 3: RIGHT SIDEBAR (Becomes Comment Section on Comment Click, otherwise Profile/Suggestions/Streaks) --- */}
                         {hasRightCol && (
                             <motion.div
                                 variants={homeContainerVariants}
                                 initial="hidden"
                                 animate="visible"
-                                className="hidden lg:block lg:sticky lg:top-4 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto amazing-scrollbar space-y-3.5 px-1 xl:px-2 pt-4 pb-4"
+                                className={
+                                    resolvedActiveCommentPost
+                                        ? "hidden lg:block lg:sticky lg:top-4 px-1 xl:px-2 pt-4 pb-4"
+                                        : "hidden lg:block lg:sticky lg:top-4 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto amazing-scrollbar space-y-3.5 px-1 xl:px-2 pt-4 pb-4"
+                                }
                             >
+                                {resolvedActiveCommentPost ? (
+                                    <CommentModal
+                                        embedded
+                                        isOpen={true}
+                                        onClose={() => setActiveCommentPost(null)}
+                                        postId={resolvedActiveCommentPost.id}
+                                        currentUserId={user?.id ?? ""}
+                                        post={resolvedActiveCommentPost}
+                                        onCommentsCountChange={(newCount) => {
+                                            setActiveCommentPost((prev) =>
+                                                prev && prev.id === resolvedActiveCommentPost.id
+                                                    ? { ...prev, comment_count: newCount, comments_count: newCount }
+                                                    : prev
+                                            );
+                                        }}
+                                        isLiked={
+                                            likedPosts[resolvedActiveCommentPost.id] !== undefined
+                                                ? likedPosts[resolvedActiveCommentPost.id]
+                                                : Boolean(resolvedActiveCommentPost.has_liked)
+                                        }
+                                        likes={Math.max(
+                                            0,
+                                            (resolvedActiveCommentPost.likes ??
+                                                resolvedActiveCommentPost.like_count ??
+                                                resolvedActiveCommentPost.likes_count ??
+                                                0) + (likesOffsets[resolvedActiveCommentPost.id] || 0)
+                                        )}
+                                        onLike={handleLikePost}
+                                        isFollowing={Boolean(
+                                            resolvedActiveCommentPost.user_id &&
+                                                followedUsers[resolvedActiveCommentPost.user_id]
+                                        )}
+                                        onToggleFollow={toggleFollowUser}
+                                    />
+                                ) : (
+                                <>
                                 {/* Compact User Profile Card */}
                                 {showProfileCard && (
                                     <motion.div variants={homeCardVariants}>
@@ -2352,6 +2402,8 @@ export default function Home() {
                                             )}
                                         </div>
                                     </motion.div>
+                                )}
+                                </>
                                 )}
                             </motion.div>
                         )}

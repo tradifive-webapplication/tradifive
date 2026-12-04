@@ -130,6 +130,7 @@ interface FeedCardProps {
     onDelete?: (postId: string) => void;
     onVote?: (postId: string, updatedMediaUrl: string) => void;
     onImageClick?: (url: string) => void;
+    onOpenComments?: (feed: FeedPost) => void;
 }
 
 const formatCompactPostTime = (iso: string): string => {
@@ -157,7 +158,8 @@ function FeedCard({
     onEdit,
     onDelete,
     onVote,
-    onImageClick
+    onImageClick,
+    onOpenComments
 }: FeedCardProps) {
     const navigate = useNavigate();
 
@@ -1124,6 +1126,13 @@ function FeedCard({
                         initialBookmarked={isBookmarked}
                         initialViews={localViewCount}
                         onLike={onLike}
+                        onCommentClick={() => {
+                            if (onOpenComments && typeof window !== "undefined" && window.innerWidth >= 1024) {
+                                onOpenComments(feed);
+                            } else {
+                                setShowComments(true);
+                            }
+                        }}
                         className="pt-2 -ml-1.5"
                     />
                 </div>

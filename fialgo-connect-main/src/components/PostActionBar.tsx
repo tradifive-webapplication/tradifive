@@ -721,7 +721,7 @@ export default function PostActionBar({
       <button
         type="button"
         onClick={handleComment}
-        className="group flex items-center gap-1.5 p-1.5 -ml-1.5 rounded-full transition-all duration-150 hover:text-sky-500 dark:hover:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-500/10 cursor-pointer"
+        className="group flex items-center gap-1.5 p-1.5 -ml-1.5 rounded-full transition-all duration-150 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
         title="Reply"
       >
         <span className="inline-flex transition-transform duration-150 group-hover:scale-110 group-active:scale-95">

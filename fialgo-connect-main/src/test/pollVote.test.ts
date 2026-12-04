@@ -41,4 +41,20 @@ describe("Social Poll Voting Helper", () => {
     const pollCardSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/PollCard.tsx"), "utf8");
     expect(pollCardSrc).not.toMatch(/blue-|indigo-/);
   });
+
+  it("opens comment section inside Home right sidebar on desktop and CommentModal fallback on mobile", () => {
+    const feedCardSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/FeedCard.tsx"), "utf8");
+    expect(feedCardSrc).toContain("onCommentClick={() => {");
+    expect(feedCardSrc).toContain("onOpenComments(feed)");
+    expect(feedCardSrc).toContain("setShowComments(true)");
+
+    const commentModalSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/CommentModal.tsx"), "utf8");
+    expect(commentModalSrc).toContain("embedded = false");
+    expect(commentModalSrc).toContain("flex justify-end");
+    expect(commentModalSrc).toContain("setIsComposerOpen(true)");
+
+    const homeSrc = fs.readFileSync(path.resolve(process.cwd(), "src/pages/Home.tsx"), "utf8");
+    expect(homeSrc).toContain("activeCommentPost");
+    expect(homeSrc).toContain("CommentModal");
+  });
 });

@@ -23,6 +23,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { Heart as IconlyHeart } from "react-iconly";
+import { broadcastPostSync } from "@/components/PostActionBar";
+import { getPublicHandleDisplay, getPublicProfileSlug } from "@/utils/usernameValidation";
 
 interface Comment {
   id: string;
@@ -46,6 +48,7 @@ interface CommentModalProps {
   post: any;
   onCommentsCountChange: (newCount: number) => void;
   focusedImageUrl?: string | null;
+  embedded?: boolean;
   isLiked?: boolean;
   likes?: number;
   onLike?: (postId: string) => void;
@@ -70,6 +73,7 @@ export default function CommentModal({
   post,
   onCommentsCountChange,
   focusedImageUrl,
+  embedded = false,
   isLiked = false,
   likes = 0,
   onLike,
@@ -102,8 +106,8 @@ export default function CommentModal({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
 
-  const authorName = post.profiles?.full_name || post.profiles?.display_name || "Anonymous Trader";
-  const authorHandle = post.profiles?.username ? `@${post.profiles.username}` : "@anonymous";
+  const authorName = post.profiles?.full_name || post.profiles?.display_name || "User";
+  const authorHandle = getPublicHandleDisplay(post.profiles) || "@user";
   const authorAvatar = post.profiles?.avatar_url || "/default-avatar.svg";
   const allowComments = post.allow_comments !== false;
   const isOwnPost = Boolean(
@@ -141,15 +145,21 @@ export default function CommentModal({
     };
   }, [isOpen]);
 
-  // Reset composer state when modal closes
+  // Auto-open & reset composer state cleanly when drawer opens/closes or switches posts
   useEffect(() => {
     if (!isOpen) {
       setIsComposerOpen(false);
       setShowEmojiStrip(false);
       setReplyingToCommentId(null);
       setInputText("");
+    } else if (!focusedImageUrl && allowComments) {
+      setReplyingToCommentId(null);
+      setReplyTargetName(authorName);
+      setReplyTargetHandle(authorHandle);
+      setInputText("");
+      setIsComposerOpen(true);
     }
-  }, [isOpen]);
+  }, [isOpen, postId, focusedImageUrl, allowComments, authorName, authorHandle]);
 
   // Auto-focus textarea when composer opens
   useEffect(() => {
@@ -229,7 +239,7 @@ export default function CommentModal({
       if (!part) return null;
       if (part.startsWith("$") || part.startsWith("#")) {
         return (
-          <span key={idx} className="text-blue-600 dark:text-blue-400 font-medium">
+          <span key={idx} className="text-slate-900 dark:text-white font-semibold">
             {part}
           </span>
         );
@@ -242,7 +252,7 @@ export default function CommentModal({
               e.stopPropagation();
               handleUserClick(part.slice(1));
             }}
-            className="text-blue-600 dark:text-blue-400 font-medium hover:underline cursor-pointer"
+            className="text-slate-900 dark:text-white font-semibold hover:underline cursor-pointer"
           >
             {part}
           </span>
@@ -411,6 +421,7 @@ export default function CommentModal({
         const updatedList = [...comments, publishedComment];
         setComments(updatedList);
         onCommentsCountChange(updatedList.length);
+        broadcastPostSync({ postId, action: "comment", commentCount: updatedList.length });
         setInputText("");
         setIsComposerOpen(false);
         setShowEmojiStrip(false);
@@ -461,6 +472,7 @@ export default function CommentModal({
       );
       setComments(updatedList);
       onCommentsCountChange(updatedList.length);
+      broadcastPostSync({ postId, action: "comment", commentCount: updatedList.length });
       toast.success("Reply deleted");
     } catch (err) {
       console.error("Failed to delete comment:", err);
@@ -497,11 +509,14 @@ export default function CommentModal({
     return acc;
   }, {} as Record<string, Comment[]>);
 
-  const handleUserClick = (username: string | null | undefined) => {
-    if (!username) return;
-    const cleanUsername = username.startsWith("@") ? username.substring(1) : username;
+  const handleUserClick = (target?: { id?: string | null; username?: string | null; has_chosen_username?: boolean | null } | string | null) => {
+    if (!target) return;
+    const slug =
+      typeof target === "string"
+        ? target.replace(/^@+/, "")
+        : getPublicProfileSlug(target);
     onClose();
-    navigate(`/user/${cleanUsername}`);
+    navigate(`/user/${slug}`);
   };
 
   if (!isOpen) return null;
@@ -554,47 +569,39 @@ export default function CommentModal({
     );
   }
 
-  // ── Native Post + Replies View (Matching Reference Images 1 & 2) ──
-  return createPortal(
-    <AnimatePresence>
-      <div
-        className="fixed inset-x-0 top-0 z-[9999] flex items-end md:items-center justify-center md:p-6"
-        style={{
-          height: viewportStyle.height || "100dvh",
-          top: viewportStyle.top ? `${viewportStyle.top}px` : 0,
-        }}
-      >
-        {/* Backdrop */}
-        <div
-          className="fixed inset-0 bg-black/50 backdrop-blur-sm cursor-pointer"
+  const commentPanelContent = (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className={
+        embedded
+          ? "w-full h-[calc(100vh-132px)] rounded-[22px] bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none flex flex-col overflow-hidden font-sans text-slate-900 dark:text-slate-100"
+          : "relative z-10 w-full md:max-w-[460px] h-full bg-white dark:bg-[#141416] md:border-l border-slate-200/85 dark:border-white/10 shadow-[-16px_0_48px_rgba(15,23,42,0.14)] flex flex-col overflow-hidden font-sans text-slate-900 dark:text-slate-100"
+      }
+    >
+      {/* Top Bar: Back + "Comments" + Close */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/10 shrink-0 bg-white dark:bg-transparent">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+            aria-label="Back to sidebar"
+          >
+            <ChevronLeft size={18} strokeWidth={2.3} />
+          </button>
+          <h2 className="text-[15.5px] font-bold text-slate-900 dark:text-white tracking-tight">
+            Comments {comments.length > 0 ? `(${comments.length})` : ""}
+          </h2>
+        </div>
+        <button
+          type="button"
           onClick={onClose}
-        />
-
-        {/* Post View Container */}
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 24 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
-          onClick={(e) => e.stopPropagation()}
-          className="relative z-10 w-full md:max-w-[640px] h-full md:h-[88vh] bg-white dark:bg-[#141416] md:rounded-[28px] figma-card-shadow flex flex-col overflow-hidden font-sans text-slate-900 dark:text-slate-100"
+          className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+          aria-label="Close comments"
         >
-          {/* Top Bar: Circular Back (<) + "Post" */}
-          <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-white/10 shrink-0 bg-white dark:bg-[#141416]">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
-                aria-label="Back"
-              >
-                <ChevronLeft size={19} strokeWidth={2.4} />
-              </button>
-              <h2 className="text-[17px] font-bold text-slate-900 dark:text-white tracking-tight">
-                Post
-              </h2>
-            </div>
-          </div>
+          <X size={16} strokeWidth={2.2} />
+        </button>
+      </div>
 
           {/* Scrollable Body: Original Post + Divider + Replies */}
           <div
@@ -606,7 +613,7 @@ export default function CommentModal({
               {/* Author Row */}
               <div className="flex items-center justify-between gap-3">
                 <div
-                  onClick={() => handleUserClick(post.profiles?.username || post.user_id)}
+                  onClick={() => handleUserClick({ id: post.user_id, ...(post.profiles || {}) })}
                   className="flex items-center gap-3 min-w-0 cursor-pointer"
                 >
                   <img
@@ -682,7 +689,7 @@ export default function CommentModal({
               {extraPostTags.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1">
                   {extraPostTags.map((tag) => (
-                    <span key={tag} className="text-[14.5px] font-medium text-blue-600 dark:text-blue-400">
+                    <span key={tag} className="text-[14px] font-medium text-slate-600 dark:text-neutral-300">
                       #{tag}
                     </span>
                   ))}
@@ -791,15 +798,15 @@ export default function CommentModal({
                   onClick={onBookmark}
                   className={`p-1.5 rounded-full transition-colors cursor-pointer ${
                     isBookmarked
-                      ? "text-blue-500"
-                      : "hover:text-blue-500"
+                      ? "text-slate-900 dark:text-white"
+                      : "hover:text-slate-900 dark:hover:text-white"
                   }`}
                   title="Bookmark"
                 >
                   <Bookmark
                     size={18}
                     strokeWidth={1.9}
-                    className={isBookmarked ? "fill-blue-500 text-blue-500" : ""}
+                    className={isBookmarked ? "fill-slate-900 text-slate-900 dark:fill-white dark:text-white" : ""}
                   />
                 </button>
 
@@ -841,14 +848,12 @@ export default function CommentModal({
                 </div>
               ) : (
                 rootComments.map((comment) => {
-                  const commenterName = comment.profiles?.full_name || "Anonymous Trader";
-                  const commenterHandle = comment.profiles?.username
-                    ? `@${comment.profiles.username}`
-                    : "@anonymous";
+                  const commenterName = comment.profiles?.full_name || "User";
+                  const commenterHandle = getPublicHandleDisplay(comment.profiles) || "@user";
                   const commenterAvatar = comment.profiles?.avatar_url || "/default-avatar.svg";
                   const isOwnComment =
                     comment.user_id === currentUserId ||
-                    commenterHandle === `@${localStorage.getItem("tradifive_cached_username")}`;
+                    comment.profiles?.username === localStorage.getItem("tradifive_cached_username");
                   const commentReplies = repliesMap[comment.id] || [];
 
                   return (
@@ -858,7 +863,7 @@ export default function CommentModal({
                           src={commenterAvatar}
                           alt={commenterName}
                           onClick={() =>
-                            handleUserClick(comment.profiles?.username || commenterName)
+                            handleUserClick({ id: comment.user_id, ...(comment.profiles || {}) })
                           }
                           className="w-9 h-9 rounded-full shrink-0 border border-slate-200/60 dark:border-white/10 object-cover bg-slate-100 cursor-pointer"
                           onError={(e) => {
@@ -958,14 +963,12 @@ export default function CommentModal({
                       {commentReplies.length > 0 && (
                         <div className="ml-5 pl-4 border-l-2 border-slate-100 dark:border-white/10 space-y-3">
                           {commentReplies.map((reply) => {
-                            const rName = reply.profiles?.full_name || "Anonymous Trader";
-                            const rHandle = reply.profiles?.username
-                              ? `@${reply.profiles.username}`
-                              : "@anonymous";
+                            const rName = reply.profiles?.full_name || "User";
+                            const rHandle = getPublicHandleDisplay(reply.profiles) || "@user";
                             const rAvatar = reply.profiles?.avatar_url || "/default-avatar.svg";
                             const isOwnReply =
                               reply.user_id === currentUserId ||
-                              rHandle === `@${localStorage.getItem("tradifive_cached_username")}`;
+                              reply.profiles?.username === localStorage.getItem("tradifive_cached_username");
 
                             return (
                               <div key={reply.id} className="flex gap-2.5 items-start">
@@ -973,7 +976,7 @@ export default function CommentModal({
                                   src={rAvatar}
                                   alt={rName}
                                   onClick={() =>
-                                    handleUserClick(reply.profiles?.username || rName)
+                                    handleUserClick({ id: reply.user_id, ...(reply.profiles || {}) })
                                   }
                                   className="w-7 h-7 rounded-full shrink-0 border border-slate-200/60 dark:border-white/10 object-cover bg-slate-100 cursor-pointer"
                                   onError={(e) => {
@@ -1018,7 +1021,7 @@ export default function CommentModal({
           </div>
 
           {/* Bottom Reply Bar: Collapsed Pill (Image 1) -> Expanded Composer above Keyboard (Image 2) */}
-          <div className="shrink-0 bg-white dark:bg-[#141416] border-t border-slate-100 dark:border-white/10">
+          <div className="shrink-0 bg-white dark:bg-transparent border-t border-slate-100 dark:border-white/10">
             {!allowComments ? (
               <div className="px-4 py-3.5 flex items-center justify-center gap-2 text-slate-400 text-[12.5px] font-semibold select-none">
                 <Lock size={14} />
@@ -1109,7 +1112,7 @@ export default function CommentModal({
                   </div>
                 )}
 
-                {/* Row 3: Emoji + GIF buttons on Left, "Reply" Pill Button on Right */}
+                {/* Row 3: Emoji on Left, "Reply" Pill Button on Right */}
                 <div className="flex items-center justify-between pt-1">
                   <div className="flex items-center gap-2 pl-12">
                     <button
@@ -1124,15 +1127,6 @@ export default function CommentModal({
                       aria-label="Add emoji"
                     >
                       <Smile size={18} strokeWidth={2} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toast.info("GIF picker coming soon")}
-                      className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 flex items-center justify-center text-[11px] font-extrabold tracking-tight transition-colors cursor-pointer"
-                      title="Add GIF"
-                      aria-label="Add GIF"
-                    >
-                      GIF
                     </button>
                   </div>
 
@@ -1151,6 +1145,35 @@ export default function CommentModal({
               </form>
             )}
           </div>
+    </div>
+  );
+
+  if (embedded) {
+    return commentPanelContent;
+  }
+
+  return createPortal(
+    <AnimatePresence>
+      <div
+        className="fixed inset-x-0 top-0 z-[9999] flex justify-end items-end md:items-stretch p-0"
+        style={{
+          height: viewportStyle.height || "100dvh",
+          top: viewportStyle.top ? `${viewportStyle.top}px` : 0,
+        }}
+      >
+        {/* Backdrop */}
+        <div
+          className="fixed inset-0 bg-black/40 backdrop-blur-[2px] cursor-pointer"
+          onClick={onClose}
+        />
+        <motion.div
+          initial={{ opacity: 0.9, x: "100%" }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0.9, x: "100%" }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="relative z-10 w-full md:max-w-[460px] h-full flex"
+        >
+          {commentPanelContent}
         </motion.div>
       </div>
     </AnimatePresence>,
