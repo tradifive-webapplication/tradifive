@@ -1628,19 +1628,32 @@ export default function Home() {
     const followerCountText = followers?.count?.toLocaleString() || "0";
     const followersAvatarsList = followers?.avatars || [];
 
+    const hasLeftCol = currentTab !== 'calendar' && (showWatchlist || showCalendar || showFollowers);
+    const hasRightCol = currentTab !== 'calendar' && (showProfileCard || showRequests || showSuggestions || showStreaks || showDisciplined);
+    const homeGridClass =
+        currentTab === 'calendar'
+            ? "grid grid-cols-1 gap-0 relative items-start min-h-full"
+            : hasLeftCol && hasRightCol
+            ? "grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(260px,340px)] xl:grid-cols-[minmax(240px,1fr)_minmax(0,560px)_minmax(240px,1fr)] justify-center gap-0 lg:gap-5 relative items-start min-h-full"
+            : hasRightCol
+            ? "grid grid-cols-1 lg:grid-cols-[minmax(0,560px)_minmax(260px,340px)] justify-center gap-0 lg:gap-5 relative items-start min-h-full"
+            : hasLeftCol
+            ? "grid grid-cols-1 xl:grid-cols-[minmax(240px,340px)_minmax(0,560px)] justify-center gap-0 lg:gap-5 relative items-start min-h-full"
+            : "grid grid-cols-1 lg:grid-cols-[minmax(0,560px)] justify-center gap-0 relative items-start min-h-full";
+
     return (
         <>
             <CommunityPageWrapper breadcrumbs={[{ label: "Home", path: "/home" }]} headerActions={null} noScroll={true} noPadding={true}>
                 <div className="w-full min-h-full flex flex-col px-0 sm:px-4 lg:px-6 xl:px-8 pt-0 pb-0 select-none font-sans text-slate-800 dark:text-slate-100">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-5 relative items-start min-h-full">
+                    <div className={homeGridClass}>
 
-                        {/* --- COLUMN 1: LEFT SIDEBAR (col-span-3) --- */}
-                        {currentTab !== 'calendar' && (showWatchlist || showCalendar || showFollowers) && (
+                        {/* --- COLUMN 1: LEFT SIDEBAR --- */}
+                        {hasLeftCol && (
                             <motion.div
                                 variants={homeContainerVariants}
                                 initial="hidden"
                                 animate="visible"
-                                className="hidden xl:block xl:col-span-3 xl:col-start-1 xl:sticky xl:top-4 xl:max-h-[calc(100vh-110px)] xl:overflow-y-auto amazing-scrollbar space-y-3.5 px-1 xl:px-2 pt-4 pb-4"
+                                className="hidden xl:block xl:sticky xl:top-4 xl:max-h-[calc(100vh-110px)] xl:overflow-y-auto amazing-scrollbar space-y-3.5 px-1 xl:px-2 pt-4 pb-4"
                             >
 
                                 {/* A. My Watchlist / Market Segment */}
@@ -1834,16 +1847,12 @@ export default function Home() {
 
                             </motion.div>
                         )}
-                        {/* --- COLUMN 2: MIDDLE MAIN CONTENT (consistent centered width regardless of hidden sidebars) --- */}
+                        {/* --- COLUMN 2: MIDDLE MAIN CONTENT (focused 560px feed column) --- */}
                         <div
                             className={`relative flex flex-col min-h-[calc(100vh-80px)] ${
                                 currentTab === 'calendar'
-                                    ? 'col-span-12 px-4 sm:px-8'
-                                    : `col-span-12 lg:col-span-8 ${
-                                        !(showProfileCard || showRequests || showSuggestions || showStreaks || showDisciplined)
-                                            ? 'lg:col-start-3'
-                                            : ''
-                                    } xl:col-span-6 xl:col-start-4 md:border-x md:border-slate-200/85 dark:md:border-white/[0.09]`
+                                    ? 'px-4 sm:px-8'
+                                    : 'w-full md:border-x md:border-slate-200/85 dark:md:border-white/[0.09]'
                             }`}
                         >
                             {/* Dead-center top floating pill — appears ONLY when someone posts a new post */}
@@ -2251,12 +2260,12 @@ export default function Home() {
                         </div>
 
                         {/* --- COLUMN 3: RIGHT SIDEBAR (Profile Card + Optional Community Widgets) --- */}
-                        {currentTab !== 'calendar' && (showProfileCard || showRequests || showSuggestions || showStreaks || showDisciplined) && (
+                        {hasRightCol && (
                             <motion.div
                                 variants={homeContainerVariants}
                                 initial="hidden"
                                 animate="visible"
-                                className="hidden lg:block lg:col-span-4 xl:col-span-3 xl:col-start-10 lg:sticky lg:top-4 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto amazing-scrollbar space-y-3.5 px-1 xl:px-2 pt-4 pb-4"
+                                className="hidden lg:block lg:sticky lg:top-4 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto amazing-scrollbar space-y-3.5 px-1 xl:px-2 pt-4 pb-4"
                             >
                                 {/* Compact User Profile Card */}
                                 {showProfileCard && (
