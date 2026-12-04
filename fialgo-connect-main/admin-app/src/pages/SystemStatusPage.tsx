@@ -99,6 +99,25 @@ interface SystemStorageSnapshot {
     };
     accounts: MetaApiAccountSummary[];
   };
+  aiCoach?: {
+    configured: boolean;
+    billingDashboardUrl: string;
+    todayIST: string;
+    totalCreditsUsedToday: number;
+    totalDailyAllocationAcrossUsers: number;
+    activeUsersToday: number;
+    messagesLast24h: number;
+  };
+  resend?: {
+    configured: boolean;
+    reachable: boolean;
+    error: string | null;
+    billingDashboardUrl: string;
+    sentTodayUtc: number;
+    sentRecentSampleCount: number;
+    hasMoreSample: boolean;
+    verifiedDomains: string[];
+  };
   integrations: {
     supabaseServiceRole: boolean;
     metaApi: boolean;
@@ -702,7 +721,106 @@ export default function SystemStatusPage() {
         </div>
       </div>
 
-      {/* Bottom: Server Integration Readiness */}
+      {/* Bottom Row: AI Coach Usage + Resend Email Quota + Integrations */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
+        {/* AI Coach & Gemini Capacity */}
+        <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+              <Activity size={13} className="text-purple-400" />
+              AI Coach Credits &amp; Gemini Load
+            </h3>
+            <a
+              href={snapshot?.aiCoach?.billingDashboardUrl || "https://aistudio.google.com/usage"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white text-black hover:bg-neutral-200 text-[10px] font-bold transition-colors"
+            >
+              <span>Open AI Studio Billing</span>
+              <ExternalLink size={11} />
+            </a>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 font-mono">
+            <div className="p-3 rounded-lg bg-black/25 border border-white/[0.04]">
+              <p className="text-[9px] text-neutral-500 uppercase">Used Today (IST)</p>
+              <p className="text-lg font-black text-white mt-1">
+                {snapshot?.aiCoach?.totalCreditsUsedToday ?? 0}
+              </p>
+              <p className="text-[9px] text-neutral-500">
+                {snapshot?.aiCoach?.activeUsersToday ?? 0} active users
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-black/25 border border-white/[0.04]">
+              <p className="text-[9px] text-neutral-500 uppercase">User Daily Cap</p>
+              <p className="text-lg font-black text-emerald-400 mt-1">
+                {(snapshot?.aiCoach?.totalDailyAllocationAcrossUsers ?? 0).toLocaleString()}
+              </p>
+              <p className="text-[9px] text-neutral-500">5/50/150 per tier</p>
+            </div>
+            <div className="p-3 rounded-lg bg-black/25 border border-white/[0.04]">
+              <p className="text-[9px] text-neutral-500 uppercase">24h Messages</p>
+              <p className="text-lg font-black text-white mt-1">
+                {snapshot?.aiCoach?.messagesLast24h ?? 0}
+              </p>
+              <p className="text-[9px] text-neutral-500">AI chats</p>
+            </div>
+          </div>
+          <p className="text-[10px] text-neutral-500 leading-relaxed">
+            Shows real TradiFive daily credit consumption vs user plan caps. Google Gemini RPM/dollar spend is visible in Google AI Studio.
+          </p>
+        </div>
+
+        {/* Resend Email Quota */}
+        <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+              <Server size={13} className="text-sky-400" />
+              Resend Email Quota (OTP &amp; Alerts)
+            </h3>
+            <a
+              href={snapshot?.resend?.billingDashboardUrl || "https://resend.com/overview"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white text-black hover:bg-neutral-200 text-[10px] font-bold transition-colors"
+            >
+              <span>Open Resend Usage</span>
+              <ExternalLink size={11} />
+            </a>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 font-mono">
+            <div className="p-3 rounded-lg bg-black/25 border border-white/[0.04]">
+              <p className="text-[9px] text-neutral-500 uppercase">Sent Today (UTC)</p>
+              <p className="text-lg font-black text-white mt-1">
+                {snapshot?.resend?.sentTodayUtc ?? 0}
+              </p>
+              <p className="text-[9px] text-neutral-500">Free cap: 100/day</p>
+            </div>
+            <div className="p-3 rounded-lg bg-black/25 border border-white/[0.04]">
+              <p className="text-[9px] text-neutral-500 uppercase">Recent Sample</p>
+              <p className="text-lg font-black text-white mt-1">
+                {snapshot?.resend?.sentRecentSampleCount ?? 0}
+                {snapshot?.resend?.hasMoreSample ? "+" : ""}
+              </p>
+              <p className="text-[9px] text-neutral-500">Free: 3,000/mo</p>
+            </div>
+            <div className="p-3 rounded-lg bg-black/25 border border-white/[0.04]">
+              <p className="text-[9px] text-neutral-500 uppercase">Verified Domain</p>
+              <p className="text-xs font-black text-emerald-400 mt-1.5 truncate">
+                {snapshot?.resend?.verifiedDomains?.length
+                  ? snapshot.resend.verifiedDomains[0]
+                  : snapshot?.resend?.reachable
+                  ? "None verified"
+                  : "Check Resend"}
+              </p>
+            </div>
+          </div>
+          <p className="text-[10px] text-neutral-500 leading-relaxed">
+            Every signup OTP, password reset, and new-device login alert sends 1 email. Upgrade Resend before daily volume exceeds 100/day.
+          </p>
+        </div>
+      </div>
+
+      {/* Production Service Configuration Status */}
       <div className="bg-[#1E1E1E] border border-white/5 rounded-xl p-5">
         <h3 className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest mb-4 flex items-center gap-2">
           <ShieldCheck size={13} className="text-emerald-400" />

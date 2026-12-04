@@ -85,6 +85,25 @@ export interface SystemStorageSnapshot {
     };
     accounts: MetaApiAccountSummary[];
   };
+  aiCoach: {
+    configured: boolean;
+    billingDashboardUrl: string;
+    todayIST: string;
+    totalCreditsUsedToday: number;
+    totalDailyAllocationAcrossUsers: number;
+    activeUsersToday: number;
+    messagesLast24h: number;
+  };
+  resend: {
+    configured: boolean;
+    reachable: boolean;
+    error: string | null;
+    billingDashboardUrl: string;
+    sentTodayUtc: number;
+    sentRecentSampleCount: number;
+    hasMoreSample: boolean;
+    verifiedDomains: string[];
+  };
   integrations: {
     supabaseServiceRole: boolean;
     metaApi: boolean;
@@ -209,6 +228,8 @@ export async function collectSystemStorageSnapshot(admin: SupabaseClient): Promi
     dbStatsRes,
     bucketsRes,
     storyDataRes,
+    aiCreditsRowsRes,
+    aiMessages24hCount,
   ] = await Promise.all([
     safeCountTable(admin, 'profiles'),
     safeCountTable(admin, 'trades'),
@@ -228,6 +249,13 @@ export async function collectSystemStorageSnapshot(admin: SupabaseClient): Promi
       .eq('post_type', 'story')
       .ilike('media_url', 'data:%')
       .limit(500),
+    admin
+      .from('profiles')
+      .select('ai_credits_remaining, ai_credits_max, ai_credits_last_reset')
+      .limit(2000),
+    safeCountTable(admin, 'ai_chat_messages', (q) =>
+      q.gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+    ),
   ]);
 
   const dbLatencyMs = Math.max(1, Date.now() - pingStart);
@@ -251,6 +279,71 @@ export async function collectSystemStorageSnapshot(admin: SupabaseClient): Promi
   }, 0);
 
   const starterCount = Math.max(0, profilesCount - proCount - eliteCount);
+
+  // Real AI Coach daily IST credit telemetry from profiles + ai_chat_messages
+  const todayIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const aiRows = Array.isArray((aiCreditsRowsRes as any)?.data) ? (aiCreditsRowsRes as any).data : [];
+  let totalCreditsUsedToday = 0;
+  let activeUsersToday = 0;
+  for (const row of aiRows as any[]) {
+    if (String(row?.ai_credits_last_reset || '') === todayIST) {
+      const maxC = Number(row?.ai_credits_max ?? 0);
+      const remC = Number(row?.ai_credits_remaining ?? maxC);
+      const used = Math.max(0, maxC - remC);
+      if (used > 0) {
+        activeUsersToday += 1;
+        totalCreditsUsedToday += used;
+      }
+    }
+  }
+  const totalDailyAllocationAcrossUsers = starterCount * 5 + proCount * 50 + eliteCount * 150;
+
+  // Real Resend email usage telemetry via Resend REST API
+  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  const resendResult: SystemStorageSnapshot['resend'] = {
+    configured: Boolean(resendKey),
+    reachable: false,
+    error: resendKey ? null : 'RESEND_API_KEY is not configured on the server.',
+    billingDashboardUrl: 'https://resend.com/overview',
+    sentTodayUtc: 0,
+    sentRecentSampleCount: 0,
+    hasMoreSample: false,
+    verifiedDomains: [],
+  };
+
+  if (resendKey) {
+    const resendHeaders = { Authorization: `Bearer ${resendKey}`, Accept: 'application/json' };
+    const [emailsRes, domainsRes] = await Promise.all([
+      fetchJsonWithTimeout('https://api.resend.com/emails?limit=100', resendHeaders),
+      fetchJsonWithTimeout('https://api.resend.com/domains', resendHeaders),
+    ]);
+
+    if (emailsRes.ok || domainsRes.ok) {
+      resendResult.reachable = true;
+    } else {
+      resendResult.error =
+        emailsRes.status === 401 || emailsRes.status === 403
+          ? 'Resend API key rejected (401/403).'
+          : `Resend API unreachable (HTTP ${emailsRes.status || domainsRes.status || 'ERR'}).`;
+    }
+
+    if (emailsRes.ok && Array.isArray(emailsRes.data?.data)) {
+      const todayUtc = new Date().toISOString().slice(0, 10);
+      const emails = emailsRes.data.data as any[];
+      resendResult.sentRecentSampleCount = emails.length;
+      resendResult.hasMoreSample = Boolean(emailsRes.data?.has_more);
+      resendResult.sentTodayUtc = emails.filter((e) =>
+        String(e?.created_at || '').startsWith(todayUtc)
+      ).length;
+    }
+
+    if (domainsRes.ok && Array.isArray(domainsRes.data?.data)) {
+      resendResult.verifiedDomains = (domainsRes.data.data as any[])
+        .filter((d) => String(d?.status || '').toLowerCase() === 'verified')
+        .map((d) => String(d?.name || ''))
+        .filter(Boolean);
+    }
+  }
 
   // Query MetaAPI Quotas & Accounts cleanly on server
   const metaToken = (process.env.META_API_TOKEN || '').trim();
@@ -397,6 +490,16 @@ export async function collectSystemStorageSnapshot(admin: SupabaseClient): Promi
       },
     },
     metaApi: metaApiResult,
+    aiCoach: {
+      configured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+      billingDashboardUrl: 'https://aistudio.google.com/usage',
+      todayIST,
+      totalCreditsUsedToday,
+      totalDailyAllocationAcrossUsers,
+      activeUsersToday,
+      messagesLast24h: aiMessages24hCount,
+    },
+    resend: resendResult,
     integrations: {
       supabaseServiceRole: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
       metaApi: Boolean(metaToken) && metaApiResult.reachable,

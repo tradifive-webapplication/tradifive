@@ -17,11 +17,31 @@ describe("Admin System Storage & Quotas telemetry", () => {
     vi.restoreAllMocks();
   });
 
-  it("aggregates Supabase bucket bytes, table counts, story base64 bloat, and MetaAPI remaining quotas", async () => {
+  it("aggregates Supabase bucket bytes, table counts, story base64 bloat, MetaAPI quotas, AI Coach & Resend", async () => {
     process.env.META_API_TOKEN = "test-meta-token";
+    process.env.RESEND_API_KEY = "test-resend-key";
 
     global.fetch = vi.fn(async (url: any) => {
       const urlStr = String(url);
+      if (urlStr.includes("api.resend.com/emails")) {
+        const todayUtc = new Date().toISOString().slice(0, 10);
+        return new Response(
+          JSON.stringify({
+            has_more: false,
+            data: [
+              { id: "e-1", created_at: `${todayUtc} 10:00:00+00` },
+              { id: "e-2", created_at: `${todayUtc} 10:05:00+00` },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (urlStr.includes("api.resend.com/domains")) {
+        return new Response(
+          JSON.stringify({ data: [{ name: "tradifive.in", status: "verified" }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
       if (urlStr.endsWith("/users/current/accounts")) {
         return new Response(
           JSON.stringify([
@@ -78,14 +98,28 @@ describe("Admin System Storage & Quotas telemetry", () => {
           ai_chat_messages: 9,
         };
         const baseQuery: any = {
-          select: (_cols: string, opts?: any) => {
+          select: (cols: string, opts?: any) => {
             if (opts?.head) {
               const chain: any = {
                 eq: () => Promise.resolve({ count: 2, error: null }),
                 ilike: () => Promise.resolve({ count: 1, error: null }),
+                gte: () => Promise.resolve({ count: 6, error: null }),
                 then: (resolve: any) => resolve({ count: counts[table] ?? 0, error: null }),
               };
               return chain;
+            }
+            if (table === "profiles" && cols.includes("ai_credits_remaining")) {
+              const todayIST = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+              return {
+                limit: () =>
+                  Promise.resolve({
+                    data: [
+                      { ai_credits_max: 5, ai_credits_remaining: 2, ai_credits_last_reset: todayIST },
+                      { ai_credits_max: 50, ai_credits_remaining: 45, ai_credits_last_reset: todayIST },
+                    ],
+                    error: null,
+                  }),
+              };
             }
             return {
               eq: () => ({
@@ -157,6 +191,11 @@ describe("Admin System Storage & Quotas telemetry", () => {
     expect(snap.metaApi.primarySummary.maxAccounts?.remaining).toBe(48);
     expect(snap.metaApi.primarySummary.maxDeployedG2Accounts?.used).toBe(1);
     expect(snap.metaApi.primarySummary.maxDeployedG2Accounts?.remaining).toBe(24);
+    expect(snap.aiCoach.totalCreditsUsedToday).toBe(8);
+    expect(snap.aiCoach.activeUsersToday).toBe(2);
+    expect(snap.aiCoach.messagesLast24h).toBe(6);
+    expect(snap.resend.sentTodayUtc).toBe(2);
+    expect(snap.resend.verifiedDomains).toEqual(["tradifive.in"]);
   });
 
   it("wires SystemStatusPage to live system-storage API without mock Math.sin telemetry", () => {
