@@ -9,6 +9,21 @@ const NotFound = () => {
   useEffect(() => {
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);
 
+    try {
+      document.title = "Page Not Found — TradiFive";
+      const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+      if (robots) {
+        robots.setAttribute("content", "noindex, nofollow");
+      } else {
+        const meta = document.createElement("meta");
+        meta.setAttribute("name", "robots");
+        meta.setAttribute("content", "noindex, nofollow");
+        document.head.appendChild(meta);
+      }
+    } catch {
+      // ignore DOM errors
+    }
+
     // Auto-recovery: If user was redirected here after OAuth with wildcards or tokens,
     // check if a valid session exists and safely navigate them to /home
     supabase.auth.getSession().then(({ data: { session } }) => {

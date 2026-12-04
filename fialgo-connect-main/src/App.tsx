@@ -37,11 +37,17 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
         error?.message?.includes('Loading chunk') ||
         error?.message?.includes('dynamically imported module');
 
-      const key = `chunk_retry_${routeKey}`;
-      const alreadyRetried = sessionStorage.getItem(key);
+      let alreadyRetried = false;
+      try {
+        alreadyRetried = Boolean(sessionStorage.getItem(key));
+        if (isChunkError && !alreadyRetried) {
+          sessionStorage.setItem(key, 'true');
+        }
+      } catch {
+        // Ignore storage errors in restricted browsers/crawlers
+      }
 
       if (isChunkError && !alreadyRetried) {
-        sessionStorage.setItem(key, 'true');
         window.location.reload();
         return { default: (() => null) as unknown as T };
       }
@@ -162,6 +168,11 @@ const PUBLIC_ROUTE_SEO: Record<
     description:
       'Download the TradiFive desktop terminal and mobile app for instant MT5 sync, Risk Guard alerts, and trade journaling.',
   },
+  '/changelog': {
+    title: 'Changelog & Product Updates — TradiFive',
+    description:
+      'Explore the latest TradiFive releases, Risk Guard improvements, AI Coach updates, and execution tools.',
+  },
   '/contact': {
     title: 'Contact TradiFive Support — Help & Inquiries | TradiFive',
     description:
@@ -232,6 +243,12 @@ const PublicRouteLayout = () => {
     const canonicalUrl = `https://www.tradifive.in${seo.canonicalPath ?? location.pathname}`;
 
     document.title = seo.title;
+    upsertHeadMeta(
+      'meta[name="robots"]',
+      'name',
+      'robots',
+      'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+    );
     upsertHeadMeta('meta[name="description"]', 'name', 'description', seo.description);
     upsertHeadMeta('meta[property="og:title"]', 'property', 'og:title', seo.title);
     upsertHeadMeta('meta[property="og:description"]', 'property', 'og:description', seo.description);

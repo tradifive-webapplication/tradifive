@@ -39,6 +39,20 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Uncaught error:", error, errorInfo);
+    try {
+      const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+      if (robots) {
+        robots.setAttribute("content", "noindex, nofollow");
+      } else {
+        const meta = document.createElement("meta");
+        meta.setAttribute("name", "robots");
+        meta.setAttribute("content", "noindex, nofollow");
+        document.head.appendChild(meta);
+      }
+      document.title = "TradiFive";
+    } catch {
+      // ignore DOM errors
+    }
     this.setState({ error, errorInfo });
   }
 
