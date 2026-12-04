@@ -56,5 +56,9 @@ describe("Social Poll Voting Helper", () => {
     const homeSrc = fs.readFileSync(path.resolve(process.cwd(), "src/pages/Home.tsx"), "utf8");
     expect(homeSrc).toContain("activeCommentPost");
     expect(homeSrc).toContain("CommentModal");
+
+    // Ensure no React hooks exist after Home's early loading return (Rules of Hooks)
+    const afterEarlyReturn = homeSrc.split("if (!authChecked || loading)")[1] || "";
+    expect(afterEarlyReturn).not.toMatch(/\buse(State|Effect|Memo|Callback|Ref)\s*\(/);
   });
 });

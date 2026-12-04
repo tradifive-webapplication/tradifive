@@ -1391,6 +1391,11 @@ export default function Home() {
         return () => window.removeEventListener("community-scroll-top", handleScrollTopEvent);
     }, []);
 
+    const resolvedActiveCommentPost = useMemo(() => {
+        if (!activeCommentPost) return null;
+        return feeds.find((f) => f.id === activeCommentPost.id) || activeCommentPost;
+    }, [activeCommentPost, feeds]);
+
     if (!authChecked || loading) {
         return (
             <CommunityPageWrapper breadcrumbs={[{ label: "Home", path: "/home" }]} noScroll={true} noPadding={true}>
@@ -1628,11 +1633,6 @@ export default function Home() {
     // Blending state check helper (100% Real Database states)
     const followerCountText = followers?.count?.toLocaleString() || "0";
     const followersAvatarsList = followers?.avatars || [];
-
-    const resolvedActiveCommentPost = useMemo(() => {
-        if (!activeCommentPost) return null;
-        return feeds.find((f) => f.id === activeCommentPost.id) || activeCommentPost;
-    }, [activeCommentPost, feeds]);
 
     const hasLeftCol = currentTab !== 'calendar' && (showWatchlist || showCalendar || showFollowers);
     const hasRightCol = currentTab !== 'calendar' && (Boolean(resolvedActiveCommentPost) || showProfileCard || showRequests || showSuggestions || showStreaks || showDisciplined);
