@@ -632,10 +632,11 @@ export default function ProfileTab({
                   <button
                      type="button"
                      onClick={() => bannerUploadRef?.current?.click()}
+                     title="Upload Cover Banner (Max 5 MB)"
                      className="absolute bottom-3 right-3 bg-black/60 hover:bg-black/80 backdrop-blur-md text-white text-[12px] font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer z-10"
                   >
                      <Camera size={13} className="text-white" />
-                     <span>Cover</span>
+                     <span>Cover · 5 MB max</span>
                   </button>
                </div>
 
@@ -653,11 +654,14 @@ export default function ProfileTab({
                         type="button"
                         onClick={() => avatarUploadRef?.current?.click()}
                         className="absolute inset-0 bg-black/35 hover:bg-black/55 backdrop-blur-[1px] flex items-center justify-center text-white transition-opacity cursor-pointer"
-                        title="Change Avatar"
+                        title="Change Avatar (Max 2 MB)"
                      >
                         <Camera size={20} className="text-white drop-shadow" />
                      </button>
                   </div>
+                  <span className="text-[10.5px] font-medium text-slate-400 dark:text-neutral-500 pb-1">
+                     DP max 2 MB · Cover max 5 MB
+                  </span>
                </div>
 
                {/* Name, Username, Live Bio, Link & Stats (Live Card Preview) */}

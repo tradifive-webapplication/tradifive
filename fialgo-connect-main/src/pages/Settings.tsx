@@ -23,6 +23,13 @@ import { toast } from 'sonner';
 import { applyThemeWithTransition } from '@/utils/themeTransition';
 import { getGamificationState, saveGamificationState } from '@/utils/gamification';
 import { validateUsername } from '@/utils/usernameValidation';
+import {
+   compressProfileImageToJpeg,
+   getProfileStorageObjectPath,
+   PROFILE_IMAGE_POLICIES,
+   validateProfileImageFile,
+   withCacheBuster,
+} from '@/utils/profileImageLimits';
 import { CURRENT_APP_VERSION, fetchChangelogReleases, getLatestMajorVersion } from '@/lib/changelog';
 import { PricingCards } from '@/components/PricingCards';
 import { SubscriptionReceiptModal, type SubscriptionReceiptInfo } from '@/components/SubscriptionReceiptModal';
@@ -2161,73 +2168,56 @@ export default function Settings() {
    const tabTitles = TAB_TITLES;
 
    const uploadProfileImage = async (file: File, kind: 'avatar' | 'banner'): Promise<string> => {
-      const maxW = kind === 'avatar' ? 512 : 1600;
-      const maxH = kind === 'avatar' ? 512 : 900;
-      const quality = kind === 'avatar' ? 0.9 : 0.86;
-      const dataUrl = await resizeImageFile(file, maxW, maxH, quality);
-
-      try {
-         const { data: { user } } = await supabase.auth.getUser();
-         if (user?.id) {
-            const resp = await fetch(dataUrl);
-            const blob = await resp.blob();
-            const ext = blob.type === 'image/png' ? 'png' : 'jpg';
-            const path = `${user.id}/${kind}-${Date.now()}.${ext}`;
-            const { error: uploadErr } = await supabase.storage
-               .from('avatars')
-               .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
-
-            if (!uploadErr) {
-               const { data: pub } = supabase.storage.from('avatars').getPublicUrl(path);
-               if (pub?.publicUrl) return pub.publicUrl;
-            } else {
-               console.warn(`Storage upload fallback for ${kind}:`, uploadErr.message);
-            }
-         }
-      } catch (storageErr) {
-         console.warn(`Storage upload error for ${kind}, using compressed data URL:`, storageErr);
+      const validation = validateProfileImageFile(file, kind);
+      if (!validation.ok) {
+         throw new Error(validation.error);
       }
 
-      // Compact fallback if storage bucket upload isn't permitted
-      return await resizeImageFile(file, kind === 'avatar' ? 320 : 960, kind === 'avatar' ? 320 : 540, 0.78);
-   };
+      const { blob } = await compressProfileImageToJpeg(file, kind);
 
-   const resizeImageFile = (file: File, maxWidth: number, maxHeight: number, quality: number = 0.95): Promise<string> => {
-      return new Promise((resolve, reject) => {
-         const reader = new FileReader();
-         reader.onload = (e) => {
-            const img = new Image();
-            img.onload = () => {
-               const scale = Math.min(1, maxWidth / img.width, maxHeight / img.height);
-               const width = Math.max(1, Math.round(img.width * scale));
-               const height = Math.max(1, Math.round(img.height * scale));
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user?.id) {
+         throw new Error('Please sign in again before uploading profile media.');
+      }
 
-               // If image already fits within HD bounds and is reasonably sized, keep original quality
-               if (scale === 1 && file.size <= 2 * 1024 * 1024 && typeof e.target?.result === 'string') {
-                  resolve(e.target.result);
-                  return;
-               }
+      const path = getProfileStorageObjectPath(user.id, kind);
+      const { error: uploadErr } = await supabase.storage
+         .from('avatars')
+         .upload(path, blob, {
+            contentType: 'image/jpeg',
+            cacheControl: '3600',
+            upsert: true,
+         });
 
-               const canvas = document.createElement('canvas');
-               canvas.width = width;
-               canvas.height = height;
-               const ctx = canvas.getContext('2d');
-               if (ctx) {
-                  ctx.imageSmoothingEnabled = true;
-                  ctx.imageSmoothingQuality = 'high';
-                  ctx.drawImage(img, 0, 0, width, height);
-                  const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-                  resolve(canvas.toDataURL(mime, quality));
-               } else {
-                  resolve(e.target?.result as string);
-               }
-            };
-            img.onerror = reject;
-            img.src = e.target?.result as string;
-         };
-         reader.onerror = reject;
-         reader.readAsDataURL(file);
-      });
+      if (uploadErr) {
+         console.error(`Storage upload failed for ${kind}:`, uploadErr);
+         throw new Error(`Could not upload ${validation.policy.label.toLowerCase()} to storage. Please try again.`);
+      }
+
+      // Best-effort cleanup of older legacy timestamped / PNG files so each user keeps only 1 DP + 1 Cover
+      try {
+         const { data: existingObjects } = await supabase.storage.from('avatars').list(user.id, { limit: 100 });
+         const stalePaths = (existingObjects || [])
+            .map((obj: { name?: string }) => obj?.name)
+            .filter((name): name is string =>
+               Boolean(name) &&
+               name !== `${kind}.jpg` &&
+               (name.startsWith(`${kind}-`) || name === `${kind}.png` || name === `${kind}.webp`)
+            )
+            .map((name) => `${user.id}/${name}`);
+         if (stalePaths.length > 0) {
+            await supabase.storage.from('avatars').remove(stalePaths);
+         }
+      } catch (cleanupErr) {
+         console.warn(`Legacy ${kind} cleanup skipped:`, cleanupErr);
+      }
+
+      const { data: pub } = supabase.storage.from('avatars').getPublicUrl(path);
+      if (!pub?.publicUrl) {
+         throw new Error(`Could not resolve public URL for ${validation.policy.label.toLowerCase()}.`);
+      }
+
+      return withCacheBuster(pub.publicUrl);
    };
 
    return (
@@ -2835,31 +2825,41 @@ export default function Settings() {
                            </div>
 
                            {/* Hidden inputs triggers */}
-                           <input type="file" ref={avatarUploadRef} accept="image/*" className="hidden" onChange={async (e) => {
+                           <input type="file" ref={avatarUploadRef} accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={async (e) => {
                               const file = e.target.files?.[0];
                               e.target.value = "";
                               if (file) {
+                                 const check = validateProfileImageFile(file, 'avatar');
+                                 if (!check.ok) {
+                                    toast.error(check.error);
+                                    return;
+                                 }
                                  try {
                                     const uploadedUrl = await uploadProfileImage(file, 'avatar');
                                     setProfile((p: any) => ({...p, avatarUrl: uploadedUrl}));
-                                    toast.success("Profile photo updated — click Save to apply.");
-                                 } catch (err) {
+                                    toast.success(`Profile photo updated (max ${PROFILE_IMAGE_POLICIES.avatar.maxInputLabel}) — click Save to apply.`);
+                                 } catch (err: any) {
                                     console.error("Failed to upload avatar", err);
-                                    toast.error("Could not process profile photo. Please try another image.");
+                                    toast.error(err?.message || "Could not process profile photo. Please try another image.");
                                  }
                               }
                            }} />
-                           <input type="file" ref={bannerUploadRef} accept="image/*" className="hidden" onChange={async (e) => {
+                           <input type="file" ref={bannerUploadRef} accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={async (e) => {
                               const file = e.target.files?.[0];
                               e.target.value = "";
                               if (file) {
+                                 const check = validateProfileImageFile(file, 'banner');
+                                 if (!check.ok) {
+                                    toast.error(check.error);
+                                    return;
+                                 }
                                  try {
                                     const uploadedUrl = await uploadProfileImage(file, 'banner');
                                     setProfile((p: any) => ({...p, bannerUrl: uploadedUrl}));
-                                    toast.success("Banner image updated — click Save to apply.");
-                                 } catch (err) {
+                                    toast.success(`Banner image updated (max ${PROFILE_IMAGE_POLICIES.banner.maxInputLabel}) — click Save to apply.`);
+                                 } catch (err: any) {
                                     console.error("Failed to upload banner", err);
-                                    toast.error("Could not process banner image. Please try another image.");
+                                    toast.error(err?.message || "Could not process banner image. Please try another image.");
                                  }
                               }
                            }} />

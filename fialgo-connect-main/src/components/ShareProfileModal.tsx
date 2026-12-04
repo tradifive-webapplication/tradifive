@@ -25,6 +25,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { getMergedSocialLinks } from "@/components/ProfileSocialIcons";
+import {
+  compressProfileImageToJpeg,
+  validateProfileImageFile,
+} from "@/utils/profileImageLimits";
 
 export interface ShareProfileModalProps {
   isOpen: boolean;
@@ -222,18 +226,27 @@ export default function ShareProfileModal({
     }
   };
 
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+
+    const validation = validateProfileImageFile(file, "avatar");
+    if (!validation.ok) {
+      toast.error(validation.error);
+      return;
+    }
+
+    try {
+      const { dataUrl } = await compressProfileImageToJpeg(file, "avatar");
       setSettings((prev) => ({
         ...prev,
-        avatarUrl: reader.result as string,
+        avatarUrl: dataUrl,
       }));
       toast.success("Profile picture updated!");
-    };
-    reader.readAsDataURL(file);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not process profile picture.");
+    }
   };
 
   return (
@@ -630,12 +643,12 @@ export default function ShareProfileModal({
                         PICTURE
                       </span>
                       <p className="text-[12px] text-slate-500 dark:text-zinc-500 mb-3">
-                        Your profile picture shows on your page.
+                        Your profile picture shows on your page (max 2 MB).
                       </p>
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
                         onChange={handleAvatarUpload}
                         className="hidden"
                       />
