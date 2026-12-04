@@ -608,9 +608,7 @@ export default function Discover() {
             const cleanTradingStyle = userTags[0] || '';
 
             const publicHandle = getPublicHandleDisplay(p as any);
-            const displaySubtitle = publicHandle
-                ? (cleanTradingStyle ? `${publicHandle} · ${cleanTradingStyle}` : publicHandle)
-                : (cleanTradingStyle || p.location || "Trader");
+            const displaySubtitle = publicHandle || cleanTradingStyle || p.location || "";
 
             const rawSocial = getMergedSocialLinks(p as any);
             const normalizedSocial = {
@@ -629,7 +627,7 @@ export default function Discover() {
                 name: name,
                 username: p.username || p.id,
                 userSlug: cleanSlug,
-                handle: publicHandle || (cleanTradingStyle || "Trader"),
+                handle: publicHandle || "",
                 avatar: p.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff`,
                 cover_url: p.banner_url || (p as any).cover_url || '',
                 followingFormatted,
@@ -1018,9 +1016,9 @@ export default function Discover() {
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                         {searchResults.map(profile => {
                                             const publicHandle = getPublicHandleDisplay(profile as any);
-                                            const displayName = (profile as any).display_name || profile.full_name || (publicHandle ? publicHandle.slice(1) : "Trader");
+                                            const displayName = (profile as any).display_name || profile.full_name || (publicHandle ? publicHandle.slice(1) : "User");
                                             const displaySlug = getPublicProfileSlug(profile as any);
-                                            const displayHandle = publicHandle || profile.trading_style || "Trader";
+                                            const displayHandle = publicHandle || "";
                                             return (
                                                 <Link
                                                     key={profile.id}
@@ -1035,12 +1033,14 @@ export default function Discover() {
                                                             onError={handleImageError}
                                                         />
                                                         <div className="min-w-0">
-                                                            <h3 className="text-[13.5px] font-semibold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate leading-snug">
+                                                            <h3 className="text-[13.5px] font-semibold text-slate-900 dark:text-white group-hover:underline decoration-slate-300 dark:decoration-white/30 underline-offset-2 transition-colors truncate leading-snug">
                                                                 {displayName}
                                                             </h3>
-                                                            <p className="text-[12px] text-slate-400 dark:text-zinc-500 truncate mt-0.5">
-                                                                {displayHandle}
-                                                            </p>
+                                                            {displayHandle && (
+                                                                <p className="text-[12px] text-slate-400 dark:text-zinc-500 truncate mt-0.5">
+                                                                    {displayHandle}
+                                                                </p>
+                                                            )}
                                                         </div>
                                                     </div>
                                                     <span className="text-[11.5px] font-medium text-slate-400 group-hover:text-slate-700 dark:group-hover:text-zinc-200 transition-colors shrink-0 pr-1">

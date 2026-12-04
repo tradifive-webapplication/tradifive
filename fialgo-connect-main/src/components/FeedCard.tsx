@@ -13,6 +13,7 @@ import { UserHoverCard } from "@/components/UserHoverCard";
 import PostActionBar from "@/components/PostActionBar";
 import PollCard from "@/components/PollCard";
 import VerifiedBadge, { isEliteOrVerified } from "@/components/VerifiedBadge";
+import { getPublicHandleDisplay, getPublicProfileSlug } from "@/utils/usernameValidation";
 
 import {
   Chat as IconlyChat,
@@ -168,9 +169,10 @@ function FeedCard({
     const isOwnPost = Boolean(
         currentUserId && authorId && String(authorId) === String(currentUserId)
     );
-    const authorName = feed.profiles?.full_name || "Anonymous Trader";
-    const authorHandle = feed.profiles?.username ? `@${feed.profiles.username}` : "@anonymous";
-    const targetProfileParam = feed.profiles?.username || feed.user_id || authorHandle.replace('@', '');
+    const authorName = feed.profiles?.full_name || "User";
+    const resolvedHandle = getPublicHandleDisplay(feed.profiles);
+    const authorHandle = resolvedHandle || "@user";
+    const targetProfileParam = getPublicProfileSlug({ id: feed.user_id, ...(feed.profiles || {}) });
     const authorAvatar = feed.profiles?.avatar_url || "/default-avatar.svg";
     const rawImages = Array.isArray(feed.media_urls) ? feed.media_urls : [];
     const images =
@@ -668,13 +670,13 @@ function FeedCard({
                                 onToggleFollow={onToggleFollow}
                             >
                                 <Link to={`/user/${targetProfileParam}`} className="hover:opacity-85 transition-opacity group/feedcard flex items-baseline gap-1.5 min-w-0">
-                                    <p className="text-[14.5px] font-semibold text-slate-900 dark:text-white leading-tight truncate group-hover/feedcard:text-blue-600 dark:group-hover/feedcard:text-blue-400 transition-colors inline-flex items-center gap-1">
+                                    <p className="text-[14.5px] font-semibold text-slate-900 dark:text-white leading-tight truncate group-hover/feedcard:underline decoration-slate-300 dark:decoration-white/30 underline-offset-2 transition-colors inline-flex items-center gap-1">
                                         <span className="truncate">{authorName}</span>
                                         {isEliteOrVerified(feed.profiles) && <VerifiedBadge size={14} />}
                                     </p>
-                                    {feed.profiles?.username && (
+                                    {resolvedHandle && (
                                         <span className="text-[13px] text-slate-400 dark:text-zinc-500 font-normal truncate hidden sm:inline">
-                                            @{feed.profiles.username}
+                                            {resolvedHandle}
                                         </span>
                                     )}
                                 </Link>

@@ -1250,14 +1250,9 @@ export default function Home() {
             const rawName = (sug.display_name || sug.full_name || (sug.first_name ? `${sug.first_name} ${sug.last_name || ''}`.trim() : null) || '').trim();
             const displaySlug = getPublicProfileSlug(sug);
             const publicHandle = getPublicHandleDisplay(sug);
-            const displayName = rawName || (publicHandle ? publicHandle.slice(1) : "Trader");
+            const displayName = rawName || (publicHandle ? publicHandle.slice(1) : "User");
             const displayAvatar = sug.avatar_url || sug.avatar || "/default-avatar.svg";
-            const primaryStyle = sug.trading_style
-                ? String(sug.trading_style).split(',').map((s: string) => s.trim()).filter(Boolean).slice(0, 1).join('')
-                : "";
-            const subtitleText = publicHandle
-                ? (primaryStyle ? `${publicHandle} · ${primaryStyle}` : publicHandle)
-                : (primaryStyle || sug.location || "Trader");
+            const subtitleText = publicHandle || "";
 
             return (
                 <div
@@ -1275,16 +1270,18 @@ export default function Home() {
                         </div>
                         <div className="min-w-0 flex-1 overflow-hidden">
                             <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="text-[13.5px] font-semibold text-slate-900 dark:text-white truncate group-hover/user:text-indigo-600 dark:group-hover/user:text-indigo-400 transition-colors">
+                                <span className="text-[13.5px] font-semibold text-slate-900 dark:text-white truncate group-hover/user:underline decoration-slate-300 dark:decoration-white/30 underline-offset-2 transition-colors">
                                     {displayName}
                                 </span>
                                 {isEliteOrVerified(sug) && (
                                     <VerifiedBadge size={13} title="Verified Elite Trader" />
                                 )}
                             </div>
-                            <p className="text-xs text-slate-400 dark:text-slate-500 truncate mt-0.5">
-                                <span>{subtitleText}</span>
-                            </p>
+                            {subtitleText && (
+                                <p className="text-xs text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                                    <span>{subtitleText}</span>
+                                </p>
+                            )}
                         </div>
                     </Link>
 
@@ -1925,8 +1922,8 @@ export default function Home() {
                                                             {searchedTraders.map((t) => {
                                                                 const displaySlug = getPublicProfileSlug(t);
                                                                 const publicHandle = getPublicHandleDisplay(t);
-                                                                const displayName = t.display_name || t.full_name || (publicHandle ? publicHandle.slice(1) : "Trader");
-                                                                const subLabel = publicHandle || t.trading_style || "Trader";
+                                                                const displayName = t.display_name || t.full_name || (publicHandle ? publicHandle.slice(1) : "User");
+                                                                const subLabel = publicHandle || "";
                                                                 return (
                                                                     <div
                                                                         key={t.id}
@@ -1945,12 +1942,14 @@ export default function Home() {
                                                                                 onError={(e) => { (e.target as HTMLImageElement).src = "/default-avatar.svg"; }}
                                                                             />
                                                                             <div className="min-w-0">
-                                                                                <p className="text-[13px] font-bold text-slate-900 dark:text-white truncate group-hover:text-blue-500 transition-colors">
+                                                                                <p className="text-[13px] font-bold text-slate-900 dark:text-white truncate group-hover:underline decoration-slate-300 dark:decoration-white/30 underline-offset-2 transition-colors">
                                                                                     {displayName}
                                                                                 </p>
-                                                                                <p className="text-[11px] text-slate-400 truncate">
-                                                                                    {subLabel}
-                                                                                </p>
+                                                                                {subLabel && (
+                                                                                    <p className="text-[11px] text-slate-400 truncate">
+                                                                                        {subLabel}
+                                                                                    </p>
+                                                                                )}
                                                                             </div>
                                                                         </div>
                                                                         <span className="text-[11px] font-semibold text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white flex items-center gap-1 shrink-0">
@@ -2298,7 +2297,7 @@ export default function Home() {
                                                 <button
                                                     type="button"
                                                     onClick={() => navigate('/discover')}
-                                                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline cursor-pointer"
+                                                    className="text-xs font-medium text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                                                 >
                                                     View all
                                                 </button>

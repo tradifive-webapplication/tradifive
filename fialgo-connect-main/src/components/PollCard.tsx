@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { triggerHaptic } from "@/utils/haptics";
@@ -193,47 +193,47 @@ export const PollCard: React.FC<PollCardProps> = ({
         return hasVoted ? (
           <div
             key={`${idx}-${opt}`}
-            className={`relative w-full px-4 py-3 rounded-xl border transition-all duration-300 overflow-hidden select-none flex items-center justify-between ${
+            className={`relative w-full px-3.5 py-2.5 rounded-xl border transition-all duration-300 overflow-hidden select-none flex items-center justify-between gap-3 ${
               isSelected
-                ? "border-blue-500/40 bg-blue-50/50 dark:bg-blue-500/10"
-                : "border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03]"
+                ? "border-slate-900/25 dark:border-white/25 bg-slate-50/40 dark:bg-white/[0.02]"
+                : "border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-white/[0.015]"
             }`}
           >
             <div
-              className={`absolute inset-y-0 left-0 transition-all duration-700 ease-out ${
+              className={`absolute inset-y-0 left-0 transition-all duration-500 ease-out ${
                 isSelected
-                  ? "bg-blue-500/15 dark:bg-blue-500/20"
+                  ? "bg-slate-900/[0.08] dark:bg-white/[0.14]"
                   : isWinner
-                  ? "bg-slate-200/75 dark:bg-white/[0.09]"
-                  : "bg-slate-200/45 dark:bg-white/[0.05]"
+                  ? "bg-slate-200/70 dark:bg-white/[0.08]"
+                  : "bg-slate-200/45 dark:bg-white/[0.04]"
               }`}
               style={{ width: `${percentage}%` }}
             />
             <span
-              className={`relative z-10 flex items-center gap-2 text-[13.5px] ${
-                isSelected
-                  ? "font-bold text-blue-700 dark:text-blue-300"
-                  : isWinner
-                  ? "font-bold text-slate-900 dark:text-white"
-                  : "font-medium text-slate-700 dark:text-slate-200"
+              className={`relative z-10 flex items-center gap-2 text-[13.5px] min-w-0 ${
+                isSelected || isWinner
+                  ? "font-semibold text-slate-900 dark:text-white"
+                  : "font-medium text-slate-600 dark:text-neutral-300"
               }`}
             >
-              <span>{opt}</span>
-              {isSelected && <CheckCircle2 size={15} className="text-blue-600 dark:text-blue-400 shrink-0" />}
+              <span className="truncate">{opt}</span>
+              {isSelected && (
+                <Check
+                  size={14}
+                  strokeWidth={2.25}
+                  className="text-slate-900 dark:text-white shrink-0"
+                />
+              )}
             </span>
-            <div className="relative z-10 flex items-center gap-2 shrink-0 tabular-nums">
-              <span
-                className={`text-[12.5px] font-bold ${
-                  isSelected
-                    ? "text-blue-700 dark:text-blue-300"
-                    : isWinner
-                    ? "text-slate-900 dark:text-white"
-                    : "text-slate-500 dark:text-neutral-400"
-                }`}
-              >
-                {percentage}%
-              </span>
-            </div>
+            <span
+              className={`relative z-10 shrink-0 tabular-nums text-[12.5px] ${
+                isSelected || isWinner
+                  ? "font-semibold text-slate-900 dark:text-white"
+                  : "font-medium text-slate-500 dark:text-neutral-400"
+              }`}
+            >
+              {percentage}%
+            </span>
           </div>
         ) : (
           <button
@@ -241,25 +241,22 @@ export const PollCard: React.FC<PollCardProps> = ({
             type="button"
             disabled={submitting}
             onClick={(e) => handleVote(e, idx)}
-            className="w-full text-left px-4 py-3 rounded-xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-white/[0.02] hover:border-blue-500/60 hover:bg-blue-50/50 dark:hover:bg-blue-500/10 transition-all flex items-center justify-between group cursor-pointer active:scale-[0.995] disabled:opacity-60"
+            className="w-full text-left px-3.5 py-2.5 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-white dark:bg-white/[0.02] hover:border-slate-400 dark:hover:border-white/25 hover:bg-slate-50/90 dark:hover:bg-white/[0.05] transition-colors flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.995] disabled:opacity-60"
           >
-            <span className="font-semibold text-[13.5px] text-slate-800 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+            <span className="font-medium text-[13.5px] text-slate-800 dark:text-slate-100 group-hover:text-slate-950 dark:group-hover:text-white transition-colors truncate">
               {opt}
             </span>
-            <div className="w-4 h-4 rounded-full border-2 border-slate-300 dark:border-slate-600 group-hover:border-blue-500 transition-colors shrink-0" />
+            <span className="w-4 h-4 rounded-full border border-slate-300 dark:border-neutral-600 group-hover:border-slate-900 dark:group-hover:border-white transition-colors shrink-0" />
           </button>
         );
       })}
 
-      <div className="text-[11.5px] font-medium text-slate-500 dark:text-neutral-400 px-0.5 pt-1 flex items-center justify-between gap-2">
+      <div className="text-[12px] font-normal text-slate-500 dark:text-neutral-400 px-0.5 pt-1 flex items-center gap-1.5 tabular-nums">
         <span>
-          {totalVotes} vote{totalVotes !== 1 ? "s" : ""} · {hasVoted ? "Results" : "Tap an option to vote"}
+          {totalVotes} {totalVotes === 1 ? "vote" : "votes"}
         </span>
-        {isOwner && (
-          <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-2.5 py-0.5 rounded-full">
-            Your Poll
-          </span>
-        )}
+        {!hasVoted && <span>· Tap an option</span>}
+        {isOwner && <span>· Your poll</span>}
       </div>
     </div>
   );

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it, expect } from "vitest";
 import { applyPollVote, parsePollPayload } from "../../api/_pollVoteHelper";
 
@@ -33,5 +35,10 @@ describe("Social Poll Voting Helper", () => {
     const poll = parsePollPayload(JSON.stringify({ options: ["Buy", "Sell"], votes: [2, 3] }))!;
     expect(() => applyPollVote(poll, "user-1", 2)).toThrow("Invalid poll option.");
     expect(() => applyPollVote(poll, "user-1", -1)).toThrow("Invalid poll option.");
+  });
+
+  it("uses crisp monochrome neutral styling without blue/indigo classes in PollCard", () => {
+    const pollCardSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/PollCard.tsx"), "utf8");
+    expect(pollCardSrc).not.toMatch(/blue-|indigo-/);
   });
 });
