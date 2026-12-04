@@ -2095,18 +2095,6 @@ export default function Home() {
                                                                 triggerHaptic("selection");
                                                                 setIsCreatePostModalOpen(true);
                                                             }}
-                                                            className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-slate-800 dark:text-slate-100 text-[11px] font-black tracking-tight flex items-center justify-center transition-colors cursor-pointer"
-                                                            title="GIF & Full Post"
-                                                            aria-label="Add GIF"
-                                                        >
-                                                            GIF
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                triggerHaptic("selection");
-                                                                setIsCreatePostModalOpen(true);
-                                                            }}
                                                             className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200/80 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
                                                             title="Add Photo"
                                                             aria-label="Add photo"
