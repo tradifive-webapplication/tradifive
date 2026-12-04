@@ -2,6 +2,35 @@
  * Theme Transition Utility
  * Provides a smooth full-screen black transition overlay when toggling themes.
  */
+export const THEME_OWNER_KEY = 'tradifive_theme_uid';
+
+/**
+ * Resets the web app theme to light (white) mode by default.
+ * Optionally tags the active user ID so subsequent page reloads remember
+ * if that specific user explicitly switches to dark mode in-session.
+ */
+export const applyLightThemeDefault = (userId?: string) => {
+  try {
+    localStorage.setItem('theme', 'light');
+    localStorage.setItem('tradifive_user_theme', 'light');
+    if (userId) {
+      localStorage.setItem(THEME_OWNER_KEY, userId);
+    } else {
+      localStorage.removeItem(THEME_OWNER_KEY);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.remove('dark');
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('storage'));
+  }
+};
+
 export const applyThemeWithTransition = (newTheme: 'light' | 'dark', onComplete?: () => void) => {
   // 1. Inject custom transition styles if not already present
   const styleId = 'theme-transition-styles';
@@ -78,6 +107,10 @@ export const applyThemeWithTransition = (newTheme: 'light' | 'dark', onComplete?
     // Write new theme to localStorage
     localStorage.setItem('theme', newTheme);
     localStorage.setItem('tradifive_user_theme', newTheme);
+    const activeUid = localStorage.getItem('tradifive_auth_ok_uid');
+    if (activeUid) {
+      localStorage.setItem(THEME_OWNER_KEY, activeUid);
+    }
     
     // Toggle DOM class
     if (newTheme === 'dark') {

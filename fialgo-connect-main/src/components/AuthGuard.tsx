@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { UsernameSetup } from "./UsernameSetup";
 import { PageLoader } from "./PageLoader";
 import { prefetchProtectedRoutes } from "@/utils/prefetchRoutes";
+import { applyLightThemeDefault, THEME_OWNER_KEY } from "@/utils/themeTransition";
 
 const AUTH_VERIFIED_UID_KEY = "tradifive_auth_ok_uid";
 
@@ -52,13 +53,16 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
   const navigate = useNavigate();
   const isMounted = useRef(true);
 
-  // Handle initial theme application
+  // Handle initial theme application (always default to white/light unless explicitly set for active user)
   useEffect(() => {
     const savedTheme = localStorage.getItem("theme") || "light";
-    if (savedTheme === 'dark') {
+    const themeOwner = localStorage.getItem(THEME_OWNER_KEY);
+    if (savedTheme === 'dark' && themeOwner) {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');
+      localStorage.setItem("theme", "light");
+      localStorage.setItem("tradifive_user_theme", "light");
     }
   }, []);
 
@@ -150,6 +154,13 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
 
           const user = session.user;
           setSessionUser(user);
+          try {
+            if (localStorage.getItem(THEME_OWNER_KEY) !== user.id) {
+              applyLightThemeDefault(user.id);
+            }
+          } catch {
+            // Ignore storage access errors
+          }
           const isValidUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id);
 
           if (isValidUUID) {

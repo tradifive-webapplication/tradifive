@@ -153,13 +153,18 @@ export default function DailyJournalModal({ isOpen, onClose, date, trades, accou
 
   const toggleTheme = () => {
     const nextDark = !isDark;
+    const nextValue = nextDark ? "dark" : "light";
     setIsDark(nextDark);
     if (nextDark) {
       document.documentElement.classList.add("dark");
-      localStorage.setItem("theme", "dark");
     } else {
       document.documentElement.classList.remove("dark");
-      localStorage.setItem("theme", "light");
+    }
+    localStorage.setItem("theme", nextValue);
+    localStorage.setItem("tradifive_user_theme", nextValue);
+    const activeUid = localStorage.getItem("tradifive_auth_ok_uid");
+    if (activeUid) {
+      localStorage.setItem("tradifive_theme_uid", activeUid);
     }
     window.dispatchEvent(new Event("storage"));
   };

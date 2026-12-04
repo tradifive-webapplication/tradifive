@@ -54,6 +54,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
 
   const currentStep = STEPS_ORDER[currentStepIndex];
 
+  const getChipClass = (isSelected: boolean) =>
+    `inline-flex items-center gap-2 h-8 px-3.5 rounded-full text-xs font-semibold transition-all duration-150 cursor-pointer select-none border ${
+      isSelected
+        ? "bg-slate-900 text-white border-slate-900 shadow-sm dark:bg-white dark:text-zinc-950 dark:border-white dark:shadow-[0_2px_8px_rgba(255,255,255,0.18)]"
+        : "bg-slate-50 text-slate-700 hover:text-slate-950 border-slate-200 hover:border-slate-300 hover:bg-slate-100 dark:bg-[#171717] dark:text-zinc-300 dark:hover:text-white dark:border-white/[0.08] dark:hover:border-white/[0.18] dark:hover:bg-[#1f2026]"
+    }`;
+
+  const getChipIconClass = (isSelected: boolean) =>
+    isSelected ? "text-white dark:text-zinc-950" : "text-slate-500 dark:text-zinc-500";
+
   // Auto-generate suggested handle if empty when name is typed
   useEffect(() => {
     if (!handle && name) {
@@ -271,9 +281,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
   };
 
   return (
-    <div className="fixed inset-0 z-[99999] bg-[#08080A] text-white flex flex-col overflow-y-auto selection:bg-white/20 selection:text-white">
+    <div className="fixed inset-0 z-[99999] bg-white text-slate-900 dark:bg-[#08080A] dark:text-white flex flex-col overflow-y-auto selection:bg-slate-900/10 selection:text-slate-900 dark:selection:bg-white/20 dark:selection:text-white">
       {/* ── TOP HEADER BAR ── */}
-      <header className="w-full h-14 sm:h-16 px-5 sm:px-10 flex items-center justify-between shrink-0 bg-[#08080A]/90 backdrop-blur-md sticky top-0 z-50 border-b border-white/[0.05] md:border-b-0">
+      <header className="w-full h-14 sm:h-16 px-5 sm:px-10 flex items-center justify-between shrink-0 bg-white/90 dark:bg-[#08080A]/90 backdrop-blur-md sticky top-0 z-50 border-b border-slate-200/70 dark:border-white/[0.05] md:border-b-0">
         <div className="flex items-center gap-2.5 sm:gap-3">
           <img 
             src="/tf-logo.png" 
@@ -281,20 +291,25 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
             className="w-[28px] h-[28px] sm:w-[36px] sm:h-[36px] object-contain shrink-0" 
           />
           <img 
+            src="/Tradifive_logo1.png" 
+            alt="TradiFive" 
+            className="h-[22px] sm:h-[31px] w-auto object-contain shrink-0 dark:hidden" 
+          />
+          <img 
             src="/Dark mode logo with white.png" 
             alt="TradiFive" 
-            className="h-[22px] sm:h-[31px] w-auto object-contain shrink-0" 
+            className="h-[22px] sm:h-[31px] w-auto object-contain shrink-0 hidden dark:block" 
           />
         </div>
 
         <div className="flex items-center gap-4 text-xs">
-          <span className="text-zinc-500 hidden sm:inline-block truncate max-w-[180px]">
+          <span className="text-slate-500 dark:text-zinc-500 hidden sm:inline-block truncate max-w-[180px]">
             {user.email}
           </span>
           <button
             type="button"
             onClick={handleFinalSave}
-            className="text-zinc-400 hover:text-white transition-colors font-medium px-2.5 py-1 rounded-full hover:bg-white/[0.07] cursor-pointer"
+            className="text-slate-600 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white transition-colors font-medium px-2.5 py-1 rounded-full hover:bg-slate-100 dark:hover:bg-white/[0.07] cursor-pointer"
           >
             Skip
           </button>
@@ -327,15 +342,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                 <div 
                   key={s} 
                   onClick={() => isPassed && setCurrentStepIndex(idx)}
-                  className={`h-[62px] lg:h-[66px] flex flex-col justify-center border-b border-white/[0.08] transition-all duration-200 ${isPassed ? 'cursor-pointer hover:opacity-80' : ''}`}
+                  className={`h-[62px] lg:h-[66px] flex flex-col justify-center border-b border-slate-200/80 dark:border-white/[0.08] transition-all duration-200 ${isPassed ? 'cursor-pointer hover:opacity-80' : ''}`}
                 >
                   <div className="flex items-center">
                     <span className={`text-[11.5px] lg:text-[12px] font-sans font-bold tracking-[0.15em] uppercase transition-colors ${
                       isCurrent 
-                        ? 'text-white' 
+                        ? 'text-slate-950 dark:text-white' 
                         : isPassed 
-                        ? 'text-zinc-300' 
-                        : 'text-zinc-500'
+                        ? 'text-slate-600 dark:text-zinc-300' 
+                        : 'text-slate-400 dark:text-zinc-500'
                     }`}>
                       {s}
                     </span>
@@ -344,14 +359,14 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                   <div className="h-5 flex items-center mt-1">
                     {valDisplay ? (
                       <span className={`text-[13px] lg:text-[13.5px] font-medium truncate max-w-[220px] lg:max-w-[245px] ${
-                        isCurrent ? 'text-white' : 'text-zinc-400'
+                        isCurrent ? 'text-slate-950 dark:text-white' : 'text-slate-500 dark:text-zinc-400'
                       }`}>
                         {valDisplay}
                       </span>
                     ) : isCurrent ? (
-                      <div className="w-7 h-[2px] bg-white rounded-full" />
+                      <div className="w-7 h-[2px] bg-slate-900 dark:bg-white rounded-full" />
                     ) : (
-                      <div className="w-7 h-[1.5px] bg-zinc-800 rounded-full" />
+                      <div className="w-7 h-[1.5px] bg-slate-200 dark:bg-zinc-800 rounded-full" />
                     )}
                   </div>
                 </div>
@@ -365,10 +380,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
           {/* ── MOBILE SYSTEMIC STEP PROGRESS BAR (< md) ── */}
           <div className="md:hidden w-full max-w-lg space-y-2.5 mb-6 shrink-0">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-zinc-400 tabular-nums">
+              <span className="font-semibold text-slate-500 dark:text-zinc-400 tabular-nums">
                 Step {currentStepIndex + 1} of {STEPS_ORDER.length}
               </span>
-              <span className="font-bold tracking-[0.14em] uppercase text-white">
+              <span className="font-bold tracking-[0.14em] uppercase text-slate-950 dark:text-white">
                 {currentStep}
               </span>
             </div>
@@ -385,10 +400,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                     aria-label={s}
                     className={`h-[3.5px] rounded-full transition-all duration-300 ${
                       isCurrent
-                        ? "bg-white shadow-[0_0_8px_rgba(255,255,255,0.7)]"
+                        ? "bg-slate-900 dark:bg-white dark:shadow-[0_0_8px_rgba(255,255,255,0.7)]"
                         : isPassed
-                        ? "bg-white/75 cursor-pointer"
-                        : "bg-white/12"
+                        ? "bg-slate-700 dark:bg-white/75 cursor-pointer"
+                        : "bg-slate-200 dark:bg-white/12"
                     }`}
                   />
                 );
@@ -403,7 +418,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                 <button
                   type="button"
                   onClick={handleBack}
-                  className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer"
                 >
                   <ChevronLeft size={16} />
                   <span>Back</span>
@@ -412,7 +427,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
             </div>
 
             {/* Current Step Label */}
-            <div className="text-[11px] font-sans font-bold tracking-[0.18em] text-zinc-400 uppercase mb-2.5 md:mb-3">
+            <div className="text-[11px] font-sans font-bold tracking-[0.18em] text-slate-400 dark:text-zinc-400 uppercase mb-2.5 md:mb-3">
               {currentStep}
             </div>
 
@@ -427,11 +442,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                   transition={{ duration: 0.2 }}
                   className="flex flex-col"
                 >
-                  <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
+                  <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
                     What should we call you?
                   </h1>
 
-                  <div className="mb-2 relative flex items-center border-b border-zinc-800 focus-within:border-white transition-colors">
+                  <div className="mb-2 relative flex items-center border-b border-slate-200 focus-within:border-slate-900 dark:border-zinc-800 dark:focus-within:border-white transition-colors">
                     <AnimatedInput
                       type="text"
                       autoFocus
@@ -439,10 +454,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                       onChange={(e) => setName(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && isContinueEnabled() && handleNext()}
                       placeholder="Your name"
-                      className="w-full bg-transparent text-[22px] sm:text-3xl text-white placeholder-zinc-600 py-2.5 sm:py-3 outline-none transition-colors"
+                      className="w-full bg-transparent text-[22px] sm:text-3xl text-slate-950 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 py-2.5 sm:py-3 outline-none transition-colors"
                     />
                   </div>
-                  <p className="text-[12.5px] sm:text-sm text-zinc-500 leading-relaxed mb-7 sm:mb-8">
+                  <p className="text-[12.5px] sm:text-sm text-slate-500 dark:text-zinc-500 leading-relaxed mb-7 sm:mb-8">
                     Your display name across the TradiFive ecosystem — journal, AI coach, community, and leaderboards.
                   </p>
                 </motion.div>
@@ -458,12 +473,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                   transition={{ duration: 0.2 }}
                   className="flex flex-col"
                 >
-                  <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
+                  <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
                     Claim your handle.
                   </h1>
 
-                  <div className="mb-2 relative flex items-center border-b border-zinc-800 focus-within:border-white transition-colors">
-                    <span className="text-[22px] sm:text-3xl text-zinc-600 font-bold mr-1">@</span>
+                  <div className="mb-2 relative flex items-center border-b border-slate-200 focus-within:border-slate-900 dark:border-zinc-800 dark:focus-within:border-white transition-colors">
+                    <span className="text-[22px] sm:text-3xl text-slate-400 dark:text-zinc-600 font-bold mr-1">@</span>
                     <AnimatedInput
                       type="text"
                       autoFocus
@@ -471,10 +486,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                       onChange={handleHandleChange}
                       onKeyDown={(e) => e.key === 'Enter' && isContinueEnabled() && handleNext()}
                       placeholder="yourhandle"
-                      className="w-full bg-transparent text-[22px] sm:text-3xl text-white placeholder-zinc-600 py-2.5 sm:py-3 outline-none transition-colors"
+                      className="w-full bg-transparent text-[22px] sm:text-3xl text-slate-950 dark:text-white placeholder-slate-400 dark:placeholder-zinc-600 py-2.5 sm:py-3 outline-none transition-colors"
                     />
                     {isCheckingHandle && (
-                      <div className="absolute right-2 text-zinc-400">
+                      <div className="absolute right-2 text-slate-400 dark:text-zinc-400">
                         <Loader2 className="w-5 h-5 animate-spin" />
                       </div>
                     )}
@@ -482,17 +497,17 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
 
                   <div className="h-6 mb-8 flex items-center">
                     {handleAvailable === true && (
-                      <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                         <Check size={14} strokeWidth={3} /> @{handle} is free
                       </span>
                     )}
                     {handleAvailable === false && (
-                      <span className="text-xs font-semibold text-red-400 flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-red-600 dark:text-red-400 flex items-center gap-1.5">
                         <X size={14} strokeWidth={3} /> {handleError || "This handle is already taken."}
                       </span>
                     )}
                     {handleAvailable === null && !isCheckingHandle && (
-                      <span className="text-xs sm:text-sm text-zinc-500">
+                      <span className="text-xs sm:text-sm text-slate-500 dark:text-zinc-500">
                         This will be your unique trader identity across TradiFive.
                       </span>
                     )}
@@ -510,7 +525,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                 transition={{ duration: 0.2 }}
                 className="flex flex-col"
               >
-                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
+                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
                   How do you trade?
                 </h1>
 
@@ -528,13 +543,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                         key={item.label}
                         type="button"
                         onClick={() => setStyle(item.label)}
-                        className={`inline-flex items-center gap-2 h-8 px-3.5 rounded-full text-xs font-semibold transition-all duration-150 cursor-pointer select-none border ${
-                          isSelected
-                            ? "bg-white text-zinc-950 border-white shadow-[0_2px_8px_rgba(255,255,255,0.18)]"
-                            : "bg-[#171717] text-zinc-300 hover:text-white border-white/[0.08] hover:border-white/[0.18] hover:bg-[#1f2026]"
-                        }`}
+                        className={getChipClass(isSelected)}
                       >
-                        <Icon size={14} className={isSelected ? "text-zinc-950" : "text-zinc-500"} />
+                        <Icon size={14} className={getChipIconClass(isSelected)} />
                         <span>{item.label}</span>
                       </button>
                     );
@@ -553,7 +564,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                 transition={{ duration: 0.2 }}
                 className="flex flex-col"
               >
-                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
+                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
                   What do you trade?
                 </h1>
 
@@ -573,13 +584,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                         key={item.label}
                         type="button"
                         onClick={() => setMarket(item.label)}
-                        className={`inline-flex items-center gap-2 h-8 px-3.5 rounded-full text-xs font-semibold transition-all duration-150 cursor-pointer select-none border ${
-                          isSelected
-                            ? "bg-white text-zinc-950 border-white shadow-[0_2px_8px_rgba(255,255,255,0.18)]"
-                            : "bg-[#171717] text-zinc-300 hover:text-white border-white/[0.08] hover:border-white/[0.18] hover:bg-[#1f2026]"
-                        }`}
+                        className={getChipClass(isSelected)}
                       >
-                        <Icon size={14} className={isSelected ? "text-zinc-950" : "text-zinc-500"} />
+                        <Icon size={14} className={getChipIconClass(isSelected)} />
                         <span>{item.label}</span>
                       </button>
                     );
@@ -598,7 +605,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                 transition={{ duration: 0.2 }}
                 className="flex flex-col"
               >
-                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
+                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
                   What's your edge?
                 </h1>
 
@@ -620,13 +627,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                         key={item.label}
                         type="button"
                         onClick={() => toggleMultiSelect(item.label, selectedEdges, setSelectedEdges)}
-                        className={`inline-flex items-center gap-2 h-8 px-3.5 rounded-full text-xs font-semibold transition-all duration-150 cursor-pointer select-none border ${
-                          isSelected
-                            ? "bg-white text-zinc-950 border-white shadow-[0_2px_8px_rgba(255,255,255,0.18)]"
-                            : "bg-[#171717] text-zinc-300 hover:text-white border-white/[0.08] hover:border-white/[0.18] hover:bg-[#1f2026]"
-                        }`}
+                        className={getChipClass(isSelected)}
                       >
-                        <Icon size={14} className={isSelected ? "text-zinc-950" : "text-zinc-500"} />
+                        <Icon size={14} className={getChipIconClass(isSelected)} />
                         <span>{item.label}</span>
                       </button>
                     );
@@ -645,7 +648,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                 transition={{ duration: 0.2 }}
                 className="flex flex-col"
               >
-                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
+                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
                   What are you here to do?
                 </h1>
 
@@ -667,13 +670,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                         key={item.label}
                         type="button"
                         onClick={() => toggleMultiSelect(item.label, selectedHereTo, setSelectedHereTo)}
-                        className={`inline-flex items-center gap-2 h-8 px-3.5 rounded-full text-xs font-semibold transition-all duration-150 cursor-pointer select-none border ${
-                          isSelected
-                            ? "bg-white text-zinc-950 border-white shadow-[0_2px_8px_rgba(255,255,255,0.18)]"
-                            : "bg-[#171717] text-zinc-300 hover:text-white border-white/[0.08] hover:border-white/[0.18] hover:bg-[#1f2026]"
-                        }`}
+                        className={getChipClass(isSelected)}
                       >
-                        <Icon size={14} className={isSelected ? "text-zinc-950" : "text-zinc-500"} />
+                        <Icon size={14} className={getChipIconClass(isSelected)} />
                         <span>{item.label}</span>
                       </button>
                     );
@@ -692,7 +691,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                 transition={{ duration: 0.2 }}
                 className="flex flex-col"
               >
-                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
+                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] mb-6 sm:mb-8">
                   Where did you hear about us?
                 </h1>
 
@@ -707,11 +706,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                         key={item}
                         type="button"
                         onClick={() => setFoundUs(item)}
-                        className={`inline-flex items-center h-8 px-3.5 rounded-full text-xs font-semibold transition-all duration-150 cursor-pointer select-none border ${
-                          isSelected
-                            ? "bg-white text-zinc-950 border-white shadow-[0_2px_8px_rgba(255,255,255,0.18)]"
-                            : "bg-[#171717] text-zinc-300 hover:text-white border-white/[0.08] hover:border-white/[0.18] hover:bg-[#1f2026]"
-                        }`}
+                        className={getChipClass(isSelected)}
                       >
                         <span>{item}</span>
                       </button>
@@ -731,32 +726,32 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
                 transition={{ duration: 0.2 }}
                 className="flex flex-col"
               >
-                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-white tracking-tight leading-[1.12] mb-3 sm:mb-4">
+                <h1 className="text-[28px] sm:text-4xl md:text-5xl font-extrabold text-slate-950 dark:text-white tracking-tight leading-[1.12] mb-3 sm:mb-4">
                   You're all set!
                 </h1>
-                <p className="text-sm text-zinc-400 mb-8">
+                <p className="text-sm text-slate-500 dark:text-zinc-400 mb-8">
                   Your profile has been created. Welcome to the TradiFive ecosystem.
                 </p>
 
-                <div className="bg-[#121316] rounded-2xl p-6 mb-8 space-y-4">
+                <div className="bg-slate-50 border border-slate-200/80 dark:border-transparent dark:bg-[#121316] rounded-2xl p-6 mb-8 space-y-4">
                   <div className="flex items-center justify-between pb-1">
-                    <span className="text-xs font-mono text-zinc-500">TRADER IDENTITY</span>
-                    <span className="text-sm font-bold text-white">{name} <span className="text-zinc-400">(@{handle})</span></span>
+                    <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">TRADER IDENTITY</span>
+                    <span className="text-sm font-bold text-slate-950 dark:text-white">{name} <span className="text-slate-500 dark:text-zinc-400">(@{handle})</span></span>
                   </div>
                   <div className="flex items-center justify-between pb-1">
-                    <span className="text-xs font-mono text-zinc-500">STYLE & MARKET</span>
-                    <span className="text-sm font-semibold text-zinc-200">{style || "Day trading"} · {market || "Forex"}</span>
+                    <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">STYLE & MARKET</span>
+                    <span className="text-sm font-semibold text-slate-700 dark:text-zinc-200">{style || "Day trading"} · {market || "Forex"}</span>
                   </div>
                   {selectedEdges.length > 0 && (
                     <div className="flex items-center justify-between pb-1">
-                      <span className="text-xs font-mono text-zinc-500">TRADING EDGE</span>
-                      <span className="text-sm font-semibold text-zinc-200">{selectedEdges.join(", ")}</span>
+                      <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">TRADING EDGE</span>
+                      <span className="text-sm font-semibold text-slate-700 dark:text-zinc-200">{selectedEdges.join(", ")}</span>
                     </div>
                   )}
                   {selectedHereTo.length > 0 && (
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono text-zinc-500">PRIMARY GOAL</span>
-                      <span className="text-sm font-semibold text-zinc-200">{selectedHereTo.join(", ")}</span>
+                      <span className="text-xs font-mono text-slate-400 dark:text-zinc-500">PRIMARY GOAL</span>
+                      <span className="text-sm font-semibold text-slate-700 dark:text-zinc-200">{selectedHereTo.join(", ")}</span>
                     </div>
                   )}
                 </div>
@@ -773,7 +768,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
               className={`group h-11 px-7 rounded-full text-sm font-bold tracking-wide transition-all duration-200 inline-flex items-center justify-center gap-2 border-0 outline-none select-none ${
                 isContinueEnabled() && !isSaving
                   ? "tactile-black-pill text-white hover:text-white shadow-md active:scale-95 cursor-pointer"
-                  : "bg-zinc-900 border border-white/5 text-zinc-600 shadow-none cursor-not-allowed opacity-50"
+                  : "bg-slate-200 border border-slate-200 text-slate-400 dark:bg-zinc-900 dark:border-white/5 dark:text-zinc-600 shadow-none cursor-not-allowed opacity-70"
               }`}
             >
               {isSaving ? (
@@ -798,7 +793,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ user, onComplete
               <button
                 type="button"
                 onClick={handleNext}
-                className="text-xs text-zinc-400 hover:text-white font-medium transition-colors px-2 py-1 cursor-pointer"
+                className="text-xs text-slate-500 hover:text-slate-950 dark:text-zinc-400 dark:hover:text-white font-medium transition-colors px-2 py-1 cursor-pointer"
               >
                 Skip this
               </button>

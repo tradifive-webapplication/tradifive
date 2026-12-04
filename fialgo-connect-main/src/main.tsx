@@ -7,14 +7,16 @@ import { initAppTranslator } from "./utils/appTranslator.ts";
 // Apply persisted language translation on boot and route updates
 initAppTranslator();
 
-// Sync light/dark class before first render (default to light/white theme for new users)
+// Sync light/dark class before first render (default to light/white theme for new users & fresh logins)
 try {
   const savedTheme = localStorage.getItem("theme");
-  if (savedTheme === "dark") {
+  const themeOwner = localStorage.getItem("tradifive_theme_uid");
+  if (savedTheme === "dark" && themeOwner) {
     document.documentElement.classList.add("dark");
   } else {
     document.documentElement.classList.remove("dark");
-    if (!savedTheme) localStorage.setItem("theme", "light");
+    localStorage.setItem("theme", "light");
+    localStorage.setItem("tradifive_user_theme", "light");
   }
 } catch {
   // Ignore storage access errors

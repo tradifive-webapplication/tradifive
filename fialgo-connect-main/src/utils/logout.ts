@@ -51,8 +51,15 @@ export async function performAppLogout(redirectTo: string = "/login?logout=true"
         }
       }
       keysToRemove.forEach((key) => localStorage.removeItem(key));
+      // Reset persisted theme so the next user or re-login defaults cleanly to light/white mode
+      localStorage.setItem("theme", "light");
+      localStorage.removeItem("tradifive_theme_uid");
     } catch (storageErr) {
       console.warn("LocalStorage cleanup error:", storageErr);
+    }
+
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.remove("dark");
     }
 
     // 5. Purge sessionStorage completely, but restore the logout marker so Login.tsx respects it

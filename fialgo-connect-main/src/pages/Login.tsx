@@ -29,6 +29,7 @@ import { recordUserActivity } from "@/lib/activity";
 import { loginLimiter, otpLimiter } from "@/lib/rateLimiter";
 import { sanitizeEmail, sanitizeName, sanitizeReferralCode, validatePassword } from "@/lib/sanitize";
 import { checkUserAutoTradeAccess } from "@/utils/autoTradeAccess";
+import { applyLightThemeDefault } from "@/utils/themeTransition";
 
 export default function Login() {
   const location = useLocation();
@@ -190,6 +191,8 @@ export default function Login() {
               }
             }
           }
+          applyLightThemeDefault(session.user.id);
+
           const { data: prof } = await supabase
             .from('profiles')
             .select('has_chosen_username')
@@ -213,6 +216,9 @@ export default function Login() {
   const finalizeLogin = async (user: any, loginMethod = "Email & Password") => {
     // Reset the login rate limiter on successful auth
     loginLimiter.reset();
+
+    // Always default to white/light theme immediately after login for any user
+    applyLightThemeDefault(user?.id);
 
     // Clear old cached profile from localStorage to prevent session pollution.
     // NOTE: We only store non-sensitive theme/preferences in localStorage.

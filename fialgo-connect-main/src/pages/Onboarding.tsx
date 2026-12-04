@@ -71,8 +71,8 @@ export default function OnboardingPage() {
 
   if (loading || !user) {
     return (
-      <div className="min-h-screen bg-[#08080A] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-white dark:bg-[#08080A] flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-slate-900 dark:border-blue-500 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }

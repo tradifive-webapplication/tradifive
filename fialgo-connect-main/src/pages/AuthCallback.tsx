@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { sanitizeAuthReturnUrl } from '@/lib/sanitize';
+import { applyLightThemeDefault } from '@/utils/themeTransition';
 
 export default function AuthCallback() {
   const navigate = useNavigate();
@@ -120,6 +121,7 @@ export default function AuthCallback() {
 
           sessionStorage.setItem('fresh_login', 'true');
           sessionStorage.setItem('fialgo_loaded', 'true');
+          applyLightThemeDefault(session.user.id);
 
           const { data: prof } = await supabase
             .from('profiles')
