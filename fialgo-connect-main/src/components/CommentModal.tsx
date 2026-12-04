@@ -574,7 +574,7 @@ export default function CommentModal({
       onClick={(e) => e.stopPropagation()}
       className={
         embedded
-          ? "w-full h-[calc(100vh-132px)] rounded-[22px] bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none flex flex-col overflow-hidden font-sans text-slate-900 dark:text-slate-100"
+          ? "w-full h-full bg-white dark:bg-[#141416] flex flex-col overflow-hidden font-sans text-slate-900 dark:text-slate-100"
           : "relative z-10 w-full md:max-w-[460px] h-full bg-white dark:bg-[#141416] md:border-l border-slate-200/85 dark:border-white/10 shadow-[-16px_0_48px_rgba(15,23,42,0.14)] flex flex-col overflow-hidden font-sans text-slate-900 dark:text-slate-100"
       }
     >
@@ -608,7 +608,107 @@ export default function CommentModal({
             ref={scrollBodyRef}
             className="flex-1 overflow-y-auto amazing-scrollbar min-h-0 overscroll-contain"
           >
-            {/* Original Post Block */}
+            {/* Original Post Block (compact summary card in embedded column, full view in modal) */}
+            {embedded ? (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="px-4 py-3.5 bg-slate-50/55 dark:bg-white/[0.02]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div
+                      onClick={() => handleUserClick({ id: post.user_id, ...(post.profiles || {}) })}
+                      className="flex items-center gap-2 min-w-0 cursor-pointer"
+                    >
+                      <img
+                        src={authorAvatar}
+                        alt={authorName}
+                        className="w-7 h-7 rounded-full object-cover bg-slate-100 dark:bg-white/10 border border-slate-200/70 dark:border-white/10 shrink-0"
+                        onError={(e) => {
+                          e.currentTarget.src = "/default-avatar.svg";
+                        }}
+                      />
+                      <span className="text-[13.5px] font-bold text-slate-900 dark:text-white truncate">
+                        {authorName}
+                      </span>
+                      <span className="text-[12px] text-slate-400 dark:text-neutral-500 shrink-0">
+                        · {formatShortTime(post.created_at)}
+                      </span>
+                    </div>
+
+                    {parsedHeadingVal && (
+                      <h3 className="mt-2 text-[14px] font-bold text-slate-900 dark:text-white leading-snug line-clamp-1">
+                        {parsedHeadingVal}
+                      </h3>
+                    )}
+
+                    {parsedContent && (
+                      <p className="mt-1 text-[13px] text-slate-600 dark:text-neutral-300 leading-relaxed line-clamp-3 break-words">
+                        {parsedContent}
+                      </p>
+                    )}
+                  </div>
+
+                  {currentImageUrl && (
+                    <div className="w-14 h-14 rounded-xl overflow-hidden border border-slate-200/80 dark:border-white/10 bg-slate-100 dark:bg-black/40 shrink-0">
+                      {post.media_type === "video" ? (
+                        <video src={currentImageUrl} className="w-full h-full object-cover" />
+                      ) : (
+                        <img src={currentImageUrl} alt="Post attachment" className="w-full h-full object-cover" />
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Compact Action Strip */}
+                <div className="flex items-center justify-between pt-2.5 mt-2.5 text-slate-500 dark:text-neutral-400 border-t border-slate-200/60 dark:border-white/[0.06]">
+                  <button
+                    type="button"
+                    onClick={() => openReplyComposer(null, authorName, authorHandle)}
+                    className="flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-white transition-colors py-1 pr-2 rounded-full cursor-pointer text-[12px] font-semibold"
+                    title="Reply"
+                  >
+                    <MessageCircle size={15} strokeWidth={1.9} />
+                    <span className="tabular-nums">{comments.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onLike && onLike(postId)}
+                    className={`flex items-center gap-1.5 transition-colors py-1 px-2 rounded-full cursor-pointer text-[12px] font-semibold ${
+                      isLiked ? "text-slate-900 dark:text-white" : "hover:text-rose-500"
+                    }`}
+                    title="Like"
+                  >
+                    <Heart
+                      size={15}
+                      strokeWidth={1.9}
+                      className={isLiked ? "fill-slate-900 text-slate-900 dark:fill-white dark:text-white" : ""}
+                    />
+                    <span className="tabular-nums">{likes}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onBookmark}
+                    className={`p-1 rounded-full transition-colors cursor-pointer ${
+                      isBookmarked ? "text-slate-900 dark:text-white" : "hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                    title="Bookmark"
+                  >
+                    <Bookmark
+                      size={15}
+                      strokeWidth={1.9}
+                      className={isBookmarked ? "fill-slate-900 text-slate-900 dark:fill-white dark:text-white" : ""}
+                    />
+                  </button>
+                  <div className="flex items-center gap-1 text-[12px] font-medium tabular-nums">
+                    <BarChart2 size={15} strokeWidth={1.9} />
+                    <span>{formatCompactCount(viewCount)}</span>
+                  </div>
+                </div>
+              </motion.div>
+            ) : (
             <div className="px-4 sm:px-5 pt-4 pb-3">
               {/* Author Row */}
               <div className="flex items-center justify-between gap-3">
@@ -830,6 +930,7 @@ export default function CommentModal({
                 </button>
               </div>
             </div>
+            )}
 
             {/* Subtle Divider */}
             <div className="border-t border-slate-100 dark:border-white/10 mx-4 sm:mx-5" />
@@ -847,7 +948,7 @@ export default function CommentModal({
                   </p>
                 </div>
               ) : (
-                rootComments.map((comment) => {
+                rootComments.map((comment, commentIndex) => {
                   const commenterName = comment.profiles?.full_name || "User";
                   const commenterHandle = getPublicHandleDisplay(comment.profiles) || "@user";
                   const commenterAvatar = comment.profiles?.avatar_url || "/default-avatar.svg";
@@ -857,7 +958,17 @@ export default function CommentModal({
                   const commentReplies = repliesMap[comment.id] || [];
 
                   return (
-                    <div key={comment.id} className="space-y-3.5">
+                    <motion.div
+                      key={comment.id}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.25,
+                        delay: Math.min(commentIndex * 0.04, 0.24),
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                      className="space-y-3.5"
+                    >
                       <div className="flex gap-3 items-start group">
                         <img
                           src={commenterAvatar}
@@ -1013,7 +1124,7 @@ export default function CommentModal({
                           })}
                         </div>
                       )}
-                    </div>
+                    </motion.div>
                   );
                 })
               )}
@@ -1040,14 +1151,17 @@ export default function CommentModal({
                 </button>
               </div>
             ) : (
-              /* Expanded Composer State — Matching Reference Image 2 (Stays right above mobile keyboard) */
-              <form
+              /* Expanded Composer State — Smooth rise entrance */
+              <motion.form
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!inputText.trim()) return;
                   handlePublishComment(inputText, replyingToCommentId);
                 }}
-                className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2.5 animate-in fade-in slide-in-from-bottom-2 duration-150"
+                className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2.5"
               >
                 {/* Row 1: "Replying to @handle" + Circular Close (×) */}
                 <div className="flex items-center justify-between">
@@ -1142,7 +1256,7 @@ export default function CommentModal({
                     {submitting ? "Replying..." : "Reply"}
                   </button>
                 </div>
-              </form>
+              </motion.form>
             )}
           </div>
     </div>

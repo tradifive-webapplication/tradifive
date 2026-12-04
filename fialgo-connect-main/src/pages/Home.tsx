@@ -2268,19 +2268,25 @@ export default function Home() {
                             </div>
                         </div>
 
-                        {/* --- COLUMN 3: RIGHT SIDEBAR (Becomes Comment Section on Comment Click, otherwise Profile/Suggestions/Streaks) --- */}
+                        {/* --- COLUMN 3: RIGHT SIDEBAR (Fills full column height smoothly when Comments open; otherwise Profile/Suggestions/Streaks) --- */}
                         {hasRightCol && (
-                            <motion.div
-                                variants={homeContainerVariants}
-                                initial="hidden"
-                                animate="visible"
+                            <div
                                 className={
                                     resolvedActiveCommentPost
-                                        ? "hidden lg:block lg:sticky lg:top-4 px-1 xl:px-2 pt-4 pb-4"
-                                        : "hidden lg:block lg:sticky lg:top-4 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto amazing-scrollbar space-y-3.5 px-1 xl:px-2 pt-4 pb-4"
+                                        ? "hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-[calc(100vh-76px)] p-0 overflow-hidden border-x border-slate-200/85 dark:border-white/[0.09] bg-white dark:bg-[#141416]"
+                                        : "hidden lg:block lg:sticky lg:top-4 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto amazing-scrollbar px-1 xl:px-2 pt-4 pb-4"
                                 }
                             >
+                                <AnimatePresence mode="wait" initial={false}>
                                 {resolvedActiveCommentPost ? (
+                                    <motion.div
+                                        key={`comments-panel-${resolvedActiveCommentPost.id}`}
+                                        initial={{ opacity: 0, x: 42, scale: 0.985 }}
+                                        animate={{ opacity: 1, x: 0, scale: 1 }}
+                                        exit={{ opacity: 0, x: 28, scale: 0.985 }}
+                                        transition={{ type: "spring", stiffness: 360, damping: 32, mass: 0.85 }}
+                                        className="w-full h-full flex flex-col"
+                                    >
                                     <CommentModal
                                         embedded
                                         isOpen={true}
@@ -2314,8 +2320,16 @@ export default function Home() {
                                         )}
                                         onToggleFollow={toggleFollowUser}
                                     />
+                                    </motion.div>
                                 ) : (
-                                <>
+                                <motion.div
+                                    key="right-sidebar-widgets"
+                                    initial={{ opacity: 0, x: -18 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -14 }}
+                                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                                    className="space-y-3.5"
+                                >
                                 {/* Compact User Profile Card */}
                                 {showProfileCard && (
                                     <motion.div variants={homeCardVariants}>
@@ -2403,9 +2417,10 @@ export default function Home() {
                                         </div>
                                     </motion.div>
                                 )}
-                                </>
+                                </motion.div>
                                 )}
-                            </motion.div>
+                                </AnimatePresence>
+                            </div>
                         )}
 
                     </div>
