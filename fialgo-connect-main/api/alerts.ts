@@ -42,6 +42,7 @@ import {
   getVapidConfig,
   sendTelegramMessage,
 } from './_alertsHelper.js';
+import { handleEconomicCalendar } from './_economicCalendarHelper.js';
 
 const ADMIN_ROLES = new Set(['super_admin', 'support_agent', 'finance_admin']);
 
@@ -222,6 +223,10 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     if (typeof res.status === 'function') return res.status(200).end();
     res.statusCode = 200;
     return res.end();
+  }
+
+  if (getQueryParam(req, 'action') === 'economic-calendar') {
+    return handleEconomicCalendar(req, res);
   }
 
   const { admin, hasServiceRole } = getSupabaseClients();

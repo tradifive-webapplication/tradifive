@@ -176,10 +176,9 @@ export const DashboardNewsCard: React.FC<DashboardNewsCardProps> = ({
 
     let fetched: NewsCalendarEvent[] = [];
 
-    // Try live Forex Factory sources in order
+    // Try cached server economic-calendar endpoints first (avoids browser CORS & Forex Factory 429 rate-limits)
     const endpoints = [
       "/api/economic-calendar",
-      "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
       "https://www.tradifive.in/api/economic-calendar",
     ];
 
@@ -192,14 +191,17 @@ export const DashboardNewsCard: React.FC<DashboardNewsCardProps> = ({
         if (!contentType.includes("json") && !url.endsWith(".json")) continue;
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
-          fetched = normalizeFeedArray(data);
+          const normalized = normalizeFeedArray(data);
+          if (isCacheFreshForThisWeek(normalized)) {
+            fetched = normalized;
+          }
         }
       } catch {
         // Try next source
       }
     }
 
-    // Fallback to Supabase economic_calendar table
+    // Fallback to Supabase economic_calendar table (only keep if events belong to current week)
     if (fetched.length === 0) {
       try {
         const { data } = await supabase
@@ -207,7 +209,10 @@ export const DashboardNewsCard: React.FC<DashboardNewsCardProps> = ({
           .select("*")
           .order("event_time", { ascending: true });
         if (data && data.length > 0) {
-          fetched = normalizeFeedArray(data);
+          const normalized = normalizeFeedArray(data);
+          if (isCacheFreshForThisWeek(normalized) || events.length === 0) {
+            fetched = normalized;
+          }
         }
       } catch {
         // Ignore fallback failure

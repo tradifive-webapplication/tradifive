@@ -13,6 +13,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import LeaderboardPanel from "@/components/LeaderboardPanel";
 import { FollowButton } from "@/components/ui/FollowButton";
 import { VerifiedBadge, isEliteOrVerified } from "@/components/VerifiedBadge";
+import { getPublicHandleDisplay, getPublicProfileSlug } from "@/utils/usernameValidation";
 // --- STATIC CONSTANTS ---
 const BASE_CATEGORIES = ["All", "Marketplace", "People", "Leaderboard"];
 const ALL_CATEGORIES = ["All", "Marketplace", "Mentors", "People", "Leaderboard"];
@@ -606,9 +607,10 @@ export default function Discover() {
             }
             const cleanTradingStyle = userTags[0] || '';
 
-            const displaySubtitle = p.username
-                ? (cleanTradingStyle ? `@${p.username} · ${cleanTradingStyle}` : `@${p.username}`)
-                : cleanTradingStyle;
+            const publicHandle = getPublicHandleDisplay(p as any);
+            const displaySubtitle = publicHandle
+                ? (cleanTradingStyle ? `${publicHandle} · ${cleanTradingStyle}` : publicHandle)
+                : (cleanTradingStyle || p.location || "Trader");
 
             const rawSocial = getMergedSocialLinks(p as any);
             const normalizedSocial = {
@@ -620,14 +622,14 @@ export default function Discover() {
             };
             const hasSocials = Boolean(normalizedSocial.instagram || normalizedSocial.youtube || normalizedSocial.twitter || normalizedSocial.website || normalizedSocial.discord);
 
-            const cleanSlug = (p.username ? String(p.username).trim().replace(/^@+/, '') : '') || p.id;
+            const cleanSlug = getPublicProfileSlug(p as any);
 
             return {
                 id: p.id,
                 name: name,
                 username: p.username || p.id,
                 userSlug: cleanSlug,
-                handle: p.username ? `@${p.username}` : `@${name.replace(/\s+/g, '').toLowerCase()}`,
+                handle: publicHandle || (cleanTradingStyle || "Trader"),
                 avatar: p.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff`,
                 cover_url: p.banner_url || (p as any).cover_url || '',
                 followingFormatted,
@@ -1015,9 +1017,10 @@ export default function Discover() {
                                 ) : (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                         {searchResults.map(profile => {
-                                            const displayName = (profile as any).display_name || profile.full_name || profile.username || "Active User";
-                                            const displaySlug = profile.username || profile.id;
-                                            const displayHandle = profile.username ? `@${profile.username}` : "Trader";
+                                            const publicHandle = getPublicHandleDisplay(profile as any);
+                                            const displayName = (profile as any).display_name || profile.full_name || (publicHandle ? publicHandle.slice(1) : "Trader");
+                                            const displaySlug = getPublicProfileSlug(profile as any);
+                                            const displayHandle = publicHandle || profile.trading_style || "Trader";
                                             return (
                                                 <Link
                                                     key={profile.id}

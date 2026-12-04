@@ -24,7 +24,8 @@ function razorpayDevApiPlugin() {
           url === "/api/chat" ||
           url === "/api/auth-email-otp" ||
           url === "/api/launch-broadcast" ||
-          url === "/api/alerts"
+          url === "/api/alerts" ||
+          url === "/api/economic-calendar"
         ) {
           // Ensure updated .env / .env.local keys apply immediately in dev without requiring server restart
           dotenv.config({ override: true });
@@ -67,6 +68,9 @@ function razorpayDevApiPlugin() {
               } else if (url === "/api/alerts") {
                 const handler = (await import("./api/alerts.ts")).default;
                 await handler(req, res);
+              } else if (url === "/api/economic-calendar") {
+                const { handleEconomicCalendar } = await import("./api/_economicCalendarHelper.ts");
+                await handleEconomicCalendar(req, res);
               }
             } catch (err: any) {
               console.error("[Razorpay Dev Middleware Error]:", err);
@@ -101,11 +105,6 @@ export default defineConfig(({ mode }) => {
       overlay: false,
     },
     proxy: {
-      '/api/economic-calendar': {
-        target: 'https://nfs.faireconomy.media',
-        changeOrigin: true,
-        rewrite: () => '/ff_calendar_thisweek.json',
-      },
       '/api/market-quote': {
         target: 'https://query1.finance.yahoo.com',
         changeOrigin: true,

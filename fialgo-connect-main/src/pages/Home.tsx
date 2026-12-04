@@ -16,6 +16,7 @@ import HomeProfileCard from "@/components/HomeProfileCard";
 import DashboardNewsCard from "@/components/dashboard/DashboardNewsCard";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { VerifiedBadge, isEliteOrVerified } from "@/components/VerifiedBadge";
+import { getPublicHandleDisplay, getPublicProfileSlug } from "@/utils/usernameValidation";
 
 const HOME_EXPO_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -503,7 +504,7 @@ export default function Home() {
 
                 const { data, error } = await supabase
                     .from("profiles")
-                    .select("id, full_name, display_name, first_name, last_name, username, avatar_url, trading_style, xp_level")
+                    .select("id, full_name, display_name, first_name, last_name, username, has_chosen_username, avatar_url, trading_style, xp_level")
                     .or(orFilter)
                     .order("created_at", { ascending: false })
                     .limit(8);
@@ -1256,13 +1257,16 @@ export default function Home() {
         const source = finalSuggestions;
         return source.map((sug: any) => {
             const rawName = (sug.display_name || sug.full_name || (sug.first_name ? `${sug.first_name} ${sug.last_name || ''}`.trim() : null) || '').trim();
-            const displayName = rawName || sug.username || `Trader ${sug.id.slice(0, 4)}`;
-            const displaySlug = sug.username || sug.id || "user";
+            const displaySlug = getPublicProfileSlug(sug);
+            const publicHandle = getPublicHandleDisplay(sug);
+            const displayName = rawName || (publicHandle ? publicHandle.slice(1) : "Trader");
             const displayAvatar = sug.avatar_url || sug.avatar || "/default-avatar.svg";
-            const displayHandle = `@${displaySlug}`;
             const primaryStyle = sug.trading_style
                 ? String(sug.trading_style).split(',').map((s: string) => s.trim()).filter(Boolean).slice(0, 1).join('')
                 : "";
+            const subtitleText = publicHandle
+                ? (primaryStyle ? `${publicHandle} · ${primaryStyle}` : publicHandle)
+                : (primaryStyle || sug.location || "Trader");
 
             return (
                 <div
@@ -1288,10 +1292,7 @@ export default function Home() {
                                 )}
                             </div>
                             <p className="text-xs text-slate-400 dark:text-slate-500 truncate mt-0.5">
-                                <span>{displayHandle}</span>
-                                {primaryStyle && (
-                                    <span className="text-[11px] font-medium capitalize"> · {primaryStyle}</span>
-                                )}
+                                <span>{subtitleText}</span>
                             </p>
                         </div>
                     </Link>
@@ -1922,8 +1923,10 @@ export default function Home() {
                                                     {searchedTraders.length > 0 ? (
                                                         <div className="space-y-1 mt-1">
                                                             {searchedTraders.map((t) => {
-                                                                const displaySlug = t.username || t.id;
-                                                                const displayName = t.display_name || t.full_name || t.username || "Trader";
+                                                                const displaySlug = getPublicProfileSlug(t);
+                                                                const publicHandle = getPublicHandleDisplay(t);
+                                                                const displayName = t.display_name || t.full_name || (publicHandle ? publicHandle.slice(1) : "Trader");
+                                                                const subLabel = publicHandle || t.trading_style || "Trader";
                                                                 return (
                                                                     <div
                                                                         key={t.id}
@@ -1946,7 +1949,7 @@ export default function Home() {
                                                                                     {displayName}
                                                                                 </p>
                                                                                 <p className="text-[11px] text-slate-400 truncate">
-                                                                                    @{displaySlug}
+                                                                                    {subLabel}
                                                                                 </p>
                                                                             </div>
                                                                         </div>

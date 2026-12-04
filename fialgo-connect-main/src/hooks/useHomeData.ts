@@ -21,6 +21,7 @@ export type ProfileShort = {
   first_name?: string | null;
   last_name?: string | null;
   username: string | null;
+  has_chosen_username?: boolean | null;
   avatar_url: string | null;
   location: string | null;
   streak_days: number | null;
@@ -113,9 +114,9 @@ export function useHomeData(userId: string) {
         userId ? supabase.from('feed_watchlist').select('*').eq('user_id', userId).order('sort_order', { ascending: true }).limit(20) : Promise.resolve({ data: [] } as any),
         supabase.from('economic_calendar').select('*').ilike('impact', '%high%').order('event_time', { ascending: true }).limit(30),
         userId ? supabase.from('social_follows').select('follower_id, profiles!social_follows_follower_id_fkey(avatar_url)', { count: 'exact' }).eq('following_id', userId).limit(5) : Promise.resolve({ data: [], count: 0 } as any),
-        supabase.from('profiles').select('id, full_name, display_name, first_name, last_name, username, avatar_url, location, streak_days, win_rate, total_trades, created_at, is_pro, trading_style').neq('id', userId).order('created_at', { ascending: false }).limit(25),
-        supabase.from('profiles').select('id, full_name, display_name, first_name, last_name, username, avatar_url, location, streak_days, win_rate, total_trades').order('streak_days', { ascending: false, nullsFirst: false }).limit(3),
-        supabase.from('profiles').select('id, full_name, display_name, first_name, last_name, username, avatar_url, location, streak_days, win_rate, total_trades').order('win_rate', { ascending: false, nullsFirst: false }).limit(3)
+        supabase.from('profiles').select('id, full_name, display_name, first_name, last_name, username, has_chosen_username, avatar_url, location, streak_days, win_rate, total_trades, created_at, is_pro, trading_style').neq('id', userId).order('created_at', { ascending: false }).limit(25),
+        supabase.from('profiles').select('id, full_name, display_name, first_name, last_name, username, has_chosen_username, avatar_url, location, streak_days, win_rate, total_trades').order('streak_days', { ascending: false, nullsFirst: false }).limit(3),
+        supabase.from('profiles').select('id, full_name, display_name, first_name, last_name, username, has_chosen_username, avatar_url, location, streak_days, win_rate, total_trades').order('win_rate', { ascending: false, nullsFirst: false }).limit(3)
       ]);
 
       // Fetch Profile Visitors (who viewed current user's profile)
@@ -159,7 +160,7 @@ export function useHomeData(userId: string) {
           try {
             const { data: vProfs } = await supabase
               .from('profiles')
-              .select('id, full_name, display_name, first_name, last_name, username, avatar_url, location, streak_days, win_rate, total_trades, created_at, is_pro, trading_style')
+              .select('id, full_name, display_name, first_name, last_name, username, has_chosen_username, avatar_url, location, streak_days, win_rate, total_trades, created_at, is_pro, trading_style')
               .in('id', missingViewerIds);
             if (vProfs && vProfs.length > 0) {
               extraVisitorProfiles = vProfs as ProfileShort[];
@@ -311,7 +312,6 @@ export function useHomeData(userId: string) {
           let liveEvents: any[] = [];
           const endpoints = [
             '/api/economic-calendar',
-            'https://nfs.faireconomy.media/ff_calendar_thisweek.json',
             'https://www.tradifive.in/api/economic-calendar',
           ];
           for (const url of endpoints) {

@@ -8,7 +8,7 @@
     }
   ],
   "rewrites": [
-    { "source": "/api/economic-calendar", "destination": "https://nfs.faireconomy.media/ff_calendar_thisweek.json" },
+    { "source": "/api/economic-calendar", "destination": "/api/alerts?action=economic-calendar" },
     { "source": "/api/market-quote/:symbol([A-Za-z0-9.%^=_-]+)", "destination": "https://query1.finance.yahoo.com/v8/finance/chart/:symbol?interval=1d&range=5d" },
     { "source": "/mobile/((?!assets/|.*\\\\..*).*$)", "destination": "/mobile/index.html" },
     { "source": "/((?!assets/|mobile/|api/|.*\\\\..*).*$)", "destination": "/index.html" }

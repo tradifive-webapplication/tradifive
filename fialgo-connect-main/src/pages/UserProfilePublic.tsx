@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { motion } from "framer-motion";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { addXP } from "@/utils/gamification";
+import { getPublicHandleDisplay, getPublicProfileSlug } from "@/utils/usernameValidation";
 
 const PROFILE_EXPO_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -268,7 +269,7 @@ export default function UserProfilePublic() {
       const isParamUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawParam) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanUsername);
 
       const PUBLIC_PROFILE_COLS =
-        'id, username, display_name, full_name, avatar_url, banner_url, cover_url, bio, location, preferred_market, trading_style, is_pro, is_verified, subscription_status, plan_type, streak_days, win_rate, total_trades, roi_all_time, avg_rr, xp_level, xp_total, show_portfolio, show_roi, show_streak, show_trades, show_winrate, created_at';
+        'id, username, has_chosen_username, display_name, full_name, avatar_url, banner_url, cover_url, bio, location, preferred_market, trading_style, is_pro, is_verified, subscription_status, plan_type, streak_days, win_rate, total_trades, roi_all_time, avg_rr, xp_level, xp_total, show_portfolio, show_roi, show_streak, show_trades, show_winrate, created_at';
 
       let profileData: any = null;
 
@@ -1160,8 +1161,12 @@ export default function UserProfilePublic() {
     suggestedImprovement: "N/A"
   } : advMetrics;
 
+  const resolvedPublicHandle = getPublicHandleDisplay(profile);
+  const resolvedProfileSlug = profile ? getPublicProfileSlug(profile) : (username || "user");
+  const breadcrumbLabel = resolvedPublicHandle || profile?.display_name || profile?.full_name || (!isUUID(username || '') && !/^[a-z0-9._]+_[0-9a-f]{5,6}$/i.test(username || '') ? `@${username}` : "Profile");
+
   return (
-    <DashboardLayout breadcrumbs={[{ label: "Home", path: "/home" }, { label: `@${username || "user"}`, path: `/user/${username || "user"}` }]} headerActions={headerActions} noPadding={true}>
+    <DashboardLayout breadcrumbs={[{ label: "Home", path: "/home" }, { label: breadcrumbLabel, path: `/user/${resolvedProfileSlug}` }]} headerActions={headerActions} noPadding={true}>
       <div className="w-full min-h-screen flex flex-col px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-28 md:pb-10 select-none font-sans text-slate-800 dark:text-slate-100 bg-[#F7F8FA] dark:bg-[#141416]">
         <div className="max-w-4xl lg:max-w-[1440px] mx-auto w-full space-y-5">
 
@@ -1211,7 +1216,7 @@ export default function UserProfilePublic() {
                             type="button"
                             onClick={() => {
                               setShowMoreMenu(false);
-                              const handle = profile?.username || (!isUUID(username || '') ? username : profile?.id || "");
+                              const handle = getPublicProfileSlug(profile) || (!isUUID(username || '') ? username : profile?.id || "");
                               navigator.clipboard.writeText(`${window.location.origin}/user/${handle}`);
                               toast.success("Profile link copied");
                             }}
@@ -1366,9 +1371,11 @@ export default function UserProfilePublic() {
                   </div>
 
                   {/* @Handle directly underneath Display Name */}
-                  <p className="text-[14px] text-slate-500 dark:text-neutral-400 mt-0.5 leading-snug">
-                    @{profile?.username || (!isUUID(username || '') ? username : "trader")}
-                  </p>
+                  {resolvedPublicHandle && (
+                    <p className="text-[14px] text-slate-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                      {resolvedPublicHandle}
+                    </p>
+                  )}
 
                   {/* Bio */}
                   {profile?.bio && (
