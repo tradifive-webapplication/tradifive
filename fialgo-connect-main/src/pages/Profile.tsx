@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
+import { DEFAULT_CARD_PRIVACY, mergeCardPrivacy } from "@/lib/cardPrivacy";
 
 const PROFILE_EXPO_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -298,17 +299,7 @@ export default function Profile() {
   }, []);
 
   const [privacySettings, setPrivacySettings] = useState<Record<string, any>>({
-    show_location: true,
-    show_winrate: true,
-    show_roi: true,
-    show_avg_rr: true,
-    show_streak: true,
-    show_trades: true,
-    show_performance: true,
-    show_calendar: true,
-    show_followers: true,
-    is_private: false,
-    account_type: 'personal' as 'personal' | 'creator' | 'business'
+    ...DEFAULT_CARD_PRIVACY,
   });
 
   const [editDisplayName, setEditDisplayName] = useState("");
@@ -321,39 +312,30 @@ export default function Profile() {
   const [editBannerUrl, setEditBannerUrl] = useState("");
 
   useEffect(() => {
-    const syncPrivacyFromStorage = () => {
+    const syncPrivacyFromStorage = async () => {
       try {
-        let merged: Record<string, any> = {
-          show_location: true,
-          show_winrate: true,
-          show_roi: true,
-          show_avg_rr: true,
-          show_streak: true,
-          show_trades: true,
-          show_performance: true,
-          show_calendar: true,
-          show_followers: true,
-          is_private: false,
-          account_type: 'personal'
-        };
-        const savedToggles = localStorage.getItem('tradifive_card_toggles');
-        if (savedToggles) {
-          const t = JSON.parse(savedToggles);
-          if (typeof t.trades === 'boolean') merged.show_trades = t.trades;
-          if (typeof t.winRate === 'boolean') merged.show_winrate = t.winRate;
-          if (typeof t.roi === 'boolean') merged.show_roi = t.roi;
-          if (typeof t.avgRR === 'boolean') merged.show_avg_rr = t.avgRR;
-          if (typeof t.streak === 'boolean') merged.show_streak = t.streak;
-          if (typeof t.tradingPerformance === 'boolean') merged.show_performance = t.tradingPerformance;
-          if (typeof t.calendar === 'boolean') merged.show_calendar = t.calendar;
-          if (typeof t.followers === 'boolean') merged.show_followers = t.followers;
-        }
+        let localPrivacy: Record<string, any> | null = null;
         if (profile?.id) {
           const stored = localStorage.getItem(`tradifive_privacy_${profile.id}`);
-          if (stored) {
-            merged = { ...merged, ...JSON.parse(stored) };
-          }
+          if (stored) localPrivacy = JSON.parse(stored);
         }
+
+        const { data: { user } } = await supabase.auth.getUser();
+        let profileRow: Record<string, any> | null = null;
+        if (user?.id) {
+          const { data } = await supabase
+            .from('profiles')
+            .select('account_type, show_trades, show_winrate, show_roi, show_streak, show_portfolio')
+            .eq('id', user.id)
+            .maybeSingle();
+          profileRow = data;
+        }
+
+        const merged = mergeCardPrivacy({
+          localPrivacy,
+          authMetadataPrivacy: user?.user_metadata?.card_privacy,
+          profileRow,
+        });
         setPrivacySettings(merged);
       } catch (_) {}
     };

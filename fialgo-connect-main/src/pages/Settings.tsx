@@ -33,6 +33,7 @@ import {
 import { CURRENT_APP_VERSION, fetchChangelogReleases, getLatestMajorVersion } from '@/lib/changelog';
 import { PricingCards } from '@/components/PricingCards';
 import { SubscriptionReceiptModal, type SubscriptionReceiptInfo } from '@/components/SubscriptionReceiptModal';
+import { DEFAULT_CARD_PRIVACY, cardTogglesFromPrivacy, mergeCardPrivacy } from '@/lib/cardPrivacy';
 import { downloadBillingInvoicePdf } from '@/utils/billingInvoicePdf';
 import { initiateRazorpayCheckout } from '@/lib/razorpay';
 import {
@@ -792,15 +793,9 @@ export default function Settings() {
    const avatarUploadRef = useRef<HTMLInputElement>(null);
    const bannerUploadRef = useRef<HTMLInputElement>(null);
 
-   // Privacy State
+   // Privacy State (all card stats default OFF until user enables them)
    const [privacySettings, setPrivacySettings] = useState<Record<string, any>>({
-      show_location: true,
-      show_winrate: true,
-      show_roi: true,
-      show_streak: true,
-      show_trades: true,
-      is_private: false,
-      account_type: 'personal'
+      ...DEFAULT_CARD_PRIVACY,
    });
 
    // Notifications State with Persistence
@@ -972,11 +967,17 @@ export default function Settings() {
       const fetchUserData = async () => {
          const { data: { user } } = await supabase.auth.getUser();
          if (user) {
-            // Load privacy settings from localStorage
-            const storedPrivacy = localStorage.getItem(`tradifive_privacy_${user.id}`);
-            if (storedPrivacy) {
-               setPrivacySettings(JSON.parse(storedPrivacy));
-            }
+            // Load cached privacy fallback + authoritative user_metadata privacy
+            let localPrivacy: Record<string, any> | null = null;
+            try {
+               const storedPrivacy = localStorage.getItem(`tradifive_privacy_${user.id}`);
+               if (storedPrivacy) localPrivacy = JSON.parse(storedPrivacy);
+            } catch { /* ignore invalid cache */ }
+            const initialMerged = mergeCardPrivacy({
+               localPrivacy,
+               authMetadataPrivacy: user.user_metadata?.card_privacy,
+            });
+            setPrivacySettings(initialMerged);
                         setGlobalUserId(user.id);
              
              const params = new URLSearchParams(window.location.search);
@@ -1070,9 +1071,23 @@ export default function Settings() {
                   setSelectedPlan(prev => ['starter', 'pro', 'elite'].includes(new URLSearchParams(window.location.search).get('plan') || '') ? prev : 'starter');
                }
                
-               if (data.account_type) {
-                  setPrivacySettings(prev => ({ ...prev, account_type: data.account_type }));
-               }
+               const resolvedPrivacy = mergeCardPrivacy({
+                  localPrivacy: (() => {
+                     try {
+                        const s = localStorage.getItem(`tradifive_privacy_${user.id}`);
+                        return s ? JSON.parse(s) : null;
+                     } catch {
+                        return null;
+                     }
+                  })(),
+                  authMetadataPrivacy: user.user_metadata?.card_privacy,
+                  profileRow: data,
+               });
+               setPrivacySettings(resolvedPrivacy);
+               try {
+                  localStorage.setItem(`tradifive_privacy_${user.id}`, JSON.stringify(resolvedPrivacy));
+                  localStorage.setItem(`tradifive_card_toggles_${user.id}`, JSON.stringify(cardTogglesFromPrivacy(resolvedPrivacy)));
+               } catch { /* ignore storage quota errors */ }
                let savedLocalSocial: Record<string, string> = {};
                try {
                   const s = localStorage.getItem(`tradifive_social_links_${user.id}`);
@@ -1779,7 +1794,12 @@ export default function Settings() {
             date_of_birth: profile.dob || null,
             gender: profile.gender,
             avatar_url: profile.avatarUrl,
-            banner_url: profile.bannerUrl
+            banner_url: profile.bannerUrl,
+            show_trades: privacySettings.show_trades === true,
+            show_winrate: privacySettings.show_winrate === true,
+            show_roi: privacySettings.show_roi === true,
+            show_streak: privacySettings.show_streak === true,
+            show_portfolio: privacySettings.show_performance === true
          };
          
          const { data: updatedRows, error } = await supabase
@@ -1800,10 +1820,19 @@ export default function Settings() {
             }
          }
          
+         const updatedPrivacySettings = { ...privacySettings, is_private: privacySettings.is_private === true };
          try {
-            // Save privacy settings locally
-            const updatedPrivacySettings = { ...privacySettings, is_private: privacySettings.is_private };
+            await supabase.auth.updateUser({
+               data: { card_privacy: updatedPrivacySettings },
+            });
+         } catch {
+            // Non-blocking fallback if auth metadata update fails offline
+         }
+
+         try {
+            // Save privacy settings locally per user
             localStorage.setItem(`tradifive_privacy_${user.id}`, JSON.stringify(updatedPrivacySettings));
+            localStorage.setItem(`tradifive_card_toggles_${user.id}`, JSON.stringify(cardTogglesFromPrivacy(updatedPrivacySettings)));
             const effectiveUsername = profile.username || profile.name || user.id;
             localStorage.setItem(`tradifive_privacy_user_${effectiveUsername.toLowerCase()}`, JSON.stringify(updatedPrivacySettings));
             localStorage.setItem("tradifive_cached_account_type", privacySettings.account_type || 'personal');

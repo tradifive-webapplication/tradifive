@@ -10,6 +10,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { supabase } from '@/lib/supabase';
+import { cardTogglesFromPrivacy, TOGGLE_TO_PRIVACY_KEY } from '@/lib/cardPrivacy';
 import { toast } from 'sonner';
 import defaultAvatar from '@/assets/default-avatar.svg';
 import { updateUserTimezone } from '@/services/gamificationService';
@@ -410,42 +411,26 @@ export default function ProfileTab({
 
    // Mobile Card Toggles (Real TradiFive profile items: Trades, Win Rate, ROI, Avg RR, Streak, Performance, AI Analysis, Followers, Calendar)
    const [cardToggles, setCardToggles] = useState(() => {
-      const saved = localStorage.getItem('tradifive_card_toggles');
-      if (saved) {
-         try { return JSON.parse(saved); } catch { /* ignore invalid cache */ }
-      }
-      return {
-         trades: privacySettings?.show_trades ?? true,
-         winRate: privacySettings?.show_winrate ?? true,
-         roi: privacySettings?.show_roi ?? true,
-         avgRR: privacySettings?.show_avg_rr ?? true,
-         streak: privacySettings?.show_streak ?? true,
-         tradingPerformance: privacySettings?.show_performance ?? true,
-         aiAnalysis: privacySettings?.show_ai_analysis ?? true,
-         followers: privacySettings?.show_followers ?? true,
-         calendar: privacySettings?.show_calendar ?? true,
-      };
+      return cardTogglesFromPrivacy(privacySettings);
    });
+
+   useEffect(() => {
+      setCardToggles(cardTogglesFromPrivacy(privacySettings));
+   }, [privacySettings]);
 
    const updateCardToggle = (key: string, val: boolean) => {
       setCardToggles((prev: any) => {
          const next = { ...prev, [key]: val };
-         localStorage.setItem('tradifive_card_toggles', JSON.stringify(next));
+         try {
+            const uid = profile?.id || localStorage.getItem('tradifive_user_id');
+            if (uid) {
+               localStorage.setItem(`tradifive_card_toggles_${uid}`, JSON.stringify(next));
+            }
+         } catch { /* ignore storage restrictions */ }
 
          // Sync with privacySettings in state and localStorage
          if (setPrivacySettings) {
-            const privacyKeyMap: Record<string, string> = {
-               trades: 'show_trades',
-               winRate: 'show_winrate',
-               roi: 'show_roi',
-               avgRR: 'show_avg_rr',
-               streak: 'show_streak',
-               tradingPerformance: 'show_performance',
-               aiAnalysis: 'show_ai_analysis',
-               followers: 'show_followers',
-               calendar: 'show_calendar',
-            };
-            const pKey = privacyKeyMap[key];
+            const pKey = TOGGLE_TO_PRIVACY_KEY[key];
             if (pKey) {
                setPrivacySettings((pPrev: any) => {
                   const pNext = { ...pPrev, [pKey]: val };
@@ -466,6 +451,7 @@ export default function ProfileTab({
                      }
                      if (uid) {
                         localStorage.setItem(`tradifive_privacy_${uid}`, JSON.stringify(pNext));
+                        localStorage.setItem(`tradifive_card_toggles_${uid}`, JSON.stringify(next));
                      }
                      const uname = profile?.username || profile?.name;
                      if (uname) {

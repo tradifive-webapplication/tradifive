@@ -234,7 +234,12 @@ export default function UserProfilePublic() {
           } catch (e) { }
         }
 
-        // Ensure database is_private overrides localStorage if available
+        // Ensure authoritative database visibility columns override local/default fallback
+        if (typeof profileData.show_trades === 'boolean') finalPrivacy.show_trades = profileData.show_trades;
+        if (typeof profileData.show_winrate === 'boolean') finalPrivacy.show_winrate = profileData.show_winrate;
+        if (typeof profileData.show_roi === 'boolean') finalPrivacy.show_roi = profileData.show_roi;
+        if (typeof profileData.show_streak === 'boolean') finalPrivacy.show_streak = profileData.show_streak;
+        if (typeof profileData.show_portfolio === 'boolean') finalPrivacy.show_performance = profileData.show_portfolio;
         if (profileData.is_private !== undefined && profileData.is_private !== null) {
           finalPrivacy.is_private = profileData.is_private;
         }
