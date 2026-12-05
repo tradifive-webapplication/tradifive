@@ -58,6 +58,7 @@ describe("Pre-Launch Blur Gate & 5:55 PM IST Countdown", () => {
     expect(countdownSrc).toContain("pointer-events-none");
     expect(countdownSrc).toContain("AnimatePresence");
     expect(countdownSrc).toContain("5:55 PM IST");
+    expect(countdownSrc).toContain("import.meta.env.DEV");
     // Ensure fixed-width solid digits avoid gradient text-clipping
     expect(countdownSrc).not.toContain("bg-clip-text");
     expect(countdownSrc).not.toContain('mode="popLayout"');

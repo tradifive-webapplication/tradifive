@@ -295,16 +295,23 @@ export const PreLaunchGate: React.FC<PreLaunchGateProps> = ({ children }) => {
     computeLaunchRemaining(LAUNCH_TARGET_MS, Date.now())
   );
   const isAdminPath = location.pathname.startsWith("/admin");
-  const isLocked = !remaining.isLive && !isAdminPath;
+  const isDevServer = import.meta.env.DEV;
+  const devPreviewMode = isDevServer
+    ? new URLSearchParams(location.search).get("previewLaunch")
+    : null;
+
+  const isLocked =
+    !remaining.isLive &&
+    !isAdminPath &&
+    (!isDevServer || devPreviewMode === "countdown");
   const wasLockedRef = useRef<boolean>(isLocked);
 
-  const searchParams = new URLSearchParams(location.search);
-  const wantsDemoFestival = searchParams.get("previewLaunch") === "festival";
+  const wantsDemoFestival = devPreviewMode === "festival";
   const [demoFestivalActive, setDemoFestivalActive] = useState<boolean>(wantsDemoFestival);
 
   const [showFestival, setShowFestival] = useState<boolean>(() => {
     if (wantsDemoFestival) return true;
-    if (isAdminPath || !remaining.isLive) return false;
+    if (isDevServer || isAdminPath || !remaining.isLive) return false;
     try {
       return window.sessionStorage.getItem(LAUNCH_CELEBRATION_SESSION_KEY) !== "1";
     } catch {
