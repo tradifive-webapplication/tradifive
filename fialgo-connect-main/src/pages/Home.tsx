@@ -17,6 +17,7 @@ import DashboardNewsCard from "@/components/dashboard/DashboardNewsCard";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { VerifiedBadge, isEliteOrVerified } from "@/components/VerifiedBadge";
 import { getPublicHandleDisplay, getPublicProfileSlug } from "@/utils/usernameValidation";
+import { CardSnowDrift, useChristmasTheme } from "@/components/ChristmasDecor";
 
 const HOME_EXPO_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -406,6 +407,7 @@ function WatchlistItem({ asset }: { asset: any }) {
 
 
 export default function Home() {
+    const { showSnow } = useChristmasTheme();
     const [searchParams] = useSearchParams();
     const currentTab = searchParams.get('tab') || 'feed';
     const navigate = useNavigate();
@@ -1649,7 +1651,8 @@ export default function Home() {
 
                                 {/* A. My Watchlist / Market Segment */}
                                 {showWatchlist && (
-                                    <motion.div variants={homeCardVariants} className="p-4 rounded-[22px] bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none">
+                                    <motion.div variants={homeCardVariants} className="relative overflow-visible p-4 rounded-[22px] bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none">
+                                        {showSnow && <CardSnowDrift compact />}
                                         <div className="flex items-center justify-between mb-3.5">
                                             <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
                                                 <IconlyGraph size={15} set="curved" primaryColor="currentColor" className="text-slate-700 dark:text-slate-300 shrink-0" />
@@ -1790,8 +1793,9 @@ export default function Home() {
                                     <motion.div
                                         variants={homeCardVariants}
                                         onClick={() => navigate('/profile')}
-                                        className="p-4 rounded-[22px] bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none cursor-pointer group hover:border-slate-300/90 dark:hover:border-white/15 transition-colors"
+                                        className="relative overflow-visible p-4 rounded-[22px] bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none cursor-pointer group hover:border-slate-300/90 dark:hover:border-white/15 transition-colors"
                                     >
+                                        {showSnow && <CardSnowDrift compact />}
                                         <div className="flex items-center justify-between mb-2">
                                             <span className="text-[12px] font-semibold text-slate-400 dark:text-neutral-500">
                                                 Community reach
@@ -2324,7 +2328,8 @@ export default function Home() {
 
                                 {/* Requests Section */}
                                 {showRequests && (
-                                    <motion.div variants={homeCardVariants} className="p-4 rounded-[22px] bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none">
+                                    <motion.div variants={homeCardVariants} className="relative overflow-visible p-4 rounded-[22px] bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none">
+                                        {showSnow && <CardSnowDrift compact />}
                                         <div className="flex items-center justify-between mb-3">
                                             <h3 className="text-[14.5px] font-bold text-slate-900 dark:text-white tracking-tight">Follow Requests</h3>
                                             <span className="bg-slate-100 dark:bg-white/[0.08] text-slate-700 dark:text-neutral-200 text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums">

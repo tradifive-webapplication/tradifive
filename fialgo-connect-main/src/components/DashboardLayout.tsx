@@ -22,6 +22,7 @@ import { clearGamificationCache, getGamificationState, saveGamificationState } f
 import { WhatsNewModal } from "./WhatsNewModal";
 import { fetchChangelogReleases, hasUnseenChangelog } from "@/lib/changelog";
 import FestiveHeaderDecor from "./FestiveHeaderDecor";
+import { ChristmasSnowCanvas, ButtonSnowCap, useChristmasTheme } from "./ChristmasDecor";
 
 interface Breadcrumb {
   label: string;
@@ -48,6 +49,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
   const location = useLocation();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
+  const { showSnow } = useChristmasTheme();
   const [isMounted, setIsMounted] = useState(false);
   const [emergencyHaltActive, setEmergencyHaltActive] = useState(false);
   const [showFlash, setShowFlash] = useState(false);
@@ -616,6 +618,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
 
   return (
     <div ref={constraintsRef} className={`min-h-screen ${outerFadeClass} dark:bg-none dark:bg-[#09090B] flex relative overflow-hidden transition-colors duration-300`}>
+      {showSnow && <ChristmasSnowCanvas />}
 
       {!isMobile && (
         <div className="hidden md:block">
@@ -772,9 +775,10 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                 type="button"
                 data-tour="topbar-xp"
                 onClick={() => navigate('/rewards')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none hover:border-slate-300 dark:hover:border-white/20 transition-all text-slate-800 dark:text-slate-200"
+                className="hidden sm:inline-flex relative overflow-visible items-center gap-1.5 px-2.5 h-[28px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none hover:border-slate-300 dark:hover:border-white/20 transition-all text-slate-800 dark:text-slate-200"
                 title={`${(totalXP || 0).toLocaleString()} Total XP (View Rewards & Vault)`}
               >
+                {showSnow && <ButtonSnowCap />}
                 <Star size={13} className="fill-amber-400 text-amber-500 shrink-0" />
                 <span className="text-[12px] font-bold tabular-nums tracking-tight leading-none">
                   {(totalXP || 0).toLocaleString()} XP
@@ -825,8 +829,9 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
                   data-tour="topbar-mini-coach"
                   onClick={() => setIsAIOpen(prev => !prev)}
                   title="Open Mini AI Coach"
-                  className="hidden sm:flex items-center justify-center gap-2 px-3.5 sm:px-4 h-9 rounded-full tactile-white-pill font-semibold text-[13px] cursor-pointer select-none"
+                  className="hidden sm:flex relative overflow-visible items-center justify-center gap-2 px-3.5 sm:px-4 h-9 rounded-full tactile-white-pill font-semibold text-[13px] cursor-pointer select-none"
                 >
+                  {showSnow && <ButtonSnowCap />}
                   <Sparkles size={14.5} strokeWidth={2.2} className="text-slate-700 dark:text-slate-200" />
                   <span>AI Coach</span>
                 </button>

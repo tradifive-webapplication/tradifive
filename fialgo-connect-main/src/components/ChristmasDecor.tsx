@@ -415,8 +415,11 @@ export function ChristmasSnowCanvas() {
         }
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(186, 230, 253, ${s.alpha})`;
+        ctx.fillStyle = `rgba(125, 211, 252, ${Math.min(0.85, s.alpha + 0.18)})`;
         ctx.fill();
+        ctx.strokeStyle = `rgba(59, 130, 246, ${s.alpha * 0.35})`;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
       }
 
       for (const f of crystals) {

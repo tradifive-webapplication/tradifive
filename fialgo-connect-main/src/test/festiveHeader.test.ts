@@ -11,9 +11,20 @@ describe("Slim Undulating Pure Pine & Lights Header Garland", () => {
     expect(layoutSrc).toContain("FestiveHeaderDecor");
     expect(layoutSrc).toContain("<FestiveHeaderDecor />");
     expect(layoutSrc).not.toContain("headerBreeze");
+    expect(layoutSrc).toContain("ChristmasSnowCanvas");
+    expect(layoutSrc).toContain("ButtonSnowCap");
+
+    const homeSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/pages/Home.tsx"),
+      "utf8"
+    );
+    expect(homeSrc).toContain("CardSnowDrift");
 
     expect(
       fs.existsSync(path.resolve(process.cwd(), "public/christmas-garland-pine-wave.webp"))
+    ).toBe(true);
+    expect(
+      fs.existsSync(path.resolve(process.cwd(), "public/christmas-garland-corner.webp"))
     ).toBe(true);
 
     const decorSrc = fs.readFileSync(
@@ -21,6 +32,7 @@ describe("Slim Undulating Pure Pine & Lights Header Garland", () => {
       "utf8"
     );
     expect(decorSrc).toContain("/christmas-garland-pine-wave.webp");
+    expect(decorSrc).toContain("/christmas-garland-corner.webp");
     expect(decorSrc).toContain("repeat-x");
     expect(decorSrc).toContain("auto 100%");
     expect(decorSrc).toContain("pointer-events-none");
