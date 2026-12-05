@@ -21,6 +21,7 @@ import FiAlgoLayout from "./FiAlgoLayout";
 import { clearGamificationCache, getGamificationState, saveGamificationState } from "@/utils/gamification";
 import { WhatsNewModal } from "./WhatsNewModal";
 import { fetchChangelogReleases, hasUnseenChangelog } from "@/lib/changelog";
+import FestiveHeaderDecor from "./FestiveHeaderDecor";
 
 interface Breadcrumb {
   label: string;
@@ -300,10 +301,10 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
   };
 
   const [impersonatingUser, setImpersonatingUser] = useState<string | null>(null);
-  const [mobileUsername, setMobileUsername] = useState(() => 
+  const [mobileUsername, setMobileUsername] = useState(() =>
     localStorage.getItem("tradifive_cached_username") || "trader"
   );
-  const [mobileAvatarUrl, setMobileAvatarUrl] = useState(() => 
+  const [mobileAvatarUrl, setMobileAvatarUrl] = useState(() =>
     localStorage.getItem("tradifive_cached_avatar_url") || ""
   );
 
@@ -370,8 +371,8 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
       const planCap = rawPlan.includes("elite") || rawPlan.includes("advanced") || rawPlan.includes("institutional")
         ? 150
         : rawPlan.includes("pro") || rawPlan.includes("intermediate")
-        ? 50
-        : 5;
+          ? 50
+          : 5;
 
       const { data, error } = await supabase.rpc('get_ai_credits', {
         p_user_id: session.user.id
@@ -467,7 +468,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
         }
 
         const defaultUsername = user.email?.split('@')[0]?.toLowerCase().replace(/[^a-z0-9]/g, '') || "trader";
-        
+
         const { data: profile } = await supabase
           .from('profiles')
           .select('username, display_name, avatar_url, xp_total, streak_days')
@@ -641,8 +642,11 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
 
         {/* Top Logo Header — sits cleanly ABOVE the floating rounded content box on ALL pages */}
         {!isEffectiveFullScreen && (
-          <header className={`h-[56px] sm:h-[62px] flex items-center justify-between px-3.5 sm:px-5 md:px-6 shrink-0 transition-all duration-300 ${comingSoonInfo.isSoon && !isPeeking ? "filter blur-[1.5px] opacity-85 pointer-events-none select-none" : ""}`}>
-            <div className="flex items-center gap-2 sm:gap-3">
+          <header
+            className={`relative overflow-visible z-30 h-[56px] sm:h-[62px] flex items-center justify-between px-3.5 sm:px-5 md:px-6 shrink-0 transition-all duration-300 ${comingSoonInfo.isSoon && !isPeeking ? "filter blur-[1.5px] opacity-85 pointer-events-none select-none" : ""}`}
+          >
+            <FestiveHeaderDecor />
+            <div className="relative z-10 flex items-center gap-2 sm:gap-3">
               {/* DESKTOP WEB APP (md+): Always show clean page name breadcrumb (no duplicate top-left logo) */}
               <div className="hidden md:flex items-center gap-2 text-[14px] font-semibold text-slate-500 dark:text-slate-400">
                 <span className="text-slate-400 dark:text-neutral-500">
@@ -657,10 +661,10 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
               {/* MOBILE WEB VIEW (< md): Keep TradiFive logo on primary & community pages, back+title on sub-pages */}
               <div className="flex md:hidden items-center gap-2">
                 {isCommunityRoute ||
-                location.pathname === '/dashboard' ||
-                location.pathname === '/journal' ||
-                location.pathname === '/risk-guard' ||
-                location.pathname.startsWith('/ai-coach') ? (
+                  location.pathname === '/dashboard' ||
+                  location.pathname === '/journal' ||
+                  location.pathname === '/risk-guard' ||
+                  location.pathname.startsWith('/ai-coach') ? (
                   <div onClick={() => navigate('/home')} className="flex items-center gap-2 cursor-pointer">
                     <img src="/tf-logo.png" alt="Logo" className="w-[24px] h-[24px] sm:w-[30px] sm:h-[30px] object-contain shrink-0" />
                     <img
@@ -692,161 +696,159 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
               </div>
             </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-                {headerActions}
+            <div className="relative z-10 flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+              {headerActions}
 
-                {/* Mobile Compact Total XP Badge */}
+              {/* Mobile Compact Total XP Badge */}
+              <button
+                type="button"
+                data-tour="topbar-xp"
+                onClick={() => navigate('/rewards')}
+                className="sm:hidden inline-flex items-center gap-1 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0"
+                title={`${(totalXP || 0).toLocaleString()} Total XP (Click to view Rewards)`}
+              >
+                <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
+                <span className="text-[11px] font-bold tabular-nums tracking-tight leading-none whitespace-nowrap">
+                  {(totalXP || 0).toLocaleString()} XP
+                </span>
+              </button>
+
+              {/* Mobile Compact Credits Badge — [ (gauge) 40/250 + ] */}
+              <div
+                onClick={() => setIsPurchaseCreditsOpen(true)}
+                className="sm:hidden inline-flex items-center gap-1 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all whitespace-nowrap shrink-0"
+                title={`${aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/${aiCreditsMax} AI Credits (Click to top up)`}
+              >
+                <Gauge size={12} className="text-slate-800 dark:text-slate-200 stroke-[2] shrink-0" />
+                <span className="text-[11px] font-bold text-slate-900 dark:text-white tabular-nums tracking-tight leading-none whitespace-nowrap">
+                  {aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/{aiCreditsMax}
+                </span>
                 <button
                   type="button"
-                  data-tour="topbar-xp"
-                  onClick={() => navigate('/rewards')}
-                  className="sm:hidden inline-flex items-center gap-1 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0"
-                  title={`${(totalXP || 0).toLocaleString()} Total XP (Click to view Rewards)`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsPurchaseCreditsOpen(true);
+                  }}
+                  className="p-0.5 text-slate-800 dark:text-slate-200 hover:text-black dark:hover:text-white transition-colors shrink-0 -mr-0.5"
+                  title="Add or purchase AI credits"
                 >
-                  <Star size={11} className="fill-amber-400 text-amber-500 shrink-0" />
-                  <span className="text-[11px] font-bold tabular-nums tracking-tight leading-none whitespace-nowrap">
-                    {(totalXP || 0).toLocaleString()} XP
-                  </span>
+                  <Plus size={12} className="stroke-[2.4]" />
                 </button>
-
-                {/* Mobile Compact Credits Badge — [ (gauge) 40/250 + ] */}
-                <div
-                  onClick={() => setIsPurchaseCreditsOpen(true)}
-                  className="sm:hidden inline-flex items-center gap-1 px-2 h-[26px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none active:scale-95 transition-all whitespace-nowrap shrink-0"
-                  title={`${aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/${aiCreditsMax} AI Credits (Click to top up)`}
-                >
-                  <Gauge size={12} className="text-slate-800 dark:text-slate-200 stroke-[2] shrink-0" />
-                  <span className="text-[11px] font-bold text-slate-900 dark:text-white tabular-nums tracking-tight leading-none whitespace-nowrap">
-                    {aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/{aiCreditsMax}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setIsPurchaseCreditsOpen(true);
-                    }}
-                    className="p-0.5 text-slate-800 dark:text-slate-200 hover:text-black dark:hover:text-white transition-colors shrink-0 -mr-0.5"
-                    title="Add or purchase AI credits"
-                  >
-                    <Plus size={12} className="stroke-[2.4]" />
-                  </button>
-                </div>
-
-                {/* Mobile Top-Right Profile with Username & Avatar */}
-                <button
-                  type="button"
-                  onClick={() => navigate('/profile')}
-                  className="sm:hidden flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-full bg-white dark:bg-white/[0.08] hover:bg-white/80 dark:hover:bg-white/[0.12] shadow-[0_1px_4px_rgba(15,23,42,0.06)] active:scale-95 transition-all cursor-pointer shrink-0"
-                  title="Profile"
-                  aria-label="Profile"
-                >
-                  <span className="text-[11px] font-bold text-slate-800 dark:text-white max-w-[68px] truncate leading-none">
-                    {mobileUsername}
-                  </span>
-                  <div className="w-6 h-6 rounded-full overflow-hidden bg-slate-200 dark:bg-white/10 shrink-0 border border-white dark:border-white/20">
-                    {mobileAvatarUrl ? (
-                      <img
-                        src={mobileAvatarUrl}
-                        alt={mobileUsername}
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = "/default-avatar.svg";
-                        }}
-                      />
-                    ) : (
-                      <img
-                        src="/default-avatar.svg"
-                        alt={mobileUsername}
-                        className="w-full h-full object-cover"
-                      />
-                    )}
-                  </div>
-                </button>
-
-                {/* Desktop Total XP Pill — [ ⭐ Total XP ] */}
-                <button
-                  type="button"
-                  data-tour="topbar-xp"
-                  onClick={() => navigate('/rewards')}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none hover:border-slate-300 dark:hover:border-white/20 transition-all text-slate-800 dark:text-slate-200"
-                  title={`${(totalXP || 0).toLocaleString()} Total XP (View Rewards & Vault)`}
-                >
-                  <Star size={13} className="fill-amber-400 text-amber-500 shrink-0" />
-                  <span className="text-[12px] font-bold tabular-nums tracking-tight leading-none">
-                    {(totalXP || 0).toLocaleString()} XP
-                  </span>
-                </button>
-
-                {/* Desktop Small AI Credits Badge — exact match to user design: [ (gauge) 40/250 + ] */}
-                <div
-                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none hover:border-slate-300 dark:hover:border-white/20 transition-all"
-                  title={`${aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/${aiCreditsMax} AI Credits Remaining Today (Click to top up)`}
-                  onClick={() => setIsPurchaseCreditsOpen(true)}
-                >
-                  <Gauge size={13.5} className="text-slate-800 dark:text-slate-200 stroke-[2] shrink-0" />
-                  <span className="text-[12px] font-bold text-slate-900 dark:text-white tabular-nums tracking-tight leading-none">
-                    {aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/{aiCreditsMax}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setIsPurchaseCreditsOpen(true);
-                    }}
-                    className="p-0.5 text-slate-800 dark:text-slate-200 hover:text-black dark:hover:text-white rounded hover:bg-slate-100 dark:hover:bg-white/10 transition-colors shrink-0 -mr-0.5"
-                    title="Add or purchase AI credits"
-                  >
-                    <Plus size={13.5} className="stroke-[2.4]" />
-                  </button>
-                </div>
-                
-                {/* Desktop What's New Trigger */}
-                <button
-                  type="button"
-                  onClick={() => setIsWhatsNewOpen(true)}
-                  title="What's New & Changelog"
-                  aria-label="What's New"
-                  className="hidden sm:inline-flex relative items-center justify-center w-9 h-9 rounded-full bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:border-slate-300 dark:hover:border-white/20 text-slate-700 dark:text-slate-200 transition-all cursor-pointer select-none"
-                >
-                  <Megaphone size={15} strokeWidth={2.1} />
-                  {hasUnseenUpdates && (
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-[#18181B]" />
-                  )}
-                </button>
-
-                {/* AI Coach Top-Right Button — toggles mini FloatingAICoach (hidden when already on /ai-coach) */}
-                {!location.pathname.startsWith('/ai-coach') && (
-                  <button
-                    type="button"
-                    data-tour="topbar-mini-coach"
-                    onClick={() => setIsAIOpen(prev => !prev)}
-                    title="Open Mini AI Coach"
-                    className="hidden sm:flex items-center justify-center gap-2 px-3.5 sm:px-4 h-9 rounded-full tactile-white-pill font-semibold text-[13px] cursor-pointer select-none"
-                  >
-                    <Sparkles size={14.5} strokeWidth={2.2} className="text-slate-700 dark:text-slate-200" />
-                    <span>AI Coach</span>
-                  </button>
-                )}
               </div>
+
+              {/* Mobile Top-Right Profile with Username & Avatar */}
+              <button
+                type="button"
+                onClick={() => navigate('/profile')}
+                className="sm:hidden flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-full bg-white dark:bg-white/[0.08] hover:bg-white/80 dark:hover:bg-white/[0.12] shadow-[0_1px_4px_rgba(15,23,42,0.06)] active:scale-95 transition-all cursor-pointer shrink-0"
+                title="Profile"
+                aria-label="Profile"
+              >
+                <span className="text-[11px] font-bold text-slate-800 dark:text-white max-w-[68px] truncate leading-none">
+                  {mobileUsername}
+                </span>
+                <div className="w-6 h-6 rounded-full overflow-hidden bg-slate-200 dark:bg-white/10 shrink-0 border border-white dark:border-white/20">
+                  {mobileAvatarUrl ? (
+                    <img
+                      src={mobileAvatarUrl}
+                      alt={mobileUsername}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = "/default-avatar.svg";
+                      }}
+                    />
+                  ) : (
+                    <img
+                      src="/default-avatar.svg"
+                      alt={mobileUsername}
+                      className="w-full h-full object-cover"
+                    />
+                  )}
+                </div>
+              </button>
+
+              {/* Desktop Total XP Pill — [ ⭐ Total XP ] */}
+              <button
+                type="button"
+                data-tour="topbar-xp"
+                onClick={() => navigate('/rewards')}
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none hover:border-slate-300 dark:hover:border-white/20 transition-all text-slate-800 dark:text-slate-200"
+                title={`${(totalXP || 0).toLocaleString()} Total XP (View Rewards & Vault)`}
+              >
+                <Star size={13} className="fill-amber-400 text-amber-500 shrink-0" />
+                <span className="text-[12px] font-bold tabular-nums tracking-tight leading-none">
+                  {(totalXP || 0).toLocaleString()} XP
+                </span>
+              </button>
+
+              {/* Desktop Small AI Credits Badge — exact match to user design: [ (gauge) 40/250 + ] */}
+              <div
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-[8px] bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] cursor-pointer select-none hover:border-slate-300 dark:hover:border-white/20 transition-all"
+                title={`${aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/${aiCreditsMax} AI Credits Remaining Today (Click to top up)`}
+                onClick={() => setIsPurchaseCreditsOpen(true)}
+              >
+                <Gauge size={13.5} className="text-slate-800 dark:text-slate-200 stroke-[2] shrink-0" />
+                <span className="text-[12px] font-bold text-slate-900 dark:text-white tabular-nums tracking-tight leading-none">
+                  {aiCreditsRemaining !== null ? aiCreditsRemaining : 5}/{aiCreditsMax}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsPurchaseCreditsOpen(true);
+                  }}
+                  className="p-0.5 text-slate-800 dark:text-slate-200 hover:text-black dark:hover:text-white rounded hover:bg-slate-100 dark:hover:bg-white/10 transition-colors shrink-0 -mr-0.5"
+                  title="Add or purchase AI credits"
+                >
+                  <Plus size={13.5} className="stroke-[2.4]" />
+                </button>
+              </div>
+
+              {/* Desktop What's New Trigger */}
+              <button
+                type="button"
+                onClick={() => setIsWhatsNewOpen(true)}
+                title="What's New & Changelog"
+                aria-label="What's New"
+                className="hidden sm:inline-flex relative items-center justify-center w-9 h-9 rounded-full bg-white dark:bg-[#18181B] border border-slate-200/90 dark:border-white/10 shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:border-slate-300 dark:hover:border-white/20 text-slate-700 dark:text-slate-200 transition-all cursor-pointer select-none"
+              >
+                <Megaphone size={15} strokeWidth={2.1} />
+                {hasUnseenUpdates && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-[#18181B]" />
+                )}
+              </button>
+
+              {/* AI Coach Top-Right Button — toggles mini FloatingAICoach (hidden when already on /ai-coach) */}
+              {!location.pathname.startsWith('/ai-coach') && (
+                <button
+                  type="button"
+                  data-tour="topbar-mini-coach"
+                  onClick={() => setIsAIOpen(prev => !prev)}
+                  title="Open Mini AI Coach"
+                  className="hidden sm:flex items-center justify-center gap-2 px-3.5 sm:px-4 h-9 rounded-full tactile-white-pill font-semibold text-[13px] cursor-pointer select-none"
+                >
+                  <Sparkles size={14.5} strokeWidth={2.2} className="text-slate-700 dark:text-slate-200" />
+                  <span>AI Coach</span>
+                </button>
+              )}
+            </div>
           </header>
         )}
 
         {/* Main Content Box — sits below logo and above bottom nav on ALL pages, borderless with curved corners; all scrolling happens inside */}
         <div
-          className={`flex-1 min-h-0 flex flex-col overflow-hidden ${
-            isEffectiveFullScreen
+          className={`flex-1 min-h-0 flex flex-col overflow-hidden ${isEffectiveFullScreen
               ? "p-0"
               : hideBottomNav
-              ? "px-2.5 sm:px-4 md:px-5 pb-2.5 md:pb-5"
-              : "px-2.5 sm:px-4 md:px-5 pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.6rem)] md:pb-5"
-          }`}
+                ? "px-2.5 sm:px-4 md:px-5 pb-2.5 md:pb-5"
+                : "px-2.5 sm:px-4 md:px-5 pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.6rem)] md:pb-5"
+            }`}
         >
           <main
-            className={`relative flex-1 h-full min-h-0 flex flex-col overflow-hidden border-0 ${
-              isEffectiveFullScreen
+            className={`relative flex-1 h-full min-h-0 flex flex-col overflow-hidden border-0 ${isEffectiveFullScreen
                 ? "rounded-none shadow-none"
                 : "rounded-[14px] md:rounded-[18px] shadow-[0_2px_18px_rgba(15,23,42,0.055)] dark:shadow-none"
-            } ${mainFadeClass} dark:bg-none dark:bg-[#121212] font-sans transition-colors duration-300`}
+              } ${mainFadeClass} dark:bg-none dark:bg-[#121212] font-sans transition-colors duration-300`}
           >
 
             {/* Premium Global Emergency Halt Banner - Crimson red warning card with physics-based gravity drop & free drag */}
@@ -982,16 +984,16 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
             !location.pathname.startsWith('/risk-guard') &&
             !location.pathname.startsWith('/support') &&
             !location.pathname.startsWith('/ai-coach') && (
-            <button
-              type="button"
-              onClick={() => navigate('/ai-coach')}
-              className="sm:hidden fixed right-4 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.75rem)] z-40 w-12 h-12 rounded-full bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 text-white shadow-xl shadow-purple-500/30 flex items-center justify-center active:scale-90 transition-transform cursor-pointer border border-white/20"
-              title="Open AI Coach"
-              aria-label="Open AI Coach"
-            >
-              <Sparkles size={20} strokeWidth={2.5} className="text-white" />
-            </button>
-          )}
+              <button
+                type="button"
+                onClick={() => navigate('/ai-coach')}
+                className="sm:hidden fixed right-4 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.75rem)] z-40 w-12 h-12 rounded-full bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 text-white shadow-xl shadow-purple-500/30 flex items-center justify-center active:scale-90 transition-transform cursor-pointer border border-white/20"
+                title="Open AI Coach"
+                aria-label="Open AI Coach"
+              >
+                <Sparkles size={20} strokeWidth={2.5} className="text-white" />
+              </button>
+            )}
 
           <BottomNav />
         </>
