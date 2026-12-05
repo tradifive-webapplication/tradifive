@@ -366,10 +366,6 @@ export const PreLaunchGate: React.FC<PreLaunchGateProps> = ({ children }) => {
     return <>{children}</>;
   }
 
-  const isLocalPreview =
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-
   return (
     <div className="relative w-full min-h-[100dvh]">
       {/* When locked: blurred non-interactive backdrop; during live festival: crisp unblurred live page! */}
@@ -396,19 +392,6 @@ export const PreLaunchGate: React.FC<PreLaunchGateProps> = ({ children }) => {
             className="w-full flex flex-col items-center justify-center gap-3 my-auto"
           >
             <LaunchCountdown />
-            {isLocalPreview && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDemoFestivalActive(true);
-                  setShowFestival(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/90 hover:bg-white border border-slate-200/90 text-[11.5px] font-semibold text-blue-600 shadow-sm cursor-pointer transition-all"
-              >
-                <Sparkles size={12} />
-                <span>Demo 5:55 PM Festival Reveal</span>
-              </button>
-            )}
           </motion.div>
         </div>
       )}
