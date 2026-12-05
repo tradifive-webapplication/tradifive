@@ -6,7 +6,7 @@ export const STARTER_PLAN_FEATURES: PricingFeatureItem[] = [
   { type: "header", text: "Includes" },
   { type: "feature", text: "Manual trade logging & CSV import", included: true },
   { type: "feature", text: "Basic Journal, Calendar & P&L tracking", included: true },
-  { type: "feature", text: "Home Feed: 1 post/day · 3 Watchlist pairs", included: true },
+  { type: "feature", text: "Home Feed: Unlimited posts · 3 Watchlist pairs", included: true },
   { type: "feature", text: "Create 1 Public Channel & join all public", included: true },
   { type: "feature", text: "5 AI Coach chats/day", included: true },
   { type: "feature", text: "Basic daily loss limit alert (manual)", included: true },

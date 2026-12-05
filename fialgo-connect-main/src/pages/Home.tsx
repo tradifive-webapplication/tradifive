@@ -9,7 +9,6 @@ import { supabase } from "@/lib/supabase";
 import { useHomeData, FeedPost } from "@/hooks/useHomeData";
 import { useMarket } from "@/contexts/MarketContext";
 import { usePlan } from "@/hooks/usePlan";
-import { checkDailyFeedPostLimit, getDailyPostLimitToastMessage } from "@/lib/postLimits";
 import CreatePostModal from "@/components/CreatePostModal";
 import FeedCard from "@/components/FeedCard";
 import CommentModal from "@/components/CommentModal";
@@ -445,7 +444,7 @@ export default function Home() {
 
     // Supabase Live Data Fetching
     const { feeds, watchlist, calendar, followers, suggestions, profileViews = [], winningStreaks, topDisciplined, loading, refetch, removePost } = useHomeData(user?.id ?? "");
-    const { canAccess, isStarter, dailyPostLimit, watchlistLimit } = usePlan();
+    const { canAccess, isStarter, watchlistLimit } = usePlan();
 
     // User social follow state
     const [followedUsers, setFollowedUsers] = useState<Record<string, boolean>>({});
@@ -889,20 +888,6 @@ export default function Home() {
         }
         setIsQuickPosting(true);
         try {
-            const { reached } = await checkDailyFeedPostLimit({
-                userId: user.id,
-                dailyPostLimit,
-                isStarter,
-            });
-            if (reached) {
-                const msg = getDailyPostLimitToastMessage();
-                toast.error(msg.title, {
-                    description: msg.description,
-                    action: { label: "Upgrade", onClick: () => navigate("/upgrade") },
-                });
-                setIsQuickPosting(false);
-                return;
-            }
             const autoTags = Array.from(
                 new Set(Array.from(trimmed.matchAll(/#([A-Za-z0-9_]+)/g)).map((m) => m[1]))
             );

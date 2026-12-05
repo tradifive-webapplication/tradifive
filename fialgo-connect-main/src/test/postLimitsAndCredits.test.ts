@@ -116,6 +116,32 @@ describe("Daily post limits and PurchaseCreditsModal contract", () => {
     expect(getDailyPostLimitToastMessage(nextWeek).description).toContain("scheduled feed post");
   });
 
+  it("allows unlimited daily feed posts for Standard (starter), Pro, and Elite plans", async () => {
+    const { DAILY_POST_LIMITS } = await import("../hooks/usePlan");
+    expect(DAILY_POST_LIMITS.starter).toBe(Infinity);
+    expect(DAILY_POST_LIMITS.pro).toBe(Infinity);
+    expect(DAILY_POST_LIMITS.elite).toBe(Infinity);
+
+    const starterUnlimited = await checkDailyFeedPostLimit({
+      userId: "user-123",
+      dailyPostLimit: DAILY_POST_LIMITS.starter,
+      isStarter: true,
+    });
+    expect(starterUnlimited.reached).toBe(false);
+
+    const createModalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/CreatePostModal.tsx"),
+      "utf8"
+    );
+    expect(createModalSrc).not.toContain("checkDailyFeedPostLimit");
+
+    const homeSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/pages/Home.tsx"),
+      "utf8"
+    );
+    expect(homeSrc).not.toContain("checkDailyFeedPostLimit");
+  });
+
   it("PurchaseCreditsModal uses valid usePlan() properties instead of undefined limits", () => {
     const modalSource = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/PurchaseCreditsModal.tsx"),

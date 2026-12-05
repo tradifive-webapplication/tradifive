@@ -53,9 +53,9 @@ export const BROKER_ACCOUNT_LIMITS: Record<PlanTier, number> = {
   elite: 3,
 };
 
-/** Daily Home feed post caps per plan */
+/** Daily Home feed post caps per plan (unlimited on all plans) */
 export const DAILY_POST_LIMITS: Record<PlanTier, number> = {
-  starter: 1,
+  starter: Infinity,
   pro: Infinity,
   elite: Infinity,
 };

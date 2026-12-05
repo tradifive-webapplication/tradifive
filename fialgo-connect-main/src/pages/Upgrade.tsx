@@ -224,7 +224,7 @@ export default function Upgrade() {
               {
                 category: "Home Feed, Channels & Privacy",
                 features: [
-                  { name: "Home Feed Posts & Watchlist", starter: "1 post/day · 3 pairs", pro: "Unlimited + Layout Edit", elite: "Unlimited + Priority Boost" },
+                  { name: "Home Feed Posts & Watchlist", starter: "Unlimited posts · 3 pairs", pro: "Unlimited + Layout Edit", elite: "Unlimited + Priority Boost" },
                   { name: "Channels Creation", starter: "1 Public Channel", pro: "Up to 3 Private/Public", elite: "Unlimited VIP & Paid" },
                   { name: "Balance Hiding (Privacy Mode)", starter: false, pro: true, elite: true },
                   { name: "Trading Competitions", starter: false, pro: "1/month", elite: "2/month (2x XP)" },

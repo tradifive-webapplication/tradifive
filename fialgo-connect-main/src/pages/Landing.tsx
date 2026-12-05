@@ -5661,7 +5661,7 @@ function Pricing({ onStart, showSnow = false }: { onStart: () => void; showSnow?
       features: [
         "Manual trade logging & CSV import",
         "Basic Journal, Calendar & P&L tracking",
-        "Home Feed · 1 post/day · 3 Watchlist pairs",
+        "Home Feed · Unlimited posts · 3 Watchlist pairs",
         "Create 1 Public Channel & join all public",
         "5 AI Coach chats/day",
         "Basic daily loss limit alert (manual)",

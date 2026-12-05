@@ -12,9 +12,6 @@ import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import EmojiPicker from "emoji-picker-react";
 import { playSound } from "@/utils/soundEffects";
-import { usePlan } from "@/hooks/usePlan";
-import { checkDailyFeedPostLimit, getDailyPostLimitToastMessage } from "@/lib/postLimits";
-import { useNavigate } from "react-router-dom";
 
 interface CreatePostModalProps {
   isOpen: boolean;
@@ -85,8 +82,6 @@ export default function CreatePostModal({
   initialMediaType = null,
   variant = "modal"
 }: CreatePostModalProps) {
-  const navigate = useNavigate();
-  const { dailyPostLimit, isStarter } = usePlan();
   // Base states
   const [heading, setHeading] = useState("");
   const [content, setContent] = useState("");
@@ -643,28 +638,6 @@ export default function CreatePostModal({
     if (!heading.trim() && !content.trim() && mediaPreviews.length === 0 && attachmentType !== "poll") {
       toast.error("Please add some text or media to your post!");
       return;
-    }
-
-    // Enforce daily post cap on Standard plan (1 feed post / day, excluding stories & other days)
-    if (mode === "create" && isStarter && Number.isFinite(dailyPostLimit) && userId) {
-      const targetPostDate =
-        isScheduled && scheduleDate && scheduleTime
-          ? new Date(`${scheduleDate}T${scheduleTime}`)
-          : new Date();
-      const { reached } = await checkDailyFeedPostLimit({
-        userId,
-        dailyPostLimit,
-        isStarter,
-        targetDate: targetPostDate,
-      });
-      if (reached) {
-        const msg = getDailyPostLimitToastMessage(targetPostDate);
-        toast.error(msg.title, {
-          description: msg.description,
-          action: { label: "Upgrade", onClick: () => { onClose(); navigate("/upgrade"); } },
-        });
-        return;
-      }
     }
 
     let finalPostType = "text";
