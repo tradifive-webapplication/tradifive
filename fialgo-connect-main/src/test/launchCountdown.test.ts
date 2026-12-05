@@ -7,7 +7,7 @@ import {
   computeLaunchRemaining,
 } from "../components/LaunchCountdown";
 
-describe("Landing 5:55 PM IST Launch Countdown", () => {
+describe("Pre-Launch Blur Gate & 5:55 PM IST Countdown", () => {
   it("targets today 2026-12-05 at 17:55:00 +05:30 accurately", () => {
     expect(LAUNCH_TARGET_ISO).toBe("2026-12-05T17:55:00+05:30");
 
@@ -21,7 +21,7 @@ describe("Landing 5:55 PM IST Launch Countdown", () => {
     expect(res.seconds).toBe(30);
   });
 
-  it("marks live when 5:55 PM IST is reached or passed", () => {
+  it("unlocks automatically when 5:55 PM IST is reached or passed", () => {
     const exactMs = new Date("2026-12-05T17:55:00+05:30").getTime();
     const atLaunch = computeLaunchRemaining(LAUNCH_TARGET_MS, exactMs);
     expect(atLaunch.isLive).toBe(true);
@@ -34,19 +34,42 @@ describe("Landing 5:55 PM IST Launch Countdown", () => {
     expect(afterLaunch.isLive).toBe(true);
   });
 
-  it("wires LaunchCountdown with vertical rolling digit animation in Landing.tsx", () => {
+  it("wraps public/landing/login routes with PreLaunchGate and keeps Landing Hero clean", () => {
+    const appSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/App.tsx"),
+      "utf8"
+    );
+    expect(appSrc).toContain("<PreLaunchGate>");
+    expect(appSrc).toContain("</PreLaunchGate>");
+
     const landingSrc = fs.readFileSync(
       path.resolve(process.cwd(), "src/pages/Landing.tsx"),
       "utf8"
     );
-    expect(landingSrc).toContain("LaunchCountdown");
-    expect(landingSrc).toContain("<LaunchCountdown onLaunchCta={onStart} />");
+    expect(landingSrc).not.toContain("<LaunchCountdown");
 
     const countdownSrc = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/LaunchCountdown.tsx"),
       "utf8"
     );
+    expect(countdownSrc).toContain("blur-[18px]");
+    expect(countdownSrc).toContain("bg-white/60");
+    expect(countdownSrc).toContain("bg-white/95");
+    expect(countdownSrc).toContain("pointer-events-none");
     expect(countdownSrc).toContain("AnimatePresence");
     expect(countdownSrc).toContain("5:55 PM IST");
+    // Ensure fixed-width solid digits avoid gradient text-clipping
+    expect(countdownSrc).not.toContain("bg-clip-text");
+    expect(countdownSrc).not.toContain('mode="popLayout"');
+    expect(countdownSrc).toContain("LaunchFestivalReveal");
+
+    const festivalSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/LaunchFestivalReveal.tsx"),
+      "utf8"
+    );
+    expect(festivalSrc).toContain("We Are Live!");
+    expect(festivalSrc).toContain("BALLOONS");
+    expect(festivalSrc).toContain("CONFETTI_COLORS");
+    expect(festivalSrc).toContain("TWINKLE_STARS");
   });
 });

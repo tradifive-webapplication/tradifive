@@ -90,7 +90,6 @@ import BlurText from "@/components/ui/BlurText";
 import { MT5_BROKER_LOGOS } from "@/components/MT5BrokerLogos";
 import { TradeSlotsBlobStrip } from "@/components/ui/TradeSlotBlobCheckbox";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
-import { LaunchCountdown } from "@/components/LaunchCountdown";
 import { Switch } from "@/components/ui/switch";
 import { MobileCarouselShell } from "@/components/MobileCarouselShell";
 
@@ -2050,11 +2049,8 @@ function Hero({
           <span className="font-medium text-white">manage risk</span>, understand your psychology, and trade with discipline.
         </motion.p>
 
-        {/* Evening 5:55 PM IST Launch Countdown */}
-        <LaunchCountdown onLaunchCta={onStart} />
-
         {/* Lowered Sleek Glass AI Coach Composer */}
-        <div className="relative w-full max-w-[680px] mx-auto mt-7 sm:mt-10">
+        <div className="relative w-full max-w-[680px] mx-auto mt-8 sm:mt-14">
           {showLights && <CardSnowDrift />}
           <HeroAICoachBox onStart={onStart} />
         </div>

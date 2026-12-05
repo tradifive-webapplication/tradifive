@@ -11,6 +11,7 @@ import { MaintenanceGuard } from "@/components/MaintenanceGuard";
 import { ProtectedLayout } from "./components/ProtectedLayout";
 import CommunityShell from "./components/CommunityShell";
 import { CustomCursor } from "./components/CustomCursor";
+import { PreLaunchGate } from "./components/LaunchCountdown";
 import { NetworkNotifier } from "@/components/NetworkNotifier";
 import { AppUpdateBanner } from "@/components/AppUpdateBanner";
 import { AdminRoute } from "./components/AdminRoute";
@@ -328,6 +329,7 @@ const App = () => {
             <GlobalPushNotificationListener />
             <WorkspaceProvider>
             <CustomCursor />
+            <PreLaunchGate>
             <ErrorBoundary>
             <Suspense fallback={<PageLoader fullScreen />}>
               <Routes>
@@ -471,6 +473,7 @@ const App = () => {
             </Suspense>
             </ErrorBoundary>
             <FloatingHelpButton />
+            </PreLaunchGate>
             </WorkspaceProvider>
           </AppRouter>
           </PresenceProvider>
