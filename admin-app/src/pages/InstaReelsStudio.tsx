@@ -131,7 +131,7 @@ export default function InstaReelsStudio() {
   const [billings, setBillings] = useState<BillingRow[]>([]);
   const [promos, setPromos] = useState<Record<string, PromoEntry>>({});
   const [config, setConfig] = useState<ReelsStudioConfig>({
-    seriesStartDate: todayIST,
+    seriesStartDate: "2026-12-06",
     excludeAdmins: true,
     defaultDailyTarget: 100,
     dayPlans: {},
@@ -383,7 +383,7 @@ export default function InstaReelsStudio() {
     const revenueToday = metricsByDay.revPerDay[todayIST] || 0;
     const revenueTotal = billings.reduce((s, b) => s + Math.max(0, Number(b.amount || 0)), 0);
 
-    const seriesDayNumber = Math.max(1, diffDaysIST(config.seriesStartDate, todayIST));
+    const seriesDayNumber = diffDaysIST(config.seriesStartDate, todayIST);
     const progressPct = Math.min(100, (totalUsers / TARGET_GOAL_USERS) * 100);
     const tomorrowGoal =
       config.dayPlans[tomorrowIST]?.targetUsers ?? config.defaultDailyTarget;
@@ -489,7 +489,7 @@ export default function InstaReelsStudio() {
               <div>
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 text-[10px] font-extrabold tracking-widest uppercase text-blue-400">
-                    DAY {summary.seriesDayNumber}
+                    {summary.seriesDayNumber >= 1 ? `DAY ${summary.seriesDayNumber}` : "LAUNCH DAY"}
                   </span>
                   <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -717,11 +717,15 @@ export default function InstaReelsStudio() {
                     >
                       {cell.dayNum}
                     </span>
-                    {seriesDay >= 1 && cell.inMonth && (
+                    {cell.inMonth && seriesDay >= 1 ? (
                       <span className="text-[8.5px] font-bold px-1 py-0.2 rounded bg-white/[0.06] text-neutral-400 tabular-nums">
                         D{seriesDay}
                       </span>
-                    )}
+                    ) : cell.inMonth && isToday && seriesDay <= 0 ? (
+                      <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 uppercase tracking-wider">
+                        LIVE
+                      </span>
+                    ) : null}
                   </div>
 
                   {cell.inMonth && (
@@ -775,11 +779,15 @@ export default function InstaReelsStudio() {
               <span className="text-[11px] font-extrabold text-white">
                 {selectedDayKey}
               </span>
-              {selectedDayMetrics.dayNum >= 1 && (
+              {selectedDayMetrics.dayNum >= 1 ? (
                 <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] font-bold text-blue-300">
                   Series Day {selectedDayMetrics.dayNum}
                 </span>
-              )}
+              ) : selectedDayKey === todayIST ? (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-[10px] font-bold text-emerald-300">
+                  Launch Day (Live)
+                </span>
+              ) : null}
               {selectedDayMetrics.plan.festivalLabel && (
                 <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[10px] font-bold">
                   {selectedDayMetrics.plan.festivalLabel}
