@@ -15,6 +15,10 @@ import {
   sendResendEmail,
   wrapBrandedEmailHtml,
 } from './_emailHelper.js';
+import {
+  buildDeterministicReferralCode,
+  recordPendingReferral,
+} from './_referralHelper.js';
 
 const OTP_TTL_MS = 15 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 30 * 1000;
@@ -358,6 +362,28 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   const action = sanitizeText(body.action, 24);
   const redirectOrigin = resolveSafeRedirectOrigin(req, sanitizeText(body.redirectOrigin, 200));
 
+  // Authenticated referral attribution sync (e.g. post-OAuth or post-login)
+  if (action === 'record_referral') {
+    const auth = await authenticateBearerUser(req);
+    if (!auth.user) {
+      return sendJson(res, 401, { error: auth.error || 'Authentication required.' });
+    }
+    const { admin, hasServiceRole } = getSupabaseClients();
+    if (!hasServiceRole || !admin) {
+      return sendJson(res, 503, { error: 'Referral service unavailable.' });
+    }
+    const rawCode =
+      body.referralCode ??
+      body.code ??
+      auth.user.user_metadata?.referred_by ??
+      '';
+    const refResult = await recordPendingReferral(admin, {
+      referredUserId: auth.user.id,
+      rawCode,
+    });
+    return sendJson(res, 200, { success: true, ...refResult });
+  }
+
   // Authenticated security login alert email (no body email needed)
   if (action === 'login_alert') {
     try {
@@ -676,6 +702,10 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         .eq('id', user.id)
         .maybeSingle();
 
+      const generatedUsername = `${baseHandle}${Math.floor(100 + Math.random() * 900)}`;
+      const ownReferralCode = buildDeterministicReferralCode(generatedUsername, user.id);
+      const rawReferralCode = sanitizeText(body.profileData?.referred_by ?? userMeta.referred_by, 40);
+
       if (!existingProfile) {
         await admin.from('profiles').upsert(
           {
@@ -684,10 +714,11 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             first_name: firstName,
             last_name: lastName,
             full_name: fullName,
-            username: `${baseHandle}${Math.floor(100 + Math.random() * 900)}`,
+            username: generatedUsername,
             has_chosen_username: false,
             avatar_url: '/default-avatar.svg',
-            referred_by: sanitizeText(body.profileData?.referred_by ?? userMeta.referred_by, 40) || null,
+            referral_code: ownReferralCode,
+            referred_by: null,
             xp_total: 0,
             xp_level: 1,
             streak_days: 0,
@@ -695,6 +726,13 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
           },
           { onConflict: 'id' }
         );
+      }
+
+      if (rawReferralCode) {
+        await recordPendingReferral(admin, {
+          referredUserId: user.id,
+          rawCode: rawReferralCode,
+        });
       }
 
       return sendJson(res, 200, {

@@ -8,6 +8,7 @@ import {
   getSupabaseClients,
   sendJson,
 } from './_paymentCatalog.js';
+import { activateReferralOnPaidPlan } from './_referralHelper.js';
 
 const reconcileCooldowns = new Map<string, number>();
 
@@ -327,6 +328,13 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       amountInr: Math.round(Number(payment.amount) / 100),
       notes: orderNotes,
     });
+
+    if (fulfillment?.kind === 'subscription' && fulfillment?.planId) {
+      await activateReferralOnPaidPlan(admin, {
+        referredUserId: auth.user.id,
+        planId: fulfillment.planId,
+      }).catch(() => {});
+    }
 
     return sendJson(res, 200, {
       success: true,

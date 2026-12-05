@@ -162,6 +162,15 @@ export default function Referrals() {
           const cleanCode = profile?.referral_code || `TF-${(profile?.username || user.id.slice(0, 6)).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8)}`;
           setReferralCode(cleanCode);
 
+          // Persist referral_code to profiles so friends' signups resolve cleanly to this referrer
+          if (profile && !profile.referral_code) {
+            supabase
+              .from("profiles")
+              .update({ referral_code: cleanCode })
+              .eq("id", user.id)
+              .then(() => {});
+          }
+
           const origin = typeof window !== "undefined" && window.location.origin && !window.location.origin.includes("localhost")
             ? window.location.origin
             : "https://www.tradifive.in";

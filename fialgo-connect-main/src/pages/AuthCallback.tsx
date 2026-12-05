@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { sanitizeAuthReturnUrl } from '@/lib/sanitize';
 import { applyLightThemeDefault } from '@/utils/themeTransition';
+import { getPendingReferralCode, syncPendingReferralToServer } from '@/lib/referralStorage';
 
 export default function AuthCallback() {
   const navigate = useNavigate();
@@ -122,6 +123,11 @@ export default function AuthCallback() {
           sessionStorage.setItem('fresh_login', 'true');
           sessionStorage.setItem('fialgo_loaded', 'true');
           applyLightThemeDefault(session.user.id);
+
+          const pendingRef = getPendingReferralCode() || session.user.user_metadata?.referred_by;
+          if (pendingRef && session.access_token) {
+            await syncPendingReferralToServer(session.access_token, pendingRef);
+          }
 
           const { data: prof } = await supabase
             .from('profiles')

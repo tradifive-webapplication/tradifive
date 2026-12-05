@@ -28,14 +28,27 @@ import { toast } from "sonner";
 import { recordUserActivity } from "@/lib/activity";
 import { loginLimiter, otpLimiter } from "@/lib/rateLimiter";
 import { sanitizeEmail, sanitizeName, sanitizeReferralCode, validatePassword } from "@/lib/sanitize";
+import {
+  capturePendingReferralCode,
+  getPendingReferralCode,
+  syncPendingReferralToServer,
+} from "@/lib/referralStorage";
 import { checkUserAutoTradeAccess } from "@/utils/autoTradeAccess";
 import { applyLightThemeDefault } from "@/utils/themeTransition";
 
 export default function Login() {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
-  // Sanitize the referral code from the URL to prevent injection
-  const referralCode = sanitizeReferralCode(searchParams.get('ref') || "");
+  // Capture and persist referral code across page refreshes and OAuth redirects
+  const [referralCode, setReferralCode] = useState<string>(() =>
+    capturePendingReferralCode(window.location.search)
+  );
+  useEffect(() => {
+    const captured = capturePendingReferralCode(location.search);
+    if (captured && captured !== referralCode) {
+      setReferralCode(captured);
+    }
+  }, [location.search, referralCode]);
   const isSignupPath = location.pathname === '/signup' || location.pathname === '/register';
   const [isLogin, setIsLogin] = useState(!isSignupPath && location.state?.mode !== 'signup' && !referralCode);
   const [firstName, setFirstName] = useState("");
@@ -219,6 +232,15 @@ export default function Login() {
 
     // Always default to white/light theme immediately after login for any user
     applyLightThemeDefault(user?.id);
+
+    // Sync any pending referral code captured prior to login / OAuth
+    const pendingRef = getPendingReferralCode() || user?.user_metadata?.referred_by;
+    if (pendingRef) {
+      const { data: { session: activeSession } } = await supabase.auth.getSession();
+      if (activeSession?.access_token) {
+        await syncPendingReferralToServer(activeSession.access_token, pendingRef);
+      }
+    }
 
     // Clear old cached profile from localStorage to prevent session pollution.
     // NOTE: We only store non-sensitive theme/preferences in localStorage.
