@@ -643,7 +643,7 @@ export default function DashboardLayout({ children, breadcrumbs, onBack, headerA
         {/* Top Logo Header — sits cleanly ABOVE the floating rounded content box on ALL pages */}
         {!isEffectiveFullScreen && (
           <header
-            className={`relative overflow-visible z-30 h-[56px] sm:h-[62px] flex items-center justify-between px-3.5 sm:px-5 md:px-6 shrink-0 transition-all duration-300 ${comingSoonInfo.isSoon && !isPeeking ? "filter blur-[1.5px] opacity-85 pointer-events-none select-none" : ""}`}
+            className={`relative overflow-visible z-40 h-[56px] sm:h-[62px] flex items-center justify-between px-3.5 sm:px-5 md:px-6 shrink-0 transition-all duration-300 ${comingSoonInfo.isSoon && !isPeeking ? "filter blur-[1.5px] opacity-85 pointer-events-none select-none" : ""}`}
           >
             <FestiveHeaderDecor />
             <div className="relative z-10 flex items-center gap-2 sm:gap-3">

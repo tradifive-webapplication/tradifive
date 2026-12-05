@@ -46,11 +46,7 @@ export const FestiveHeaderDecor: React.FC = () => {
     backgroundImage: "url(/christmas-garland-pine-wave.webp)",
     backgroundRepeat: "repeat-x",
     backgroundSize: "auto 100%",
-    backgroundPosition: "center bottom",
-    maskImage:
-      "linear-gradient(to right, transparent 0%, black 18px, black calc(100% - 18px), transparent 100%)",
-    WebkitMaskImage:
-      "linear-gradient(to right, transparent 0%, black 18px, black calc(100% - 18px), transparent 100%)",
+    backgroundPosition: "left bottom",
   };
 
   return (
@@ -84,8 +80,8 @@ export const FestiveHeaderDecor: React.FC = () => {
         }
       `}</style>
 
-      {/* Desktop & Tablet: slim, delicate wave resting along the white card seam below breadcrumbs */}
-      <div className="hidden md:block absolute bottom-[-7px] lg:bottom-[-8px] inset-x-3 md:inset-x-5 h-[26px] lg:h-[30px] overflow-visible">
+      {/* Desktop & Tablet: slim, delicate wave resting slightly lower right over top edge of the feed card */}
+      <div className="hidden md:block absolute bottom-[-10px] lg:bottom-[-11px] inset-x-3 md:inset-x-5 h-[26px] lg:h-[29px] overflow-visible">
         <div
           className="w-full h-full drop-shadow-[0_2px_4px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_2px_7px_rgba(0,0,0,0.5)]"
           style={pineWaveStyle}
@@ -111,7 +107,7 @@ export const FestiveHeaderDecor: React.FC = () => {
       </div>
 
       {/* Mobile (< md): petite slim wave along top border of the main white card */}
-      <div className="block md:hidden absolute bottom-[-5px] inset-x-2 sm:inset-x-3.5 h-[22px] sm:h-[25px] overflow-visible">
+      <div className="block md:hidden absolute bottom-[-7px] inset-x-2 sm:inset-x-3.5 h-[22px] sm:h-[25px] overflow-visible">
         <div
           className="w-full h-full drop-shadow-[0_2px_4px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
           style={pineWaveStyle}
