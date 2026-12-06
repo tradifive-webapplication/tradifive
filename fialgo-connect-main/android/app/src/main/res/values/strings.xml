@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TradiFive</string>
+    <string name="title_activity_main">TradiFive</string>
+    <string name="package_name">in.tradifive.app</string>
+    <string name="custom_url_scheme">in.tradifive.app</string>
+</resources>

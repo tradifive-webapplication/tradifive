@@ -129,6 +129,8 @@ import { MarketProvider } from "@/contexts/MarketContext";
 import { PresenceProvider } from "@/contexts/PresenceContext";
 import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
 import { initGlobalHaptics } from "@/utils/haptics";
+import { Capacitor } from "@capacitor/core";
+import { App as CapApp } from "@capacitor/app";
 
 const queryClient = new QueryClient();
 
@@ -289,6 +291,17 @@ const App = () => {
   useEffect(() => {
     const cleanup = initGlobalHaptics();
 
+    let backListenerPromise: Promise<{ remove: () => Promise<void> }> | null = null;
+    if (Capacitor.isNativePlatform()) {
+      backListenerPromise = CapApp.addListener("backButton", ({ canGoBack }) => {
+        if (canGoBack && window.history.length > 1) {
+          window.history.back();
+        } else {
+          CapApp.exitApp();
+        }
+      });
+    }
+
     // Warm up chunks based on whether user has an active session so switching tabs is instant
     const prefetchRelevantRoutes = () => {
       try {
@@ -311,7 +324,12 @@ const App = () => {
       setTimeout(prefetchRelevantRoutes, 400);
     }
 
-    return cleanup;
+    return () => {
+      cleanup();
+      if (backListenerPromise) {
+        backListenerPromise.then((handle) => handle.remove()).catch(() => {});
+      }
+    };
   }, []);
 
   return (
