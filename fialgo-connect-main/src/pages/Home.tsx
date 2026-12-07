@@ -17,7 +17,7 @@ import DashboardNewsCard from "@/components/dashboard/DashboardNewsCard";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { VerifiedBadge, isEliteOrVerified } from "@/components/VerifiedBadge";
 import { getPublicHandleDisplay, getPublicProfileSlug } from "@/utils/usernameValidation";
-import { CardSnowDrift, ChristmasFairyLights, useChristmasTheme } from "@/components/ChristmasDecor";
+import { CardSnowDrift, useChristmasTheme } from "@/components/ChristmasDecor";
 
 const HOME_EXPO_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -407,7 +407,7 @@ function WatchlistItem({ asset }: { asset: any }) {
 
 
 export default function Home() {
-    const { showSnow, showLights } = useChristmasTheme();
+    const { showSnow } = useChristmasTheme();
     const [searchParams] = useSearchParams();
     const currentTab = searchParams.get('tab') || 'feed';
     const navigate = useNavigate();
@@ -1995,7 +1995,6 @@ export default function Home() {
                                                 <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-blue-400" />
                                             )}
                                         </button>
-                                        {showLights && <ChristmasFairyLights variant="home" />}
                                     </div>
 
                                     {/* Full-Width "For You" & "Following" Tabs */}
@@ -2322,8 +2321,7 @@ export default function Home() {
                                 >
                                 {/* Compact User Profile Card */}
                                 {showProfileCard && (
-                                    <motion.div variants={homeCardVariants} className="relative overflow-visible">
-                                        {showLights && <ChristmasFairyLights variant="section" />}
+                                    <motion.div variants={homeCardVariants}>
                                         <HomeProfileCard userId={user?.id} />
                                     </motion.div>
                                 )}
@@ -2346,8 +2344,7 @@ export default function Home() {
 
                                 {/* Suggestions Section */}
                                 {showSuggestions && (
-                                    <motion.div variants={homeCardVariants} className="relative overflow-visible p-4 rounded-2xl bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none">
-                                        {showSnow && <CardSnowDrift compact />}
+                                    <motion.div variants={homeCardVariants} className="p-4 rounded-2xl bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:shadow-none">
                                         <div className="flex items-center justify-between mb-2">
                                             <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">Suggestions for you</h3>
                                             {finalSuggestions.length > 0 && (

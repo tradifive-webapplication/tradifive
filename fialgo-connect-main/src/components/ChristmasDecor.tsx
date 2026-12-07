@@ -329,8 +329,7 @@ function createCrystalSnowflakeSprite(variant: 0 | 1 | 2): HTMLCanvasElement {
 }
 
 /**
- * Lightweight 60fps falling crystalline snow canvas + settled interactive bottom snow bank.
- * Snow settles smoothly along the bottom edge and kicks up/swirls naturally when cursor or touch moves.
+ * Lightweight 60fps falling crystalline snow canvas across the landing page viewport.
  */
 export function ChristmasSnowCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -357,12 +356,6 @@ export function ChristmasSnowCanvas() {
     let height = window.innerHeight;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    const bankHeightAt = (x: number) => {
-      const wave1 = Math.sin((x / Math.max(width, 320)) * Math.PI * 3 + 0.4) * 4.5;
-      const wave2 = Math.cos((x / Math.max(width, 320)) * Math.PI * 6.5) * 2.5;
-      return (width < 640 ? 12 : 16) + wave1 + wave2;
-    };
-
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
@@ -374,45 +367,9 @@ export function ChristmasSnowCanvas() {
     };
     resize();
 
-    // Pointer wind & interaction state (passive listeners, never blocks UI clicks)
-    const pointer = {
-      x: width * 0.5,
-      y: height * 0.5,
-      vx: 0,
-      vy: 0,
-      speed: 0,
-      active: false,
-      lastMoveAt: 0,
-    };
-
-    const updatePointer = (clientX: number, clientY: number) => {
-      const now = performance.now();
-      const dx = pointer.active ? clientX - pointer.x : 0;
-      const dy = pointer.active ? clientY - pointer.y : 0;
-      pointer.x = clientX;
-      pointer.y = clientY;
-      pointer.vx = Math.max(-28, Math.min(28, dx));
-      pointer.vy = Math.max(-28, Math.min(28, dy));
-      pointer.speed = Math.hypot(pointer.vx, pointer.vy);
-      pointer.active = true;
-      pointer.lastMoveAt = now;
-    };
-
-    const onMouseMove = (e: MouseEvent) => updatePointer(e.clientX, e.clientY);
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches && e.touches.length > 0) {
-        updatePointer(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    };
-    const onScroll = () => {
-      pointer.lastMoveAt = performance.now();
-      pointer.speed = Math.max(pointer.speed, 6);
-      pointer.vx = (Math.random() - 0.5) * 8;
-    };
-
     const crystalCount = width < 640 ? 22 : 38;
     const crystals = Array.from({ length: crystalCount }, (_, i) => {
-      const layer = i % 3;
+      const layer = i % 3; // 0 = far/small, 1 = mid, 2 = near/detailed
       const size =
         layer === 0
           ? 10 + Math.random() * 4
@@ -426,8 +383,6 @@ export function ChristmasSnowCanvas() {
         spriteIdx: i % 3,
         vy: layer === 0 ? 0.35 + Math.random() * 0.28 : layer === 1 ? 0.55 + Math.random() * 0.35 : 0.78 + Math.random() * 0.42,
         vx: (Math.random() - 0.5) * 0.32,
-        windVx: 0,
-        windVy: 0,
         angle: Math.random() * Math.PI * 2,
         spin: (Math.random() - 0.5) * 0.012,
         phase: (i * 0.8) % (Math.PI * 2),
@@ -435,106 +390,46 @@ export function ChristmasSnowCanvas() {
       };
     });
 
+    // Subtle tiny frost specks alongside the detailed crystal flakes for natural depth
     const speckCount = width < 640 ? 14 : 24;
     const specks = Array.from({ length: speckCount }, (_, i) => ({
       x: Math.random() * width,
       y: Math.random() * height,
       r: 1.1 + Math.random() * 1.4,
       vy: 0.45 + Math.random() * 0.55,
-      windVx: 0,
       phase: (i * 0.6) % (Math.PI * 2),
       alpha: 0.35 + Math.random() * 0.35,
     }));
-
-    // Settled bottom snow particles that kick up and swirl when the cursor/finger moves
-    const bottomCount = width < 640 ? 85 : 155;
-    const bottomSnow = Array.from({ length: bottomCount }, (_, i) => {
-      const homeX = (i / bottomCount) * width + (Math.random() - 0.5) * 14;
-      const depth = Math.random();
-      return {
-        homeX,
-        x: homeX,
-        y: height - 2 - depth * bankHeightAt(homeX),
-        depth,
-        vx: 0,
-        vy: 0,
-        r: 1.5 + Math.random() * 2.9,
-        isCrystal: i % 7 === 0,
-        spriteIdx: i % 3,
-        angle: Math.random() * Math.PI * 2,
-        spin: (Math.random() - 0.5) * 0.06,
-        alpha: 0.65 + Math.random() * 0.32,
-      };
-    });
 
     let tick = 0;
     const render = () => {
       tick += 0.014;
       ctx.clearRect(0, 0, width, height);
 
-      const now = performance.now();
-      const pointerMoving = pointer.active && now - pointer.lastMoveAt < 180;
-      if (!pointerMoving) {
-        pointer.vx *= 0.88;
-        pointer.vy *= 0.88;
-        pointer.speed *= 0.86;
-      }
-
-      // 1. Falling tiny frost specks + gentle pointer breeze
       for (const s of specks) {
-        if (pointerMoving) {
-          const dx = s.x - pointer.x;
-          const dy = s.y - pointer.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 140) {
-            const force = (1 - dist / 140) * 0.65;
-            s.windVx += (pointer.vx * 0.14 + (dx / (dist + 1)) * force * 2) * 0.25;
-          }
-        }
-        s.windVx *= 0.94;
         s.y += s.vy;
-        s.x += s.windVx + Math.sin(tick + s.phase) * 0.25;
-        if (s.y > height - 6) {
+        s.x += Math.sin(tick + s.phase) * 0.25;
+        if (s.y > height + 6) {
           s.y = -6;
           s.x = Math.random() * width;
-          s.windVx = 0;
         }
-        if (s.x > width + 8) s.x = -8;
-        if (s.x < -8) s.x = width + 8;
-
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(186, 230, 253, ${Math.min(0.88, s.alpha + 0.22)})`;
+        ctx.fillStyle = `rgba(125, 211, 252, ${Math.min(0.85, s.alpha + 0.18)})`;
         ctx.fill();
-        ctx.strokeStyle = `rgba(59, 130, 246, ${s.alpha * 0.32})`;
+        ctx.strokeStyle = `rgba(59, 130, 246, ${s.alpha * 0.35})`;
         ctx.lineWidth = 0.6;
         ctx.stroke();
       }
 
-      // 2. Falling 6-fold crystal snowflakes with interactive wind response
       for (const f of crystals) {
-        if (pointerMoving) {
-          const dx = f.x - pointer.x;
-          const dy = f.y - pointer.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 160) {
-            const boost = 1 - dist / 160;
-            f.windVx += pointer.vx * 0.04 * boost + (dx / (dist + 1)) * boost * 0.45;
-            f.windVy += (dy / (dist + 1)) * boost * 0.28 - Math.abs(pointer.vx) * 0.012 * boost;
-          }
-        }
-        f.windVx *= 0.95;
-        f.windVy *= 0.95;
+        f.y += f.vy;
+        f.x += f.vx + Math.sin(tick + f.phase) * 0.38;
+        f.angle += f.spin;
 
-        f.y += f.vy + f.windVy;
-        f.x += f.vx + f.windVx + Math.sin(tick + f.phase) * 0.38;
-        f.angle += f.spin + f.windVx * 0.015;
-
-        if (f.y > height + f.size * 0.4) {
+        if (f.y > height + f.size) {
           f.y = -f.size;
           f.x = Math.random() * width;
-          f.windVx = 0;
-          f.windVy = 0;
         }
         if (f.x > width + f.size) f.x = -f.size;
         if (f.x < -f.size) f.x = width + f.size;
@@ -548,111 +443,14 @@ export function ChristmasSnowCanvas() {
         ctx.restore();
       }
 
-      // 3. Soft sculpted bottom snow bank cushion along the lower viewport edge
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(0, height);
-      const step = Math.max(24, Math.floor(width / 28));
-      for (let x = 0; x <= width + step; x += step) {
-        const clampedX = Math.min(width, x);
-        const ripple =
-          pointerMoving && Math.abs(clampedX - pointer.x) < 160
-            ? Math.sin((clampedX - pointer.x) * 0.04) * Math.min(5, pointer.speed * 0.28)
-            : 0;
-        ctx.lineTo(clampedX, height - bankHeightAt(clampedX) - Math.max(0, ripple));
-      }
-      ctx.lineTo(width, height);
-      ctx.closePath();
-      const bankGrad = ctx.createLinearGradient(0, height - 24, 0, height);
-      bankGrad.addColorStop(0, "rgba(255, 255, 255, 0.72)");
-      bankGrad.addColorStop(0.55, "rgba(241, 245, 249, 0.86)");
-      bankGrad.addColorStop(1, "rgba(224, 242, 254, 0.92)");
-      ctx.fillStyle = bankGrad;
-      ctx.fill();
-      ctx.strokeStyle = "rgba(186, 230, 253, 0.75)";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.restore();
-
-      // 4. Interactive bottom snow grains that kick up & swirl when moving mouse or finger
-      const nearBottom = pointer.y > height - 220;
-      const fastSweep = pointer.speed > 7.5;
-      for (const p of bottomSnow) {
-        const restY = height - 2 - p.depth * bankHeightAt(p.homeX);
-
-        if (pointerMoving) {
-          const dx = p.x - pointer.x;
-          const dy = p.y - pointer.y;
-          const dist = Math.hypot(dx, dy);
-
-          // Direct strong swirl when pointer moves near bottom snow
-          if (nearBottom && dist < 170) {
-            const intensity = (1 - dist / 170) * Math.min(2.2, 0.55 + pointer.speed * 0.11);
-            p.vy -= (1.4 + Math.random() * 2.6) * intensity;
-            p.vx += pointer.vx * 0.24 * intensity + (dx >= 0 ? 1 : -1) * (0.8 + Math.random() * 1.4) * intensity;
-          } else if (fastSweep && Math.abs(dx) < 260) {
-            // Even moving higher on screen kicks up a light wind gust along bottom snow!
-            const gust = (1 - Math.abs(dx) / 260) * Math.min(1.1, pointer.speed * 0.045);
-            p.vy -= (0.7 + Math.random() * 1.5) * gust;
-            p.vx += pointer.vx * 0.14 * gust;
-          }
-        }
-
-        // Apply gentle gravity + air resistance when airborne, smoothly return to bottom bank
-        if (p.y < restY - 0.5 || Math.abs(p.vy) > 0.05 || Math.abs(p.vx) > 0.05) {
-          p.vy += 0.085; // gravity
-          p.vx *= 0.97;
-          p.x += p.vx + Math.sin(tick * 2 + p.homeX * 0.05) * 0.25;
-          p.y += p.vy;
-          p.angle += p.spin + p.vx * 0.03;
-
-          if (p.y >= restY) {
-            p.y = restY;
-            p.vy = 0;
-            p.vx *= 0.45;
-          }
-        } else {
-          // Gentle horizontal drift back toward resting spot
-          p.x += (p.homeX - p.x) * 0.02;
-          p.y = restY;
-        }
-
-        if (p.x > width + 10) p.x = -10;
-        if (p.x < -10) p.x = width + 10;
-
-        if (p.isCrystal) {
-          const sz = p.r * 3.1;
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.angle);
-          ctx.globalAlpha = p.alpha;
-          ctx.drawImage(sprites[p.spriteIdx], -sz / 2, -sz / 2, sz, sz);
-          ctx.restore();
-        } else {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
-          ctx.fill();
-          ctx.strokeStyle = "rgba(147, 197, 253, 0.55)";
-          ctx.lineWidth = 0.7;
-          ctx.stroke();
-        }
-      }
-
       rafId = requestAnimationFrame(render);
     };
 
     window.addEventListener("resize", resize, { passive: true });
-    window.addEventListener("mousemove", onMouseMove, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
-    window.addEventListener("scroll", onScroll, { passive: true });
     rafId = requestAnimationFrame(render);
 
     return () => {
       window.removeEventListener("resize", resize);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(rafId);
     };
   }, []);
@@ -672,72 +470,51 @@ export function ChristmasSnowCanvas() {
 }
 
 /**
- * Warm string fairy lights draped cleanly across dark hero, luxury dark sections, and /home header.
+ * Warm string fairy lights draped cleanly across dark hero & luxury dark sections.
  */
-export function ChristmasFairyLights({ variant = "hero" }: { variant?: "hero" | "section" | "home" }) {
-  const isHome = variant === "home";
-  const bulbs = isHome
-    ? [
-        { x: 5, y: 11, color: "#FBBF24" },
-        { x: 13, y: 16, color: "#FB7185" },
-        { x: 21, y: 18, color: "#34D399" },
-        { x: 29, y: 14, color: "#60A5FA" },
-        { x: 37, y: 10, color: "#FBBF24" },
-        { x: 45, y: 16, color: "#FB7185" },
-        { x: 53, y: 18, color: "#60A5FA" },
-        { x: 61, y: 13, color: "#34D399" },
-        { x: 69, y: 10, color: "#FBBF24" },
-        { x: 77, y: 16, color: "#FB7185" },
-        { x: 85, y: 17, color: "#60A5FA" },
-        { x: 93, y: 12, color: "#34D399" },
-      ]
-    : [
-        { x: 4, y: 12, color: "#FDE68A" },
-        { x: 11, y: 20, color: "#FB7185" },
-        { x: 18, y: 23, color: "#6EE7B7" },
-        { x: 25, y: 17, color: "#93C5FD" },
-        { x: 32, y: 12, color: "#FDE68A" },
-        { x: 39, y: 20, color: "#FB7185" },
-        { x: 46, y: 23, color: "#93C5FD" },
-        { x: 53, y: 17, color: "#6EE7B7" },
-        { x: 60, y: 12, color: "#FDE68A" },
-        { x: 67, y: 20, color: "#FB7185" },
-        { x: 74, y: 23, color: "#93C5FD" },
-        { x: 81, y: 17, color: "#6EE7B7" },
-        { x: 88, y: 12, color: "#FDE68A" },
-        { x: 95, y: 20, color: "#FB7185" },
-      ];
+export function ChristmasFairyLights({ variant = "hero" }: { variant?: "hero" | "section" }) {
+  const bulbs = [
+    { x: 4, y: 12, color: "#FDE68A" },
+    { x: 11, y: 20, color: "#FB7185" },
+    { x: 18, y: 23, color: "#6EE7B7" },
+    { x: 25, y: 17, color: "#93C5FD" },
+    { x: 32, y: 12, color: "#FDE68A" },
+    { x: 39, y: 20, color: "#FB7185" },
+    { x: 46, y: 23, color: "#93C5FD" },
+    { x: 53, y: 17, color: "#6EE7B7" },
+    { x: 60, y: 12, color: "#FDE68A" },
+    { x: 67, y: 20, color: "#FB7185" },
+    { x: 74, y: 23, color: "#93C5FD" },
+    { x: 81, y: 17, color: "#6EE7B7" },
+    { x: 88, y: 12, color: "#FDE68A" },
+    { x: 95, y: 20, color: "#FB7185" },
+  ];
 
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none ${
-        isHome
-          ? "absolute left-0 right-0 -bottom-[24px] z-[25]"
-          : `absolute ${variant === "hero" ? "top-[62px] sm:top-[68px] z-[9]" : "top-0 z-[5]"} inset-x-0`
-      } overflow-visible select-none`}
-      style={{ height: isHome ? 28 : 42 }}
+      className={`pointer-events-none absolute ${
+        variant === "hero" ? "top-[62px] sm:top-[68px] z-[9]" : "top-0 z-[5]"
+      } inset-x-0 overflow-hidden select-none`}
+      style={{ height: 42 }}
     >
       <style>{`
         @keyframes festiveBulbTwinkle {
-          0%, 100% { opacity: 0.5; transform: translateX(-50%) scale(0.92); }
-          50% { opacity: 1; transform: translateX(-50%) scale(1.1); }
+          0%, 100% { opacity: 0.48; }
+          50% { opacity: 1; }
         }
       `}</style>
       <svg
-        viewBox={isHome ? "0 0 1000 28" : "0 0 1000 42"}
+        viewBox="0 0 1000 42"
         preserveAspectRatio="none"
         className="w-full h-full"
-        style={{ opacity: isHome ? 0.9 : 0.85 }}
+        style={{ opacity: 0.85 }}
       >
+        {/* Subtle swag wire */}
         <path
-          d={
-            isHome
-              ? "M0 2 Q 140 22 280 4 T 560 4 T 840 4 T 1000 12"
-              : "M0 6 Q 140 28 280 8 T 560 8 T 840 8 T 1000 18"
-          }
+          d="M0 6 Q 140 28 280 8 T 560 8 T 840 8 T 1000 18"
           fill="none"
-          stroke={isHome ? "rgba(100, 116, 139, 0.35)" : "rgba(148, 163, 184, 0.28)"}
+          stroke="rgba(148, 163, 184, 0.28)"
           strokeWidth="1.2"
         />
       </svg>
@@ -749,12 +526,12 @@ export function ChristmasFairyLights({ variant = "hero" }: { variant?: "hero" | 
             position: "absolute",
             left: `${b.x}%`,
             top: b.y,
-            width: isHome ? 6.5 : 7,
-            height: isHome ? 9 : 10,
+            width: 7,
+            height: 10,
             borderRadius: "45% 45% 55% 55%",
             background: b.color,
-            boxShadow: `0 0 9px ${b.color}, 0 0 18px ${b.color}88`,
-            animation: `festiveBulbTwinkle ${2.1 + (i % 4) * 0.5}s ease-in-out ${(i % 5) * 0.32}s infinite`,
+            boxShadow: `0 0 10px ${b.color}, 0 0 18px ${b.color}66`,
+            animation: `festiveBulbTwinkle ${2.2 + (i % 4) * 0.55}s ease-in-out ${(i % 5) * 0.35}s infinite`,
             transform: "translateX(-50%)",
           }}
         >
