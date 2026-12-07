@@ -139,6 +139,20 @@ export async function disconnectMetaApiAccount(options?: {
     }
     const { error } = await query;
     if (error) throw error;
+
+    const { count: remainingCount } = await supabase
+      .from('mt5_accounts')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', session.user.id)
+      .eq('is_connected', true);
+
+    if ((remainingCount ?? 0) === 0) {
+      await supabase
+        .from('trades')
+        .delete()
+        .eq('user_id', session.user.id)
+        .in('source', ['metaapi', 'metaapi_cashflow']);
+    }
   }
 
   clearLocalMt5Cache();

@@ -169,6 +169,25 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
         }
       }
 
+      // If no other MT5 accounts remain connected for this user, clear synced MetaAPI trades/cashflows
+      // so stale trades from the disconnected account do not persist on Dashboard/Journal/Profile.
+      const { count: remainingConnectedCount } = await dbClient
+        .from('mt5_accounts')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', auth.user.id)
+        .eq('is_connected', true);
+
+      if ((remainingConnectedCount ?? 0) === 0) {
+        const { error: delTradesErr } = await dbClient
+          .from('trades')
+          .delete()
+          .eq('user_id', auth.user.id)
+          .in('source', ['metaapi', 'metaapi_cashflow']);
+        if (delTradesErr) {
+          console.warn('Could not clear disconnected MetaAPI trades:', delTradesErr);
+        }
+      }
+
       return sendJson(res, 200, {
         success: true,
         disconnected: true,
@@ -247,6 +266,26 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             ? 'Pro supports 1 live MT5 account. Disconnect your current account or upgrade to Elite (up to 3 accounts).'
             : `Your plan allows up to ${slotLimit} connected MT5 accounts.`,
       });
+    }
+
+    // When connecting a different MT5 account while no other MT5 account is active,
+    // purge any leftover MetaAPI-synced trades/cashflows from a previously disconnected account.
+    if ((connectedRows || []).length === 0) {
+      const { data: prevDisconnected } = await dbClient
+        .from('mt5_accounts')
+        .select('account_number')
+        .eq('user_id', auth.user.id)
+        .eq('is_connected', false)
+        .neq('account_number', accountNumber)
+        .limit(1);
+
+      if (prevDisconnected && prevDisconnected.length > 0) {
+        await dbClient
+          .from('trades')
+          .delete()
+          .eq('user_id', auth.user.id)
+          .in('source', ['metaapi', 'metaapi_cashflow']);
+      }
     }
 
     // 2. Register or reuse ONLY MetaAPI containers strictly owned by this user
