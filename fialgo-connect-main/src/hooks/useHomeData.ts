@@ -113,7 +113,7 @@ export function useHomeData(userId: string) {
         supabase.from('social_posts').select('*').neq('post_type', 'story').order('created_at', { ascending: false }).limit(50),
         userId ? supabase.from('feed_watchlist').select('*').eq('user_id', userId).order('sort_order', { ascending: true }).limit(20) : Promise.resolve({ data: [] } as any),
         supabase.from('economic_calendar').select('*').ilike('impact', '%high%').order('event_time', { ascending: true }).limit(30),
-        userId ? supabase.from('social_follows').select('follower_id, profiles!social_follows_follower_id_fkey(avatar_url)', { count: 'exact' }).eq('following_id', userId).limit(5) : Promise.resolve({ data: [], count: 0 } as any),
+        userId ? supabase.from('social_follows').select('follower_id', { count: 'exact' }).eq('following_id', userId).limit(12) : Promise.resolve({ data: [], count: 0 } as any),
         supabase.from('profiles').select('id, full_name, display_name, first_name, last_name, username, has_chosen_username, avatar_url, location, streak_days, win_rate, total_trades, created_at, is_pro, trading_style').neq('id', userId).order('created_at', { ascending: false }).limit(25),
         supabase.from('profiles').select('id, full_name, display_name, first_name, last_name, username, has_chosen_username, avatar_url, location, streak_days, win_rate, total_trades').order('streak_days', { ascending: false, nullsFirst: false }).limit(3),
         supabase.from('profiles').select('id, full_name, display_name, first_name, last_name, username, has_chosen_username, avatar_url, location, streak_days, win_rate, total_trades').order('win_rate', { ascending: false, nullsFirst: false }).limit(3)
@@ -208,9 +208,23 @@ export function useHomeData(userId: string) {
         }));
       }
 
-      let newFollowers = {
+      const followerIds = (followData || []).map((f: any) => f.follower_id).filter(Boolean);
+      let followerAvatars: string[] = [];
+      if (followerIds.length > 0) {
+        const { data: followerProfiles } = await supabase
+          .from('profiles')
+          .select('avatar_url')
+          .in('id', followerIds)
+          .not('avatar_url', 'is', null)
+          .limit(5);
+        followerAvatars = (followerProfiles || [])
+          .map((p: any) => p.avatar_url)
+          .filter(Boolean);
+      }
+
+      const newFollowers = {
         count: followCount ?? 0,
-        avatars: followData?.map((f: any) => f.profiles?.avatar_url).filter(Boolean) || []
+        avatars: followerAvatars,
       };
 
       sessionCachedFollowers = newFollowers;
