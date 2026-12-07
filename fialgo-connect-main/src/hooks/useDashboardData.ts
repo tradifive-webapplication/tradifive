@@ -444,7 +444,15 @@ export function useDashboardData() {
               uniqueMap.set(key, t);
             }
           });
-          const allUnique = Array.from(uniqueMap.values());
+          const allUnique = Array.from(uniqueMap.values()).filter((t: any) => {
+            if (activeMarket !== 'indian' && nextConnectedCount === 0) {
+              const src = String(t?.source || '').toLowerCase();
+              if (src === 'metaapi' || src === 'metaapi_cashflow') {
+                return false;
+              }
+            }
+            return true;
+          });
           uniqueCashflows = allUnique
             .filter(isCashflowRecord)
             .sort((a, b) => new Date(a.closed_at || a.opened_at || 0).getTime() - new Date(b.closed_at || b.opened_at || 0).getTime());
@@ -615,29 +623,8 @@ export function useDashboardData() {
       const uniqueId = Math.random().toString(36).substring(2, 9);
       channel = supabase.channel(`dashboard_sync_v4_${user.id}_${Date.now()}_${uniqueId}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'mt5_accounts', filter: `user_id=eq.${user.id}` },
-          payload => {
-            if (!isMounted) return;
-            setAccountMetrics(payload.new);
-            const bal = payload.new.balance || 0;
-            const eq = payload.new.equity || 0;
-            setBalance(bal);
-            setEquity(eq);
-            setIsAlgoRunning(payload.new.algo_status);
-
-            const calculatedDD = bal > 0 && eq < bal ? ((bal - eq) / bal) * 100 : 0;
-            setDrawdown(calculatedDD);
-
-            const formatTime = (date: Date) => {
-              return date.toLocaleString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: true
-              });
-            };
-            setLastImportTime(formatTime(new Date()));
+          () => {
+            if (isMounted) fetchData();
           })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'trades', filter: `user_id=eq.${user.id}` },
           () => { if (isMounted) fetchData(); })
@@ -654,12 +641,14 @@ export function useDashboardData() {
       if (isMounted) fetchData();
     };
     window.addEventListener('tradifive:trades-updated', handleTradesUpdated);
+    window.addEventListener('tradifive_broker_connected_update', handleTradesUpdated);
 
     setupRealtime();
 
     return () => {
       isMounted = false;
       window.removeEventListener('tradifive:trades-updated', handleTradesUpdated);
+      window.removeEventListener('tradifive_broker_connected_update', handleTradesUpdated);
       if (channel) supabase.removeChannel(channel);
     };
   }, [activeMarket]);

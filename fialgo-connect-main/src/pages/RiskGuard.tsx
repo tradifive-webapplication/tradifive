@@ -1451,7 +1451,8 @@ export default function RiskGuard() {
         try {
           const { data: mt5Accts } = await (supabase.from("mt5_accounts") as any)
             .select("metaapi_account_id")
-            .eq("user_id", user.id);
+            .eq("user_id", user.id)
+            .eq("is_connected", true);
           const accountIds = (mt5Accts || [])
             .map((a: any) => a?.metaapi_account_id)
             .filter(Boolean);

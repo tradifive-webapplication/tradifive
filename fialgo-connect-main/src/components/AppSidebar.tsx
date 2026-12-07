@@ -1019,27 +1019,21 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
 
         // Fetch MT5 Account
-
         const { data: mt5 } = await supabase
-
           .from('mt5_accounts')
-
           .select('account_number')
-
           .eq('user_id', user.id)
-
+          .eq('is_connected', true)
           .order('created_at', { ascending: false })
-
           .limit(1);
 
         if (mt5 && mt5.length > 0) {
-
           const resolvedMt5 = `MT5 #${mt5[0].account_number}`;
-
           setMt5Acc(resolvedMt5);
-
           localStorage.setItem("tradifive_cached_mt5_acc", resolvedMt5);
-
+        } else {
+          setMt5Acc("");
+          localStorage.removeItem("tradifive_cached_mt5_acc");
         }
 
       }

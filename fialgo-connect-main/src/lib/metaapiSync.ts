@@ -152,6 +152,10 @@ function clearLocalMt5Cache() {
     localStorage.removeItem('tradifive_cached_account_number');
     localStorage.removeItem('tradifive_broker_name');
     localStorage.removeItem('tradifive_broker_server');
+    localStorage.removeItem('tradifive_selected_mt5_account_id');
+    localStorage.removeItem('tradifive_cached_mt5_acc');
+    localStorage.removeItem('tradifive_dashboard_snapshot_global');
+    localStorage.removeItem('tradifive_dashboard_snapshot_indian');
     window.dispatchEvent(new Event('tradifive_broker_connected_update'));
   } catch {
     // Ignore storage errors

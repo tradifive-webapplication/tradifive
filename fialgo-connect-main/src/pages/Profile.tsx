@@ -745,10 +745,10 @@ export default function Profile() {
       const [tradesRes, mt5Res, indianRes, brokerRes, riskRes] = await Promise.all([
         supabase
           .from('trades')
-          .select('id, ticket, profit, created_at, closed_at, risk_reward_ratio, rr, type, volume, symbol')
+          .select('id, ticket, profit, created_at, closed_at, risk_reward_ratio, rr, type, volume, symbol, source')
           .eq('user_id', user.id)
           .order('closed_at', { ascending: false }),
-        supabase.from('mt5_accounts').select('balance, algo_status').eq('user_id', user.id).maybeSingle(),
+        supabase.from('mt5_accounts').select('balance, algo_status').eq('user_id', user.id).eq('is_connected', true).maybeSingle(),
         supabase.from('indian_broker_accounts').select('balance, equity').eq('user_id', user.id).maybeSingle(),
         supabase.from('broker_connections').select('balance').eq('user_id', user.id).eq('connection_status', 'active').maybeSingle(),
         supabase.from('user_risk_configs').select('target_capital').eq('user_id', user.id).maybeSingle()
@@ -782,7 +782,14 @@ export default function Profile() {
       setAccountBalance(safeBalance);
 
       // Deduplicate trades based on MT5 ticket or Supabase ID (identically to useDashboardData)
-      const rawData = tradesRes.data || [];
+      const hasConnectedMt5 = Boolean(mt5Res.data);
+      const rawData = (tradesRes.data || []).filter((t: any) => {
+        if (!isIndian && !hasConnectedMt5) {
+          const src = String(t?.source || '').toLowerCase();
+          if (src === 'metaapi' || src === 'metaapi_cashflow') return false;
+        }
+        return true;
+      });
       const uniqueMap = new Map();
       rawData.forEach((t: any) => {
         const key = t.ticket || t.id;
