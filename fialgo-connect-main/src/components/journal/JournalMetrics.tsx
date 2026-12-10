@@ -29,6 +29,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { computeStreakStats, computeTradingMetrics } from "@/lib/tradingMetrics";
+import { syncMetaApiAccount } from "@/lib/metaapiSync";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJournalSettings, CURRENCIES, CurrencyCode } from "@/contexts/JournalSettingsContext";
 import { usePlan } from "@/hooks/usePlan";
@@ -165,11 +166,21 @@ function WinRateGauge({
 }
 
 // --- Circular Gauge (Profit Factor) ---
-function CircularGauge({ value, max = 3, colorOverride }: { value: number; max?: number; colorOverride?: string }) {
+function CircularGauge({
+  value,
+  max = 3,
+  colorOverride,
+  isInfinite = false,
+}: {
+  value: number;
+  max?: number;
+  colorOverride?: string;
+  isInfinite?: boolean;
+}) {
   const r = 22;
   const c = 2 * Math.PI * r;
-  const pct = Math.min(Math.max(value, 0) / max, 1);
-  const color = colorOverride || (value >= 1 || value === 0 ? "#10B981" : "#E11D48");
+  const pct = isInfinite ? 1 : Math.min(Math.max(value, 0) / max, 1);
+  const color = colorOverride || (isInfinite || value >= 1 || value === 0 ? "#10B981" : "#E11D48");
   return (
     <div className="relative w-[48px] h-[48px] sm:w-[54px] sm:h-[54px] shrink-0">
       <svg viewBox="0 0 56 56" className="w-full h-full -rotate-90">
@@ -181,7 +192,7 @@ function CircularGauge({ value, max = 3, colorOverride }: { value: number; max?:
           strokeWidth="5"
           className="stroke-slate-100 dark:stroke-white/[0.08]"
         />
-        {value > 0 && (
+        {(value > 0 || isInfinite) && (
           <motion.circle
             cx="28"
             cy="28"
@@ -198,13 +209,17 @@ function CircularGauge({ value, max = 3, colorOverride }: { value: number; max?:
         )}
       </svg>
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className="text-[9.5px] font-bold tabular-nums" style={{ color }}>
-          <AnimatedNumber
-            value={value}
-            duration={950}
-            delay={140}
-            format={(v) => v.toFixed(1)}
-          />
+        <span className="text-[9px] font-bold tabular-nums" style={{ color }}>
+          {isInfinite ? (
+            "∞"
+          ) : (
+            <AnimatedNumber
+              value={value}
+              duration={950}
+              delay={140}
+              format={(v) => (v >= 10 ? v.toFixed(1) : v.toFixed(2))}
+            />
+          )}
         </span>
       </div>
     </div>
@@ -422,8 +437,10 @@ export default function JournalMetrics({
     avgLoss,
     avgWinLossRatio,
     grossProfit,
+    winRate: computedWinRate,
     profitFactor: computedProfitFactor,
   } = computeTradingMetrics(recentTrades);
+  const displayWinRate = demoData ? winRate : computedWinRate;
   const profitFactor = computedProfitFactor ?? 0;
   const streakStats = computeStreakStats(recentTrades);
 
@@ -525,7 +542,7 @@ export default function JournalMetrics({
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-[20px] sm:text-[22px] font-bold text-slate-900 dark:text-white tracking-tight leading-none tabular-nums">
             <AnimatedNumber
-              value={winRate}
+              value={displayWinRate}
               duration={950}
               delay={100}
               format={(v) => `${Math.round(v)}%`}
@@ -739,7 +756,8 @@ export default function JournalMetrics({
             )}
           </h3>
           <CircularGauge
-            value={computedProfitFactor === null && grossProfit > 0 ? 10 : profitFactor > 0 ? profitFactor : 0}
+            value={computedProfitFactor === null && grossProfit > 0 ? 3 : profitFactor > 0 ? profitFactor : 0}
+            isInfinite={computedProfitFactor === null && grossProfit > 0}
             colorOverride={
               (computedProfitFactor === null && grossProfit > 0) || profitFactor >= 1
                 ? profitColor
@@ -773,8 +791,7 @@ export default function JournalMetrics({
           const { error } = await supabase.functions.invoke("sync-indian-trades");
           if (error) throw error;
         } else {
-          const { error } = await supabase.functions.invoke("sync-metaapi-trades");
-          if (error) throw error;
+          await syncMetaApiAccount();
         }
         await refetch();
       })(),

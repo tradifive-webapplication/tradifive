@@ -156,7 +156,13 @@ export function computeStreakStats<T extends TradeRecordLike>(trades: T[]): Stre
     .sort((a, b) => {
       const aMs = new Date(a.closed_at || a.opened_at || a.created_at || 0).getTime();
       const bMs = new Date(b.closed_at || b.opened_at || b.created_at || 0).getTime();
-      return aMs - bMs;
+      if (aMs !== bMs) return aMs - bMs;
+      const aTicket = Number(a.ticket || 0);
+      const bTicket = Number(b.ticket || 0);
+      if (!Number.isNaN(aTicket) && !Number.isNaN(bTicket) && aTicket !== bTicket) {
+        return aTicket - bTicket;
+      }
+      return String(a.id || '').localeCompare(String(b.id || ''));
     });
 
   let currentTradeCount = 0;

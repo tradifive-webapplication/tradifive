@@ -117,4 +117,16 @@ describe('tradingMetrics', () => {
     expect(streaks.currentDayCount).toBe(1);
     expect(streaks.currentDayType).toBe('loss');
   });
+
+  it('tie-breaks simultaneous close timestamps deterministically by ticket', () => {
+    const streaks = computeStreakStats([
+      { ticket: '100', profit: -40, closed_at: '2026-12-10T06:33:23.614Z' },
+      { ticket: '101', profit: 50, closed_at: '2026-12-10T06:33:23.614Z' },
+      { ticket: '102', profit: 60, closed_at: '2026-12-10T06:33:23.614Z' },
+    ]);
+    expect(streaks.currentTradeType).toBe('win');
+    expect(streaks.currentTradeCount).toBe(2);
+    expect(streaks.maxWinTrades).toBe(2);
+    expect(streaks.maxLossTrades).toBe(1);
+  });
 });

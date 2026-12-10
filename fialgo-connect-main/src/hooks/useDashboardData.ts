@@ -431,7 +431,8 @@ export function useDashboardData() {
           .from('trades')
           .select('*')
           .eq('user_id', user.id)
-          .order('closed_at', { ascending: false, nullsFirst: false });
+          .order('closed_at', { ascending: false, nullsFirst: false })
+          .limit(5000);
 
         let uniqueTrades: any[] = [];
         let uniqueCashflows: any[] = [];
