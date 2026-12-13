@@ -38,7 +38,6 @@ import {
   isCashflowRecord,
   sortTradesMostRecentClosedFirst,
 } from '@/lib/tradingMetrics';
-import { filterTradesByCutoff, readReelCutoff } from '@/lib/systemSettings';
 import { syncTelemetryGamification } from '@/utils/gamification';
 
 interface DashboardSnapshot {
@@ -427,40 +426,13 @@ export function useDashboardData() {
           }
         }
 
-        // 2. Fetch trades + synced deposit/withdrawal cashflow rows (plus optional temporary reel cutoff)
-        const [{ data: rawTradesData }, reelCutoff] = await Promise.all([
-          supabase
-            .from('trades')
-            .select('*')
-            .eq('user_id', user.id)
-            .order('closed_at', { ascending: false, nullsFirst: false })
-            .limit(5000),
-          readReelCutoff(),
-        ]);
-
-        const { kept: tradesData, excludedNetProfit } = filterTradesByCutoff(
-          rawTradesData || [],
-          user.id,
-          reelCutoff
-        );
-
-        if (excludedNetProfit !== 0 && nextAccountMetrics) {
-          nextBalance = Math.max(0, Number((nextBalance - excludedNetProfit).toFixed(2)));
-          nextEquity = Math.max(0, Number((nextEquity - excludedNetProfit).toFixed(2)));
-          nextDrawdown =
-            nextBalance > 0 && nextEquity < nextBalance
-              ? ((nextBalance - nextEquity) / nextBalance) * 100
-              : 0;
-          nextAccountMetrics = {
-            ...nextAccountMetrics,
-            balance: nextBalance,
-            equity: nextEquity,
-          };
-          setAccountMetrics(nextAccountMetrics);
-          setBalance(nextBalance);
-          setEquity(nextEquity);
-          setDrawdown(nextDrawdown);
-        }
+        // 2. Fetch trades + synced deposit/withdrawal cashflow rows
+        const { data: tradesData } = await supabase
+          .from('trades')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('closed_at', { ascending: false, nullsFirst: false })
+          .limit(5000);
 
         let uniqueTrades: any[] = [];
         let uniqueCashflows: any[] = [];

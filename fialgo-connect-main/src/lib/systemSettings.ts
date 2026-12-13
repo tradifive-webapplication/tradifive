@@ -16,7 +16,6 @@ export const SYSTEM_SETTING_IDS: Record<string, string> = {
   pricing_config: "00000000-0000-4000-8000-000000000004",
   seasonal_theme: "00000000-0000-4000-8000-000000000005",
   changelog_releases: "00000000-0000-4000-8000-000000000006",
-  reel_cutoff: "00000000-0000-4000-8000-000000000008",
 };
 
 /**
@@ -191,55 +190,4 @@ export function writeStoredCoupon(coupon: AppliedCoupon | null) {
     // Ignore storage errors
   }
   window.dispatchEvent(new Event(COUPON_CHANGE_EVENT));
-}
-
-export interface ReelCutoffConfig {
-  enabled: boolean;
-  userId?: string;
-  maxDateIst: string; // YYYY-MM-DD in Asia/Kolkata (+05:30)
-}
-
-const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-
-/**
- * Converts a timestamp string into its YYYY-MM-DD calendar date in Asia/Kolkata (+05:30).
- */
-export function getIstDateKey(ts?: string | null): string | null {
-  if (!ts) return null;
-  const ms = Date.parse(ts);
-  if (Number.isNaN(ms)) return null;
-  return new Date(ms + IST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-export async function readReelCutoff(): Promise<ReelCutoffConfig | null> {
-  const cfg = await getSystemSetting<ReelCutoffConfig>("reel_cutoff");
-  if (!cfg || !cfg.enabled || !cfg.maxDateIst) return null;
-  return cfg;
-}
-
-/**
- * Temporarily excludes trades occurring after `config.maxDateIst` (IST) when active
- * for recording/reel capture without modifying or deleting persisted database trades.
- */
-export function filterTradesByCutoff<
-  T extends { closed_at?: string | null; opened_at?: string | null; created_at?: string | null; profit?: number | string | null }
->(trades: T[], userId: string, config: ReelCutoffConfig | null): { kept: T[]; excludedNetProfit: number } {
-  if (!config || !config.enabled || !config.maxDateIst) {
-    return { kept: trades, excludedNetProfit: 0 };
-  }
-  if (config.userId && config.userId !== userId) {
-    return { kept: trades, excludedNetProfit: 0 };
-  }
-
-  let excludedNetProfit = 0;
-  const kept = trades.filter((t) => {
-    const key = getIstDateKey(t.closed_at || t.opened_at || t.created_at);
-    if (key && key > config.maxDateIst) {
-      excludedNetProfit += Number(t.profit || 0);
-      return false;
-    }
-    return true;
-  });
-
-  return { kept, excludedNetProfit };
 }

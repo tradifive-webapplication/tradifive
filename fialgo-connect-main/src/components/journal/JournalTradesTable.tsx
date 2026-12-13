@@ -3,7 +3,6 @@ import { supabase } from "@/lib/supabase";
 import { Search, Upload, Download, Share2, Trash2 } from "lucide-react";
 import { InfoSquare as IconlyInfoSquare } from "react-iconly";
 import { isCashflowRecord } from "@/lib/tradingMetrics";
-import { filterTradesByCutoff, readReelCutoff } from "@/lib/systemSettings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJournalSettings } from "@/contexts/JournalSettingsContext";
 import { useTradingTheme } from "@/hooks/useTradingTheme";
@@ -193,18 +192,14 @@ export default function JournalTradesTable({
           setMetrics(accountData);
         }
 
-        const [{ data: tradesData }, reelCutoff] = await Promise.all([
-          supabase
-            .from("trades")
-            .select("*")
-            .eq("user_id", user.id)
-            .order("closed_at", { ascending: false }),
-          readReelCutoff(),
-        ]);
+        const { data: tradesData } = await supabase
+          .from("trades")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("closed_at", { ascending: false });
 
         if (tradesData && isMounted) {
-          const { kept } = filterTradesByCutoff(tradesData as TradeRecord[], user.id, reelCutoff);
-          const list = kept.filter((t) => !isCashflowRecord(t));
+          const list = (tradesData as TradeRecord[]).filter((t) => !isCashflowRecord(t));
           setTrades(list);
           if (!hasSetInitialTab) {
             const hasOpen = list.some((t) => !t.closed_at && !t.is_pending);

@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { DEFAULT_CARD_PRIVACY, mergeCardPrivacy } from "@/lib/cardPrivacy";
-import { filterTradesByCutoff, readReelCutoff } from "@/lib/systemSettings";
 
 const PROFILE_EXPO_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -742,8 +741,8 @@ export default function Profile() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { setLoadingTrades(false); return; }
 
-      // 1. Fetch trades, broker accounts, risk limits, and optional reel cutoff in parallel
-      const [tradesRes, mt5Res, indianRes, brokerRes, riskRes, reelCutoff] = await Promise.all([
+      // 1. Fetch trades, broker accounts, and risk limits in parallel (directly matching Dashboard & Risk Guard)
+      const [tradesRes, mt5Res, indianRes, brokerRes, riskRes] = await Promise.all([
         supabase
           .from('trades')
           .select('id, ticket, profit, created_at, closed_at, risk_reward_ratio, rr, type, volume, symbol, source')
@@ -752,8 +751,7 @@ export default function Profile() {
         supabase.from('mt5_accounts').select('balance, algo_status').eq('user_id', user.id).eq('is_connected', true).maybeSingle(),
         supabase.from('indian_broker_accounts').select('balance, equity').eq('user_id', user.id).maybeSingle(),
         supabase.from('broker_connections').select('balance').eq('user_id', user.id).eq('connection_status', 'active').maybeSingle(),
-        supabase.from('user_risk_configs').select('target_capital').eq('user_id', user.id).maybeSingle(),
-        readReelCutoff()
+        supabase.from('user_risk_configs').select('target_capital').eq('user_id', user.id).maybeSingle()
       ]);
 
       // Determine real broker balance across Indian and Forex/Global accounts
@@ -785,8 +783,7 @@ export default function Profile() {
 
       // Deduplicate trades based on MT5 ticket or Supabase ID (identically to useDashboardData)
       const hasConnectedMt5 = Boolean(mt5Res.data);
-      const { kept: cutoffTrades } = filterTradesByCutoff(tradesRes.data || [], user.id, reelCutoff);
-      const rawData = cutoffTrades.filter((t: any) => {
+      const rawData = (tradesRes.data || []).filter((t: any) => {
         if (!isIndian && !hasConnectedMt5) {
           const src = String(t?.source || '').toLowerCase();
           if (src === 'metaapi' || src === 'metaapi_cashflow') return false;
