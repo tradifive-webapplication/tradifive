@@ -9,6 +9,7 @@ import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { useMarket } from "@/contexts/MarketContext";
 import { toast } from "sonner";
 import TradeShareModal from "./TradeShareModal";
+import { JournalDateRange, filterTradesByDateRange } from "@/lib/dateRange";
 
 interface TradeRecord {
   id: string;
@@ -93,6 +94,7 @@ interface JournalTradesTableProps {
     balance: number;
     equity: number;
   } | null;
+  dateRange?: JournalDateRange | null;
 }
 
 export default function JournalTradesTable({
@@ -100,6 +102,7 @@ export default function JournalTradesTable({
   onImportCsv,
   refreshKey = 0,
   demoData,
+  dateRange,
 }: JournalTradesTableProps = {}) {
   const [activeTab, setActiveTab] = useState<
     "positions" | "pending" | "closed" | "alerts"
@@ -249,17 +252,22 @@ export default function JournalTradesTable({
   const balance = metrics?.balance || 0;
   const equity = metrics?.equity || 0;
 
+  const rangeTrades = useMemo(
+    () => filterTradesByDateRange(trades, dateRange),
+    [trades, dateRange]
+  );
+
   const openPositions = useMemo(
-    () => trades.filter((t) => !t.closed_at && !t.is_pending),
-    [trades]
+    () => rangeTrades.filter((t) => !t.closed_at && !t.is_pending),
+    [rangeTrades]
   );
   const closedPositions = useMemo(
-    () => trades.filter((t) => t.closed_at && !t.is_pending),
-    [trades]
+    () => rangeTrades.filter((t) => t.closed_at && !t.is_pending),
+    [rangeTrades]
   );
   const pendingOrders = useMemo(
-    () => trades.filter((t) => t.is_pending),
-    [trades]
+    () => rangeTrades.filter((t) => t.is_pending),
+    [rangeTrades]
   );
 
   const displayTrades = useMemo(() => {
@@ -303,7 +311,7 @@ export default function JournalTradesTable({
     searchQuery,
   ]);
 
-  const profitAndLoss = trades.reduce(
+  const profitAndLoss = rangeTrades.reduce(
     (acc, t) => acc + Number(t.profit || 0),
     0
   );

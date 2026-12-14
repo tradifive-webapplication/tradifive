@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Info, ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -7,22 +7,52 @@ import DailyJournalModal from "./DailyJournalModal";
 import { useJournalSettings } from "@/contexts/JournalSettingsContext";
 import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { usePlan } from "@/hooks/usePlan";
+import { JournalDateRange, filterTradesByDateRange } from "@/lib/dateRange";
 import { toast } from "sonner";
 
 export default function JournalCalendar({
   loading,
   demoData,
+  dateRange,
 }: {
   loading?: boolean;
   demoData?: { allTrades: any[]; balance: number } | null;
+  dateRange?: JournalDateRange | null;
 }) {
   const { recentTrades: rawRecentTrades, balance: rawBalance } = useDashboardData();
   const { isStarter } = usePlan();
   const navigate = useNavigate();
 
-  const recentTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
+  const allTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
+  const recentTrades = useMemo(
+    () => filterTradesByDateRange(allTrades, dateRange),
+    [allTrades, dateRange]
+  );
   const balance = demoData ? demoData.balance : rawBalance || 0;
   const [currentDate, setCurrentDate] = useState(new Date());
+  const prevPresetRef = useRef<string>(dateRange?.preset || "all");
+
+  useEffect(() => {
+    const nextPreset = dateRange?.preset || "all";
+    const anchor = dateRange?.to || dateRange?.from;
+
+    if (nextPreset === "all" || !anchor) {
+      if (prevPresetRef.current !== "all") {
+        setCurrentDate(new Date());
+      }
+      prevPresetRef.current = nextPreset;
+      return;
+    }
+
+    prevPresetRef.current = nextPreset;
+    const [y, m] = anchor.split("-").map(Number);
+    if (!y || !m) return;
+    setCurrentDate((prev) =>
+      prev.getFullYear() === y && prev.getMonth() === m - 1
+        ? prev
+        : new Date(y, m - 1, 1)
+    );
+  }, [dateRange?.preset, dateRange?.from, dateRange?.to]);
   const [selectedDateObj, setSelectedDateObj] = useState<Date | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const { formatMoney, hideBalance, percentageOnly, isSettingsLoading } =

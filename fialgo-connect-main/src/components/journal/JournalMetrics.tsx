@@ -29,6 +29,11 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { computeStreakStats, computeTradingMetrics } from "@/lib/tradingMetrics";
+import {
+  JournalDateRange,
+  filterTradesByDateRange,
+  computeRangeEndBalance,
+} from "@/lib/dateRange";
 import { syncMetaApiAccount } from "@/lib/metaapiSync";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJournalSettings, CURRENCIES, CurrencyCode } from "@/contexts/JournalSettingsContext";
@@ -342,6 +347,7 @@ export default function JournalMetrics({
   onEditToggle,
   hideToolbar = false,
   demoData,
+  dateRange,
 }: {
   isEditMode?: boolean;
   onEditToggle?: () => void;
@@ -354,22 +360,33 @@ export default function JournalMetrics({
     drawdown: number;
     lastImportTime: string;
   } | null;
+  dateRange?: JournalDateRange | null;
 }) {
   const { activeMarket } = useMarket();
   const {
     totalProfit: rawTotalProfit,
     winRate: rawWinRate,
     recentTrades: rawRecentTrades,
+    cashflows: rawCashflows,
     lastImportTime: rawLastImportTime,
     refetch,
     loading,
     balance: rawBalance,
   } = useDashboardData();
 
-  const totalProfit = demoData ? demoData.totalProfit : rawTotalProfit || 0;
+  const allTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
+  const allCashflows = demoData ? [] : rawCashflows || [];
+  const baseBalance = demoData ? demoData.balance : rawBalance || 0;
+  const isRangeFiltered = Boolean(
+    dateRange && dateRange.preset !== "all" && (dateRange.from || dateRange.to)
+  );
+  const recentTrades = isRangeFiltered
+    ? filterTradesByDateRange(allTrades, dateRange)
+    : allTrades;
+  const balance = isRangeFiltered
+    ? computeRangeEndBalance(baseBalance, allTrades, allCashflows, dateRange)
+    : baseBalance;
   const winRate = demoData ? demoData.winRate : rawWinRate || 0;
-  const balance = demoData ? demoData.balance : rawBalance || 0;
-  const recentTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
   const lastImportTime = demoData ? demoData.lastImportTime : rawLastImportTime;
 
   const { isStarter } = usePlan();
@@ -437,10 +454,16 @@ export default function JournalMetrics({
     avgLoss,
     avgWinLossRatio,
     grossProfit,
+    totalNetProfit,
     winRate: computedWinRate,
     profitFactor: computedProfitFactor,
   } = computeTradingMetrics(recentTrades);
-  const displayWinRate = demoData ? winRate : computedWinRate;
+  const totalProfit = isRangeFiltered
+    ? totalNetProfit
+    : demoData
+    ? demoData.totalProfit
+    : rawTotalProfit || 0;
+  const displayWinRate = demoData && !isRangeFiltered ? winRate : computedWinRate;
   const profitFactor = computedProfitFactor ?? 0;
   const streakStats = computeStreakStats(recentTrades);
 

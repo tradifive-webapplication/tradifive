@@ -16,6 +16,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 import JournalCharts from "./JournalCharts";
+import { JournalDateRange } from "@/lib/dateRange";
 
 // ── Card ID definitions ───────────────────────────────────────────────────────
 export type CardId =
@@ -110,12 +111,14 @@ export const DEFAULT_JOURNAL_CARDS: CardId[] = [
 export default function JournalGrid({
   isEditMode,
   demoData,
+  dateRange,
 }: {
   isEditMode: boolean;
   demoData?: {
     allTrades: any[];
     balance: number;
   } | null;
+  dateRange?: JournalDateRange | null;
 }) {
   const [order, setOrder] = useState<CardId[]>(() => {
     try {
@@ -169,7 +172,7 @@ export default function JournalGrid({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 auto-rows-auto md:auto-rows-[370px] gap-4">
           {order.map((id) => (
             <SortableCard key={id} id={id} isEditMode={isEditMode}>
-              <JournalCharts cardId={id} demoData={demoData} />
+              <JournalCharts cardId={id} demoData={demoData} dateRange={dateRange} />
             </SortableCard>
           ))}
         </div>

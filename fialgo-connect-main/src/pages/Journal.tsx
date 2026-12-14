@@ -27,6 +27,12 @@ import JournalTradesTable from "@/components/journal/JournalTradesTable";
 import TradeSlideOver from "@/components/journal/TradeSlideOver";
 import LogTradeModal from "@/components/dashboard/LogTradeModal";
 import { ChartRadarDefault } from "@/components/journal/ChartRadarDefault";
+import JournalDateRangePicker from "@/components/journal/JournalDateRangePicker";
+import {
+  DEFAULT_JOURNAL_DATE_RANGE,
+  JournalDateRange,
+  filterTradesByDateRange,
+} from "@/lib/dateRange";
 import {
   JournalSettingsProvider,
   useJournalSettings,
@@ -109,6 +115,41 @@ function JournalContent() {
   const effectiveTrades = recentTrades || [];
   const effectiveLastImport = lastImportTime;
 
+  const [dateRange, setDateRange] = useState<JournalDateRange>(() => {
+    try {
+      const saved = sessionStorage.getItem("tradifive_journal_date_range_v1");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed.preset === "string") {
+          return {
+            preset: parsed.preset,
+            from: parsed.from ?? null,
+            to: parsed.to ?? null,
+          };
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    return DEFAULT_JOURNAL_DATE_RANGE;
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        "tradifive_journal_date_range_v1",
+        JSON.stringify(dateRange)
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [dateRange]);
+
+  const dateFilteredTrades = useMemo(
+    () => filterTradesByDateRange(effectiveTrades, dateRange),
+    [effectiveTrades, dateRange]
+  );
+
   // SEBI Indian Market Daily Login State
   const [dailyTokenActive, setDailyTokenActive] = useState(() => {
     try {
@@ -153,7 +194,7 @@ function JournalContent() {
 
   // Extra breakdown stats to complement TradiFive Score Radar in the 3-col analytics row
   const extraStats = useMemo(() => {
-    const closed = effectiveTrades.filter(
+    const closed = dateFilteredTrades.filter(
       (t: any) => !!t.closed_at && !t.is_pending
     );
     const bySymbol = new Map<string, { pnl: number; count: number; wins: number }>();
@@ -290,7 +331,7 @@ function JournalContent() {
       worstLossStreak,
       avgHoldLabel,
     };
-  }, [effectiveTrades]);
+  }, [dateFilteredTrades]);
 
   const blurClass = hideBalance ? "blur-[5px] select-none opacity-75" : "";
 
@@ -345,8 +386,11 @@ function JournalContent() {
               </div>
             </div>
 
-            {/* Right Controls: Currency, Hide P&L, Hide Balance, Show %, Edit Layout, + Log Trade */}
+            {/* Right Controls: Date Range, Currency, Hide P&L, Hide Balance, Show %, Edit Layout, + Log Trade */}
             <div className="flex items-center gap-2 flex-wrap">
+              {/* Date Range Selector */}
+              <JournalDateRangePicker value={dateRange} onChange={setDateRange} />
+
               {/* Currency Selector */}
               <div className="relative" ref={currencyDropdownRef}>
                 <button
@@ -634,12 +678,17 @@ function JournalContent() {
                 onEditToggle={() => setIsEditMode((v) => !v)}
                 hideToolbar={true}
                 demoData={demoData}
+                dateRange={dateRange}
               />
             </motion.section>
 
             {/* 2. 6 Draggable Chart & Calendar Bento Grid (Cumulative P&L, Net Daily P&L, Account Balance, Drawdown, Trading Calendar, Trade Duration) */}
             <motion.section variants={sectionVariants}>
-              <JournalGrid isEditMode={isEditMode} demoData={demoData} />
+              <JournalGrid
+                isEditMode={isEditMode}
+                demoData={demoData}
+                dateRange={dateRange}
+              />
             </motion.section>
 
             {/* 3. Analytics Overview Row: TradiFive Score Radar + Symbol/Direction Breakdown + Streaks/Setups */}
@@ -648,7 +697,9 @@ function JournalContent() {
               className="grid grid-cols-1 lg:grid-cols-3 gap-4"
             >
               {/* Col 1: Original TradiFive Score 6-Axis Radar */}
-              <ChartRadarDefault demoTrades={demoData ? demoData.allTrades : null} />
+              <ChartRadarDefault
+                demoTrades={demoData ? demoData.allTrades : dateFilteredTrades}
+              />
 
               {/* Col 2: Performance by Symbol + Long vs Short */}
               <div className={`${SURFACE_CARD} p-4 sm:p-5 flex flex-col justify-between gap-4`}>
@@ -941,6 +992,7 @@ function JournalContent() {
               <JournalTradesTable
                 refreshKey={tableRefreshKey}
                 demoData={demoData}
+                dateRange={dateRange}
                 onImportCsv={() => openLogModal("import")}
                 onTradeClick={(trade) => {
                   if (isStarter) {

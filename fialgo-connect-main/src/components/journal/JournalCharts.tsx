@@ -17,6 +17,11 @@ import {
 } from "recharts";
 import JournalCalendar from "./JournalCalendar";
 import { useDashboardData } from "@/hooks/useDashboardData";
+import {
+  JournalDateRange,
+  filterTradesByDateRange,
+  computeRangeEndBalance,
+} from "@/lib/dateRange";
 import { useJournalSettings } from "@/contexts/JournalSettingsContext";
 import { useTradingTheme } from "@/hooks/useTradingTheme";
 import { useNavigate } from "react-router-dom";
@@ -149,12 +154,18 @@ function ChartCard({
 
 function RecentTradesCard({
   demoData,
+  dateRange,
 }: {
   demoData?: { allTrades: any[]; balance: number } | null;
+  dateRange?: JournalDateRange | null;
 }) {
   const [tab, setTab] = useState<"recent" | "open">("recent");
   const { recentTrades: rawRecentTrades, loading: dataLoading } = useDashboardData();
-  const recentTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
+  const allRecentTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
+  const recentTrades = useMemo(
+    () => filterTradesByDateRange(allRecentTrades, dateRange),
+    [allRecentTrades, dateRange]
+  );
   const { formatMoney: fmtMoney, hideBalance, percentageOnly, isSettingsLoading } =
     useJournalSettings();
   const { config: tradingTheme } = useTradingTheme();
@@ -291,10 +302,12 @@ export default function JournalCharts({
   cardId,
   demoData,
   frameless = false,
+  dateRange,
 }: {
   cardId?: string;
   demoData?: { allTrades: any[]; balance: number } | null;
   frameless?: boolean;
+  dateRange?: JournalDateRange | null;
 }) {
   const {
     recentTrades: rawRecentTrades,
@@ -305,9 +318,35 @@ export default function JournalCharts({
   const { isStarter } = usePlan();
   const navigate = useNavigate();
 
-  const recentTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
-  const cashflows = demoData ? [] : rawCashflows || [];
-  const initialBalance = demoData ? demoData.balance : rawBalance || 0;
+  const allRecentTrades = demoData ? demoData.allTrades : rawRecentTrades || [];
+  const allCashflows = demoData ? [] : rawCashflows || [];
+  const baseBalance = demoData ? demoData.balance : rawBalance || 0;
+
+  const isRangeFiltered = Boolean(
+    dateRange && dateRange.preset !== "all" && (dateRange.from || dateRange.to)
+  );
+  const recentTrades = useMemo(
+    () =>
+      isRangeFiltered
+        ? filterTradesByDateRange(allRecentTrades, dateRange)
+        : allRecentTrades,
+    [allRecentTrades, dateRange, isRangeFiltered]
+  );
+  const cashflows = useMemo(
+    () =>
+      isRangeFiltered
+        ? filterTradesByDateRange(allCashflows, dateRange)
+        : allCashflows,
+    [allCashflows, dateRange, isRangeFiltered]
+  );
+  const initialBalance = useMemo(
+    () =>
+      isRangeFiltered
+        ? computeRangeEndBalance(baseBalance, allRecentTrades, allCashflows, dateRange)
+        : baseBalance,
+    [baseBalance, allRecentTrades, allCashflows, dateRange, isRangeFiltered]
+  );
+  const hasAccountCashflows = allCashflows.length > 0;
 
   const {
     formatMoney: fmtMoney,
@@ -510,17 +549,27 @@ export default function JournalCharts({
 
     const dailyList = Array.from(dayBuckets.values()).sort((a, b) => a.time - b.time);
 
-    const inferredStartDeposit = hasCashflows
+    const inferredStartDeposit = hasAccountCashflows
       ? 0
       : Math.max(0, initialBalance - totalTradeProfit);
-    if (!hasCashflows) {
+    if (!hasAccountCashflows) {
       depositsSum = inferredStartDeposit;
     }
 
+    const rangeCashflowDelta = depositsSum - withdrawalsSum;
+    const openingEquity = isRangeFiltered
+      ? Math.max(
+          0,
+          Number((initialBalance - rangeCashflowDelta - totalTradeProfit).toFixed(2))
+        )
+      : hasAccountCashflows
+      ? 0
+      : inferredStartDeposit;
+
     let cum = 0;
-    let cumDeposited = hasCashflows ? 0 : inferredStartDeposit;
+    let cumDeposited = hasAccountCashflows ? 0 : inferredStartDeposit;
     let cumWithdrawn = 0;
-    let runningBalance = hasCashflows ? 0 : inferredStartDeposit;
+    let runningBalance = openingEquity;
     let maxEquity = runningBalance;
 
     const cPnL: any[] = [];
@@ -528,7 +577,7 @@ export default function JournalCharts({
     const aBal: any[] = [];
     const dData: any[] = [];
 
-    if (sortedTrades.length > 0 && dailyList.length > 0 && !hasCashflows) {
+    if (sortedTrades.length > 0 && dailyList.length > 0 && !hasAccountCashflows) {
       const prevDate = new Date(dailyList[0].time - 24 * 60 * 60 * 1000);
       const prevDateStr = !isNaN(prevDate.getTime())
         ? prevDate.toLocaleDateString("en-US", { month: "short", day: "numeric" })
@@ -593,11 +642,11 @@ export default function JournalCharts({
       totalWithdrawalsSum: Number(withdrawalsSum.toFixed(2)),
       hasBalanceSeries: aBal.length > 0,
     };
-  }, [closedTradesList, cashflows, initialBalance, hasData]);
+  }, [closedTradesList, cashflows, initialBalance, hasData, hasAccountCashflows, isRangeFiltered]);
 
   if (cardId === "calendar")
-    return <JournalCalendar loading={demoData ? false : loading} demoData={demoData} />;
-  if (cardId === "trades") return <RecentTradesCard demoData={demoData} />;
+    return <JournalCalendar loading={demoData ? false : loading} demoData={demoData} dateRange={dateRange} />;
+  if (cardId === "trades") return <RecentTradesCard demoData={demoData} dateRange={dateRange} />;
 
   if (cardId === "cumulative-pnl") {
     const filteredData = getFilteredData(cumulativePnL, cumFilter);
