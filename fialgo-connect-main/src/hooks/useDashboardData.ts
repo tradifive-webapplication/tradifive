@@ -11,6 +11,7 @@ let lastGuardWatchdogAt = 0;
 let activeGuardWatchdogOwners = 0;
 let guardWatchdogTimer: ReturnType<typeof setInterval> | null = null;
 let latestDbRiskActive = false;
+let hasNotifiedMetaApiBillingIssue = false;
 const notifiedViolationTickets = new Set<string>();
 
 function hasActiveRiskGuardRules(): boolean {
@@ -218,7 +219,20 @@ export function useDashboardData() {
                 setTimeout(() => triggerMetaApiSync(true, false), 6_000);
               }
             })
-            .catch(() => {});
+            .catch((syncErr: any) => {
+              const msg = String(syncErr?.message || '');
+              if (
+                !guardOnly &&
+                !hasNotifiedMetaApiBillingIssue &&
+                msg.toLowerCase().includes('top-up')
+              ) {
+                hasNotifiedMetaApiBillingIssue = true;
+                toast.error('MT5 Live Sync Paused', {
+                  description: msg,
+                  duration: 8000,
+                });
+              }
+            });
         }
       } catch {
         // Non-blocking best-effort background sync

@@ -364,6 +364,18 @@ function getClientApiBase(region?: string | null) {
     : 'https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai';
 }
 
+export function formatMetaApiSyncError(status: number, body: any, fallback: string): string {
+  const msg = String(body?.message || body?.error || '').trim();
+  if (status === 403 || msg.toLowerCase().includes('top up')) {
+    return 'MetaAPI account balance needs a top-up before live MT5 terminals can wake and sync trades.';
+  }
+  if (status === 401) {
+    return 'MetaAPI token is invalid or expired. Please check server credentials.';
+  }
+  if (!msg) return fallback;
+  return msg;
+}
+
 async function fetchJsonSafe(url: string, token: string, init?: RequestInit) {
   const res = await fetch(url, {
     ...init,
@@ -536,7 +548,8 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
     if (sharedResult?.__syncError) {
       return sendJson(res, 500, { error: sharedResult.__syncError?.message || 'Failed to sync MetaAPI trades.' });
     }
-    return sendJson(res, 200, sharedResult);
+    const { __httpStatus, ...cleanShared } = sharedResult || {};
+    return sendJson(res, __httpStatus || 200, cleanShared);
   }
 
   const runUserSync = async () => {
@@ -575,35 +588,70 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
 
       try {
         // 1. Check provisioning state & region
-        const { ok: accOk, data: accountData } = await fetchJsonSafe(
+        const { ok: accOk, status: accStatus, data: accountData } = await fetchJsonSafe(
           `${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}`,
           metaApiToken
         );
 
         if (!accOk || !accountData) {
           allReady = false;
-          syncResults.push({ id: account.id, status: 'failed', reason: 'Unable to fetch MetaAPI account status' });
+          syncResults.push({
+            id: account.id,
+            status: 'failed',
+            reason: formatMetaApiSyncError(
+              accStatus,
+              accountData,
+              'Unable to fetch MetaAPI account status'
+            ),
+          });
           continue;
         }
 
         if (accountData.state === 'UNDEPLOYED' || accountData.state === 'UNDEPLOYING') {
           allReady = false;
+          let deployError: string | null = null;
           if (!guardOnly) {
-            await fetch(`${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}/deploy`, {
-              method: 'POST',
-              headers: { 'auth-token': metaApiToken },
-            }).catch(() => {});
-            await dbClient
-              .from('mt5_accounts')
-              .update({ connection_status: 'pending' } as any)
-              .eq('id', account.id);
+            try {
+              const deployRes = await fetch(
+                `${PROVISIONING_BASE}/users/current/accounts/${metaAccountId}/deploy`,
+                {
+                  method: 'POST',
+                  headers: { 'auth-token': metaApiToken },
+                }
+              );
+              if (!deployRes.ok && deployRes.status !== 204) {
+                const deployErrBody = await deployRes.json().catch(() => null);
+                deployError = formatMetaApiSyncError(
+                  deployRes.status,
+                  deployErrBody,
+                  `Failed to wake MT5 terminal node (HTTP ${deployRes.status})`
+                );
+              } else {
+                await dbClient
+                  .from('mt5_accounts')
+                  .update({ connection_status: 'pending' } as any)
+                  .eq('id', account.id);
+              }
+            } catch (deployNetErr: any) {
+              deployError =
+                deployNetErr?.message || 'Network error while waking MT5 terminal node';
+            }
           }
-          syncResults.push({
-            id: account.id,
-            status: 'deploying',
-            accountState: accountData.state,
-            reason: 'Waking MT5 terminal node from standby',
-          });
+          syncResults.push(
+            deployError
+              ? {
+                  id: account.id,
+                  status: 'failed',
+                  accountState: accountData.state,
+                  reason: deployError,
+                }
+              : {
+                  id: account.id,
+                  status: 'deploying',
+                  accountState: accountData.state,
+                  reason: 'Waking MT5 terminal node from standby',
+                }
+          );
           continue;
         }
 
@@ -895,58 +943,93 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
             }
           }
           const uniqueRows = Array.from(dedupedByTicket.values());
-          const tickets = uniqueRows.map((r) => String(r.ticket));
-          const { data: existingTrades } = await dbClient
+          const incomingTickets = new Set(uniqueRows.map((r) => String(r.ticket)));
+          const { data: existingTrades, error: existingErr } = await dbClient
             .from('trades')
-            .select('id, ticket')
+            .select(
+              'id, ticket, profit, close_price, exit_price, stop_loss, take_profit, closed_at, status, commission, swap'
+            )
             .eq('user_id', auth.user.id)
-            .in('ticket', tickets);
+            .limit(5000);
 
-          const existingMap = new Map<string, string>();
+          if (existingErr) {
+            throw existingErr;
+          }
+
+          const existingMap = new Map<string, any>();
           const duplicateIdsToDelete: string[] = [];
           (existingTrades || []).forEach((row: any) => {
             if (!row.ticket) return;
             const key = String(row.ticket);
             if (!existingMap.has(key)) {
-              existingMap.set(key, row.id);
-            } else if (row.id) {
+              existingMap.set(key, row);
+            } else if (row.id && incomingTickets.has(key)) {
               duplicateIdsToDelete.push(row.id);
             }
           });
 
-          if (duplicateIdsToDelete.length > 0) {
+          for (let i = 0; i < duplicateIdsToDelete.length; i += 100) {
             await dbClient
               .from('trades')
               .delete()
               .eq('user_id', auth.user.id)
-              .in('id', duplicateIdsToDelete);
+              .in('id', duplicateIdsToDelete.slice(i, i + 100));
           }
 
           const toInsert: any[] = [];
+          const toUpdate: Array<{ id: string; fields: Record<string, any> }> = [];
           for (const row of uniqueRows) {
-            const existingId = existingMap.get(String(row.ticket));
-            if (existingId) {
-              await dbClient
-                .from('trades')
-                .update({
-                  profit: row.profit,
-                  close_price: row.close_price,
-                  exit_price: row.exit_price,
-                  stop_loss: row.stop_loss,
-                  take_profit: row.take_profit,
-                  closed_at: row.closed_at,
-                  status: row.status,
-                  commission: row.commission,
-                  swap: row.swap,
-                } as any)
-                .eq('id', existingId);
+            const existing = existingMap.get(String(row.ticket));
+            if (existing) {
+              const hasChanged =
+                String(existing.status || '') !== String(row.status || '') ||
+                Boolean(existing.closed_at) !== Boolean(row.closed_at) ||
+                Number(existing.profit ?? 0) !== Number(row.profit ?? 0) ||
+                Number(existing.close_price ?? 0) !== Number(row.close_price ?? 0) ||
+                Number(existing.stop_loss ?? 0) !== Number(row.stop_loss ?? 0) ||
+                Number(existing.take_profit ?? 0) !== Number(row.take_profit ?? 0) ||
+                Number(existing.commission ?? 0) !== Number(row.commission ?? 0) ||
+                Number(existing.swap ?? 0) !== Number(row.swap ?? 0);
+              if (hasChanged) {
+                toUpdate.push({
+                  id: existing.id,
+                  fields: {
+                    profit: row.profit,
+                    close_price: row.close_price,
+                    exit_price: row.exit_price,
+                    stop_loss: row.stop_loss,
+                    take_profit: row.take_profit,
+                    closed_at: row.closed_at,
+                    status: row.status,
+                    commission: row.commission,
+                    swap: row.swap,
+                  },
+                });
+              }
             } else {
               toInsert.push(row);
             }
           }
 
+          for (let i = 0; i < toUpdate.length; i += 15) {
+            await Promise.all(
+              toUpdate
+                .slice(i, i + 15)
+                .map((item) => dbClient.from('trades').update(item.fields as any).eq('id', item.id))
+            );
+          }
+
           if (toInsert.length > 0) {
-            const { error: insertErr } = await dbClient.from('trades').insert(toInsert as any);
+            let insertErr: any = null;
+            for (let i = 0; i < toInsert.length; i += 200) {
+              const { error: chunkErr } = await dbClient
+                .from('trades')
+                .insert(toInsert.slice(i, i + 200) as any);
+              if (chunkErr) {
+                insertErr = chunkErr;
+                break;
+              }
+            }
             if (insertErr) {
               console.error('MetaAPI trade insert error:', insertErr);
             } else if (hasServiceRole && admin) {
@@ -990,6 +1073,19 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
       }
     }
 
+    const allFailed =
+      syncResults.length > 0 && syncResults.every((r) => r.status === 'failed');
+    if (allFailed) {
+      return {
+        __httpStatus: 502,
+        success: false,
+        ready: false,
+        error: syncResults[0]?.reason || 'MetaAPI sync failed.',
+        results: syncResults,
+        enforcedViolations: allEnforcedViolations,
+      };
+    }
+
     return {
       success: true,
       ready: allReady,
@@ -1005,7 +1101,8 @@ export default async function handler(req: VercelRequest | any, res: VercelRespo
   inFlightUserSyncs.set(auth.user.id, syncPromise);
   try {
     const payload = await syncPromise;
-    return sendJson(res, 200, payload);
+    const { __httpStatus, ...cleanPayload } = payload || {};
+    return sendJson(res, __httpStatus || 200, cleanPayload);
   } catch (err: any) {
     console.error('MetaAPI sync error:', err);
     return sendJson(res, 500, { error: err?.message || 'Failed to sync MetaAPI trades.' });

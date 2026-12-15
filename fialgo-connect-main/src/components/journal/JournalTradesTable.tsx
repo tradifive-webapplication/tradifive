@@ -195,11 +195,16 @@ export default function JournalTradesTable({
           setMetrics(accountData);
         }
 
-        const { data: tradesData } = await supabase
+        const { data: tradesData, error: tradesErr } = await supabase
           .from("trades")
           .select("*")
           .eq("user_id", user.id)
-          .order("closed_at", { ascending: false });
+          .order("closed_at", { ascending: false, nullsFirst: false })
+          .limit(5000);
+
+        if (tradesErr) {
+          console.warn("JournalTradesTable trades query error:", tradesErr);
+        }
 
         if (tradesData && isMounted) {
           const list = (tradesData as TradeRecord[]).filter((t) => !isCashflowRecord(t));

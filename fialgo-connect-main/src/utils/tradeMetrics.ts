@@ -3,8 +3,11 @@ export interface TradeData {
   ticket?: string | number;
   profit?: number;
   closed_at?: string;
+  opened_at?: string;
   created_at?: string;
   open_time?: string;
+  trade_type?: string;
+  lot_size?: number | string;
   type?: string;
   volume?: number | string;
   risk_reward_ratio?: number;
@@ -62,8 +65,8 @@ export function calculateTradingMetrics(
 
   // Sort trades chronologically
   const sortedTrades = [...trades].sort((a, b) => {
-    const tA = new Date(a.closed_at || a.created_at || a.open_time || 0).getTime();
-    const tB = new Date(b.closed_at || b.created_at || b.open_time || 0).getTime();
+    const tA = new Date(a.closed_at || a.opened_at || a.created_at || a.open_time || 0).getTime();
+    const tB = new Date(b.closed_at || b.opened_at || b.created_at || b.open_time || 0).getTime();
     return tA - tB;
   });
 
@@ -92,7 +95,7 @@ export function calculateTradingMetrics(
     totalPnl += profit;
 
     // Daily PnL for consistency
-    const dateObj = new Date(t.closed_at || t.created_at || t.open_time || Date.now());
+    const dateObj = new Date(t.closed_at || t.opened_at || t.created_at || t.open_time || Date.now());
     const dateKey = `${dateObj.getFullYear()}-${dateObj.getMonth()}-${dateObj.getDate()}`;
     dailyPnL[dateKey] = (dailyPnL[dateKey] || 0) + profit;
 

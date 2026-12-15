@@ -67,6 +67,7 @@ import { JournalSettingsProvider } from "@/contexts/JournalSettingsContext";
 import { ProfileTradesLedger } from "@/components/profile/ProfileTradesLedger";
 import { getGamificationState } from "@/utils/gamification";
 import { calculateTradingMetrics } from "@/utils/tradeMetrics";
+import { isCashflowRecord } from "@/lib/tradingMetrics";
 import { useMarket } from "@/contexts/MarketContext";
 import { FollowListModal } from "@/components/FollowListModal";
 import { validateUsername } from "@/utils/usernameValidation";
@@ -745,9 +746,10 @@ export default function Profile() {
       const [tradesRes, mt5Res, indianRes, brokerRes, riskRes] = await Promise.all([
         supabase
           .from('trades')
-          .select('id, ticket, profit, created_at, closed_at, risk_reward_ratio, rr, type, volume, symbol, source')
+          .select('*')
           .eq('user_id', user.id)
-          .order('closed_at', { ascending: false }),
+          .order('closed_at', { ascending: false, nullsFirst: false })
+          .limit(5000),
         supabase.from('mt5_accounts').select('balance, algo_status').eq('user_id', user.id).eq('is_connected', true).maybeSingle(),
         supabase.from('indian_broker_accounts').select('balance, equity').eq('user_id', user.id).maybeSingle(),
         supabase.from('broker_connections').select('balance').eq('user_id', user.id).eq('connection_status', 'active').maybeSingle(),
@@ -781,9 +783,14 @@ export default function Profile() {
       const safeBalance = Math.max(100, detectedBalance);
       setAccountBalance(safeBalance);
 
+      if (tradesRes.error) {
+        console.warn('Profile trades fetch error:', tradesRes.error);
+      }
+
       // Deduplicate trades based on MT5 ticket or Supabase ID (identically to useDashboardData)
       const hasConnectedMt5 = Boolean(mt5Res.data);
       const rawData = (tradesRes.data || []).filter((t: any) => {
+        if (isCashflowRecord(t)) return false;
         if (!isIndian && !hasConnectedMt5) {
           const src = String(t?.source || '').toLowerCase();
           if (src === 'metaapi' || src === 'metaapi_cashflow') return false;
@@ -817,7 +824,7 @@ export default function Profile() {
         setAvgRRVal(computed.avgRR || "1.00R");
 
         let currentStreak = 0;
-        const sortedTrades = [...uniqueTrades].sort((a: any, b: any) => new Date(b.closed_at || b.created_at).getTime() - new Date(a.closed_at || a.created_at).getTime());
+        const sortedTrades = [...uniqueTrades].sort((a: any, b: any) => new Date(b.closed_at || b.opened_at || b.created_at || 0).getTime() - new Date(a.closed_at || a.opened_at || a.created_at || 0).getTime());
         for (const t of sortedTrades) {
           if (Number(t.profit) > 0) { currentStreak++; } else { break; }
         }
@@ -825,7 +832,7 @@ export default function Profile() {
 
         let best = 0;
         let runLen = 0;
-        const chronoTrades = [...uniqueTrades].sort((a: any, b: any) => new Date(a.closed_at || a.created_at).getTime() - new Date(b.closed_at || b.created_at).getTime());
+        const chronoTrades = [...uniqueTrades].sort((a: any, b: any) => new Date(a.closed_at || a.opened_at || a.created_at || 0).getTime() - new Date(b.closed_at || b.opened_at || b.created_at || 0).getTime());
         for (const t of chronoTrades) {
           if (Number(t.profit) > 0) { runLen++; if (runLen > best) best = runLen; } else { runLen = 0; }
         }
@@ -835,7 +842,10 @@ export default function Profile() {
         const dots = [];
         const dailyPnl: Record<string, number> = {};
         for (const t of uniqueTrades) {
-          const d = new Date(t.closed_at || t.created_at);
+          const rawTs = t.closed_at || t.opened_at || t.created_at;
+          if (!rawTs) continue;
+          const d = new Date(rawTs);
+          if (Number.isNaN(d.getTime())) continue;
           const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
           dailyPnl[key] = (dailyPnl[key] || 0) + Number(t.profit || 0);
         }

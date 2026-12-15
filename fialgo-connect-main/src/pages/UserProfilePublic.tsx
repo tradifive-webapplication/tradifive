@@ -42,6 +42,7 @@ import { supabase } from "@/lib/supabase";
 import FeedCard from "@/components/FeedCard";
 import { toast } from "sonner";
 import { calculateTradingMetrics } from "@/utils/tradeMetrics";
+import { isCashflowRecord } from "@/lib/tradingMetrics";
 import { FollowListModal } from "@/components/FollowListModal";
 import { CommentModal } from "@/components/CommentModal";
 import VerifiedBadge, { isEliteOrVerified } from "@/components/VerifiedBadge";
@@ -480,8 +481,8 @@ export default function UserProfilePublic() {
         }
 
         const [tradesRes, mt5Res, indianRes, brokerRes, riskRes] = await Promise.all([
-          supabase.from('trades').select('*').eq('user_id', profileId).order('closed_at', { ascending: false }),
-          supabase.from('mt5_accounts').select('balance').eq('user_id', profileId).maybeSingle(),
+          supabase.from('trades').select('*').eq('user_id', profileId).order('closed_at', { ascending: false, nullsFirst: false }).limit(5000),
+          supabase.from('mt5_accounts').select('balance').eq('user_id', profileId).eq('is_connected', true).maybeSingle(),
           supabase.from('indian_broker_accounts').select('balance').eq('user_id', profileId).maybeSingle(),
           supabase.from('broker_connections').select('balance').eq('user_id', profileId).eq('connection_status', 'active').maybeSingle(),
           supabase.from('user_risk_configs').select('target_capital').eq('user_id', profileId).maybeSingle(),
@@ -512,8 +513,8 @@ export default function UserProfilePublic() {
         const safeBalance = Math.max(100, detectedBalance);
         setAccountBalance(safeBalance);
 
-        // Deduplicate trades
-        const rawTradesData = tradesRes.data || [];
+        // Deduplicate trades (exclude cashflows)
+        const rawTradesData = (tradesRes.data || []).filter((t: any) => !isCashflowRecord(t));
         const uniqueMap = new Map();
         rawTradesData.forEach((t: any) => {
           const key = t.ticket || t.id;
@@ -533,7 +534,7 @@ export default function UserProfilePublic() {
           setWinRateVal(`${wr}%`);
 
           let currentStreak = 0;
-          const sortedTrades = [...tradesData].sort((a: any, b: any) => new Date(b.closed_at || b.created_at).getTime() - new Date(a.closed_at || a.created_at).getTime());
+          const sortedTrades = [...tradesData].sort((a: any, b: any) => new Date(b.closed_at || b.opened_at || b.created_at || 0).getTime() - new Date(a.closed_at || a.opened_at || a.created_at || 0).getTime());
           for (const t of sortedTrades) {
             if (Number(t.profit) > 0) {
               currentStreak++;
@@ -545,7 +546,7 @@ export default function UserProfilePublic() {
 
           let best = 0;
           let runLen = 0;
-          const chronoTrades = [...tradesData].sort((a: any, b: any) => new Date(a.closed_at || a.created_at).getTime() - new Date(b.closed_at || b.created_at).getTime());
+          const chronoTrades = [...tradesData].sort((a: any, b: any) => new Date(a.closed_at || a.opened_at || a.created_at || 0).getTime() - new Date(b.closed_at || b.opened_at || b.created_at || 0).getTime());
           for (const t of chronoTrades) {
             if (Number(t.profit) > 0) { runLen++; if (runLen > best) best = runLen; } else { runLen = 0; }
           }
@@ -554,7 +555,9 @@ export default function UserProfilePublic() {
           const today = new Date();
           const dailyPnl: Record<string, number> = {};
           for (const t of tradesData) {
-            const d = new Date(t.closed_at || t.created_at);
+            const rawTs = t.closed_at || t.opened_at || t.created_at;
+            if (!rawTs) continue;
+            const d = new Date(rawTs);
             if (!isNaN(d.getTime())) {
               const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
               dailyPnl[key] = (dailyPnl[key] || 0) + Number(t.profit || 0);

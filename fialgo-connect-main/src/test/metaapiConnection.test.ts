@@ -6,7 +6,7 @@ import deployHandler, {
   extractBrokerDisplayName,
   resolveMt5SlotLimit,
 } from "../../api/deploy-metaapi";
-import syncHandler from "../../api/sync-metaapi";
+import syncHandler, { formatMetaApiSyncError } from "../../api/sync-metaapi";
 
 function makeMockRes() {
   return {
@@ -120,6 +120,11 @@ describe("MetaAPI connection, Cloud G2 cost controls & Vercel limits", () => {
     expect(syncApiSrc).toContain("duplicateIdsToDelete");
     expect(syncApiSrc).toContain("inFlightUserSyncs");
     expect(syncApiSrc).not.toMatch(/from\(['"]trades['"]\)(?:(?!\.from\()[\s\S]){0,160}created_at/);
+
+    const profileSrc = fs.readFileSync(path.resolve(process.cwd(), "src/pages/Profile.tsx"), "utf8");
+    expect(profileSrc).not.toMatch(/from\(['"]trades['"]\)[\s\S]{0,160}created_at/);
+    expect(syncApiSrc).not.toContain(".in('ticket', tickets)");
+    expect(formatMetaApiSyncError(403, { error: "ForbiddenError", message: "To allow trading account deployment please top up your account." }, "fallback")).toContain("top-up");
 
     expect(settingsSrc).not.toMatch(/from\(['"]trades['"]\)(?:(?!\.from\()[\s\S]){0,160}created_at/);
     expect(syncClientSrc).toContain("inFlightSyncByUser");

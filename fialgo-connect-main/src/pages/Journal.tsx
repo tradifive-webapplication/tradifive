@@ -173,23 +173,44 @@ function JournalContent() {
   }, []);
 
   const handleResync = async () => {
-    toast.promise(
-      (async () => {
-        if (activeMarket === "indian") {
-          const { error } = await supabase.functions.invoke("sync-indian-trades");
-          if (error) throw error;
-        } else {
-          await syncMetaApiAccount();
-        }
+    const toastId = toast.loading("Synchronizing trades...");
+    try {
+      if (activeMarket === "indian") {
+        const { error } = await supabase.functions.invoke("sync-indian-trades");
+        if (error) throw error;
         await refetch();
         setTableRefreshKey((k) => k + 1);
-      })(),
-      {
-        loading: "Synchronizing trades...",
-        success: "Sync complete!",
-        error: "Sync failed",
+        toast.success("Sync complete!", { id: toastId });
+        return;
       }
-    );
+
+      let syncRes = await syncMetaApiAccount();
+      if (!syncRes?.ready) {
+        toast.loading("Waking MT5 terminal & fetching trades...", { id: toastId });
+        const deadline = Date.now() + 28_000;
+        while (Date.now() < deadline && !syncRes?.ready) {
+          await new Promise((r) => setTimeout(r, 3500));
+          syncRes = await syncMetaApiAccount();
+        }
+      }
+
+      await refetch();
+      setTableRefreshKey((k) => k + 1);
+
+      if (syncRes?.ready) {
+        toast.success("Sync complete!", { id: toastId });
+      } else {
+        toast.info("MT5 terminal is still warming up", {
+          id: toastId,
+          description: "Please try Resync again in ~15 seconds.",
+        });
+      }
+    } catch (err: any) {
+      toast.error("Sync failed", {
+        id: toastId,
+        description: err?.message || "Could not synchronize trades right now.",
+      });
+    }
   };
 
   // Extra breakdown stats to complement TradiFive Score Radar in the 3-col analytics row
