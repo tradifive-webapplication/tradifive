@@ -18,6 +18,8 @@ import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { VerifiedBadge, isEliteOrVerified } from "@/components/VerifiedBadge";
 import { getPublicHandleDisplay, getPublicProfileSlug } from "@/utils/usernameValidation";
 import { CardSnowDrift, useChristmasTheme } from "@/components/ChristmasDecor";
+import { DiscordLogoIcon } from "@/components/icons/DiscordLogoIcon";
+import { useTradifiveDiscordUrl } from "@/lib/communityLinks";
 
 const HOME_EXPO_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -1840,6 +1842,9 @@ export default function Home() {
                                     </motion.div>
                                 )}
 
+                                {/* D. Official TradiFive Discord Community Card */}
+                                <HomeDiscordCard variants={homeCardVariants} />
+
                             </motion.div>
                         )}
                         {/* --- COLUMN 2: MIDDLE MAIN CONTENT (focused 560px feed column) --- */}
@@ -2128,6 +2133,9 @@ export default function Home() {
                                             </div>
                                         </div>
                                     </div>
+
+                                    {/* Mobile / Tablet Compact Discord Banner */}
+                                    <HomeMobileDiscordBanner />
 
                                     {/* Feed List */}
                                     <div>
@@ -2883,5 +2891,76 @@ export default function Home() {
 
         </CommunityPageWrapper>
         </>
+    );
+}
+
+function HomeDiscordCard({ variants }: { variants: any }) {
+    const discordUrl = useTradifiveDiscordUrl();
+    return (
+        <motion.div
+            variants={variants}
+            className="p-4 rounded-[22px] bg-white dark:bg-[#17171A] border border-slate-200/80 dark:border-white/[0.08] shadow-[0_2px_14px_rgba(15,23,42,0.045)] dark:shadow-none space-y-3"
+        >
+            <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-[#5865F2] text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(88,101,242,0.28)]">
+                        <DiscordLogoIcon size={16} />
+                    </div>
+                    <div className="min-w-0">
+                        <h4 className="text-[13.5px] font-bold text-slate-900 dark:text-white tracking-tight truncate">
+                            TradiFive Discord
+                        </h4>
+                        <p className="text-[10.5px] font-medium text-slate-400 dark:text-neutral-500 truncate">
+                            Official Trader Community
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <p className="text-[12px] text-slate-600 dark:text-neutral-300 leading-relaxed">
+                Discuss setups, share journal recaps, and talk daily market execution live with fellow traders.
+            </p>
+
+            <a
+                href={discordUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full h-9 rounded-full bg-[#5865F2] hover:bg-[#4752C4] text-white text-[12px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors shadow-[0_6px_16px_rgba(88,101,242,0.28)]"
+            >
+                <DiscordLogoIcon size={14} />
+                <span>Join Discord Server</span>
+            </a>
+        </motion.div>
+    );
+}
+
+function HomeMobileDiscordBanner() {
+    const discordUrl = useTradifiveDiscordUrl();
+    return (
+        <div className="xl:hidden px-3.5 sm:px-5 pt-3 pb-1 border-b border-slate-200/70 dark:border-white/[0.07] bg-slate-50/60 dark:bg-white/[0.015]">
+            <a
+                href={discordUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mb-2 px-3.5 py-2.5 rounded-2xl bg-[#EEF2FF] hover:bg-[#E0E7FF] dark:bg-[#5865F2]/15 dark:hover:bg-[#5865F2]/25 border border-indigo-200/80 dark:border-[#5865F2]/30 flex items-center justify-between gap-3 transition-colors"
+            >
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-[#5865F2] text-white flex items-center justify-center shrink-0">
+                        <DiscordLogoIcon size={15} />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="text-[12.5px] font-bold text-slate-900 dark:text-white truncate">
+                            Join Official TradiFive Discord
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-neutral-300 truncate">
+                            Talk setups &amp; connect with active traders
+                        </div>
+                    </div>
+                </div>
+                <span className="px-3 py-1.5 rounded-full bg-[#5865F2] text-white text-[11px] font-bold shrink-0">
+                    Join
+                </span>
+            </a>
+        </div>
     );
 }

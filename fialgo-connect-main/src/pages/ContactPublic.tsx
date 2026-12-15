@@ -22,6 +22,8 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { PublicFAQ } from "@/components/PublicFAQ";
 import { supabase } from "@/lib/supabase";
+import { DiscordLogoIcon } from "@/components/icons/DiscordLogoIcon";
+import { useTradifiveDiscordUrl } from "@/lib/communityLinks";
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -265,7 +267,10 @@ export default function ContactPublic() {
     },
   ];
 
+  const discordUrl = useTradifiveDiscordUrl();
+
   const socialLinks = [
+    { name: "Discord", handle: "Trader Community", url: discordUrl, icon: <DiscordLogoIcon size={17} /> },
     { name: "Instagram", handle: "@tradifive", url: "https://instagram.com/tradifive", icon: SOCIAL_ICONS.instagram },
     { name: "Telegram", handle: "Announcements", url: "https://t.me/tradifive", icon: SOCIAL_ICONS.telegram },
     { name: "X (Twitter)", handle: "@tradifive", url: "https://twitter.com/tradifive", icon: SOCIAL_ICONS.x },

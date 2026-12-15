@@ -56,6 +56,8 @@ import {
 } from "lucide-react";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { CURRENT_APP_VERSION } from "@/lib/changelog";
+import { useTradifiveDiscordUrl } from "@/lib/communityLinks";
+import { DiscordLogoIcon } from "@/components/icons/DiscordLogoIcon";
 import {
   Home as IconlyHome,
   Category as IconlyCategory,
@@ -1680,6 +1682,7 @@ function Hero({
   const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [showUpdatesModal, setShowUpdatesModal] = useState(false);
   const { announcements } = useLandingPromos();
+  const discordUrl = useTradifiveDiscordUrl();
   const safeAnnList = announcements.length > 0 ? announcements : DEFAULT_ANNOUNCEMENTS;
   const primaryAnnouncement = safeAnnList[announcementIndex % safeAnnList.length];
 
@@ -2048,6 +2051,35 @@ function Hero({
           An AI-powered trading ecosystem built to help you{" "}
           <span className="font-medium text-white">manage risk</span>, understand your psychology, and trade with discipline.
         </motion.p>
+
+        {/* Primary Action & Official Discord Community Bar */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.22, ease: EASE_OUT }}
+          className="mt-6 sm:mt-7 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3"
+        >
+          <button
+            type="button"
+            onClick={onStart}
+            className="h-10 sm:h-11 px-5 sm:px-6 rounded-full bg-white hover:bg-slate-100 text-slate-950 font-bold text-[13px] sm:text-[13.5px] inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(255,255,255,0.22)] transition-all active:scale-95 cursor-pointer"
+          >
+            <span>Start Free</span>
+            <ArrowRight size={14} strokeWidth={2.3} />
+          </button>
+
+          <a
+            href={discordUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-10 sm:h-11 pl-3 pr-4 sm:pl-3.5 sm:pr-5 rounded-full bg-[#5865F2]/20 hover:bg-[#5865F2]/35 border border-[#7C88FF]/45 text-white backdrop-blur-md font-semibold text-[13px] sm:text-[13.5px] inline-flex items-center gap-2.5 shadow-[0_8px_24px_rgba(88,101,242,0.24)] transition-all active:scale-95"
+          >
+            <span className="w-6 h-6 rounded-full bg-[#5865F2] text-white inline-flex items-center justify-center shrink-0">
+              <DiscordLogoIcon size={13} />
+            </span>
+            <span>Join Discord Community</span>
+          </a>
+        </motion.div>
 
         {/* Lowered Sleek Glass AI Coach Composer */}
         <div className="relative w-full max-w-[680px] mx-auto mt-8 sm:mt-14">
@@ -6063,6 +6095,7 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
   const [feedLiked, setFeedLiked] = useState(false);
   const [activeTag, setActiveTag] = useState<"$XAU" | "#NYOpen" | "All">("All");
   const [activeMetric, setActiveMetric] = useState(0);
+  const discordUrl = useTradifiveDiscordUrl();
 
   const profileMetrics = [
     { label: "Win Rate", value: "68%", summary: "68% across 120 verified trades" },
@@ -6111,18 +6144,29 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
             </div>
           </div>
 
-          <div className="lg:max-w-[300px] lg:text-right flex flex-col lg:items-end gap-3.5">
+          <div className="lg:max-w-[360px] lg:text-right flex flex-col lg:items-end gap-3.5">
             <p className="text-[13.5px] text-slate-500 leading-relaxed">
               Included free on every plan. Post real setups directly from your synced trade log.
             </p>
-            <button
-              type="button"
-              onClick={onStart}
-              className="tactile-black-pill h-10 px-5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-2 cursor-pointer w-fit"
-            >
-              <span>Try it for yourself</span>
-              <ArrowRight size={14} />
-            </button>
+            <div className="flex flex-wrap items-center lg:justify-end gap-2.5">
+              <a
+                href={discordUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-10 px-4 rounded-full bg-[#EEF2FF] hover:bg-[#5865F2] text-[#4338CA] hover:text-white border border-indigo-200/90 hover:border-[#5865F2] text-[12.5px] font-semibold inline-flex items-center gap-2 transition-colors shadow-2xs"
+              >
+                <DiscordLogoIcon size={15} />
+                <span>Join Discord</span>
+              </a>
+              <button
+                type="button"
+                onClick={onStart}
+                className="tactile-black-pill h-10 px-5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-2 cursor-pointer w-fit"
+              >
+                <span>Try it for yourself</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -6425,6 +6469,39 @@ function TraderSocialNetwork({ onStart }: { onStart: () => void }) {
             </div>
           </MobileCarouselShell>
         </motion.div>
+
+        {/* Official TradiFive Discord Community Strip */}
+        <div className="mt-6 rounded-[24px] bg-[#0B0F19] text-white border border-slate-800/90 px-5 sm:px-7 py-4 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_18px_40px_-18px_rgba(15,23,42,0.38)]">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-[#5865F2] text-white flex items-center justify-center shrink-0 shadow-[0_8px_20px_rgba(88,101,242,0.35)]">
+              <DiscordLogoIcon size={21} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h3 className="text-[15px] sm:text-[16px] font-bold tracking-tight text-white truncate">
+                  Official TradiFive Discord Server
+                </h3>
+                <span className="px-2 py-0.5 rounded-full bg-[#5865F2]/25 border border-[#7C88FF]/40 text-indigo-200 text-[10px] font-bold uppercase tracking-wider shrink-0">
+                  Community
+                </span>
+              </div>
+              <p className="text-[12.5px] text-slate-300/85 mt-0.5 leading-snug">
+                Talk live setups, share journal recaps, get Risk Guard tips, and connect directly with fellow traders.
+              </p>
+            </div>
+          </div>
+
+          <a
+            href={discordUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-10 px-5 rounded-full bg-[#5865F2] hover:bg-[#4752C4] text-white text-[13px] font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors shadow-[0_6px_18px_rgba(88,101,242,0.35)]"
+          >
+            <DiscordLogoIcon size={15} />
+            <span>Join Discord Server</span>
+            <ArrowRight size={14} />
+          </a>
+        </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 text-[11.5px] text-slate-400">
           <span>Interactive preview cards · Synced directly from your personal journal &amp; Risk Guard.</span>
@@ -6994,6 +7071,7 @@ function CTA({
   onStart: () => void;
   showLights?: boolean;
 }) {
+  const discordUrl = useTradifiveDiscordUrl();
   return (
     <section
       className="py-16 sm:py-32 px-4 sm:px-7 relative overflow-hidden text-white"
@@ -7109,6 +7187,15 @@ function CTA({
           >
             Explore Capabilities
           </button>
+          <a
+            href={discordUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-12 px-6 rounded-full text-[14.5px] font-semibold inline-flex items-center gap-2 bg-[#5865F2]/20 hover:bg-[#5865F2]/35 border border-[#7C88FF]/40 text-white shadow-sm transition-colors"
+          >
+            <DiscordLogoIcon size={16} />
+            <span>Join Discord</span>
+          </a>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[12.5px] font-medium text-slate-400">

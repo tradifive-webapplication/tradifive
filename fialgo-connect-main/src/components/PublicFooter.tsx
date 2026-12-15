@@ -4,11 +4,14 @@ import { motion, useScroll, useTransform } from "framer-motion";
 import { Mail, ArrowUpRight, ArrowUp, Check } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
+import { DiscordLogoIcon } from "@/components/icons/DiscordLogoIcon";
+import { useTradifiveDiscordUrl } from "@/lib/communityLinks";
 
 type FooterLink = {
   label: string;
   href: string;
   sectionId?: string;
+  external?: boolean;
 };
 
 const COLS: { title: string; links: FooterLink[] }[] = [
@@ -102,9 +105,31 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
   const [isSubscribing, setIsSubscribing] = useState(false);
+  const discordUrl = useTradifiveDiscordUrl();
   const footerRef = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const socialItems = [
+    {
+      label: "Discord",
+      href: discordUrl,
+      icon: <DiscordLogoIcon size={15} />,
+    },
+    ...SOCIALS,
+  ];
+
+  const footerCols = COLS.map((col) =>
+    col.title === "Access & Support"
+      ? {
+          ...col,
+          links: [
+            { label: "Discord Community", href: discordUrl, external: true },
+            ...col.links,
+          ],
+        }
+      : col
+  );
 
   const { scrollYProgress } = useScroll({
     target: footerRef,
@@ -264,16 +289,27 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
 
             {/* Direct Contact + Clean Social Suite */}
             <div className="w-full max-w-[360px] flex flex-col items-start gap-3.5 pt-1">
-              <a
-                href="mailto:hello@tradifive.in"
-                className="inline-flex items-center gap-2 text-[13px] font-semibold text-blue-600 hover:text-blue-700 transition-colors"
-              >
-                <Mail size={14} />
-                hello@tradifive.in
-              </a>
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href="mailto:hello@tradifive.in"
+                  className="inline-flex items-center gap-2 text-[13px] font-semibold text-blue-600 hover:text-blue-700 transition-colors"
+                >
+                  <Mail size={14} />
+                  hello@tradifive.in
+                </a>
+                <a
+                  href={discordUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF2FF] hover:bg-[#5865F2] text-[#4338CA] hover:text-white border border-indigo-200/80 hover:border-[#5865F2] text-[11.5px] font-bold transition-colors"
+                >
+                  <DiscordLogoIcon size={13} />
+                  <span>Join Discord</span>
+                </a>
+              </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {SOCIALS.map((soc) => (
+                {socialItems.map((soc) => (
                   <a
                     key={soc.label}
                     href={soc.href}
@@ -281,7 +317,11 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
                     aria-label={soc.label}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-9 h-9 rounded-[12px_5px_12px_5px] bg-[#FAFBFD] border border-slate-200/90 text-slate-600 hover:bg-[#0B0F19] hover:text-white hover:border-slate-800 hover:-translate-y-0.5 shadow-2xs flex items-center justify-center transition-all duration-200"
+                    className={`w-9 h-9 rounded-[12px_5px_12px_5px] border shadow-2xs flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 ${
+                      soc.label === "Discord"
+                        ? "bg-[#EEF2FF] border-indigo-200 text-[#5865F2] hover:bg-[#5865F2] hover:text-white hover:border-[#5865F2]"
+                        : "bg-[#FAFBFD] border-slate-200/90 text-slate-600 hover:bg-[#0B0F19] hover:text-white hover:border-slate-800"
+                    }`}
                   >
                     {soc.icon}
                   </a>
@@ -292,7 +332,7 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
 
           {/* Balanced 3-Column Navigation Matrix */}
           <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
-            {COLS.map((col) => (
+            {footerCols.map((col) => (
               <div key={col.title} className="flex flex-col gap-4">
                 <h3 className="text-[10.5px] font-bold uppercase tracking-[0.2em] text-slate-900 leading-none mb-0.5">
                   {col.title}
@@ -300,17 +340,32 @@ export function PublicFooter({ lightMode: _lightMode = true }: { lightMode?: boo
                 <ul className="flex flex-col gap-3">
                   {col.links.map((link) => (
                     <li key={link.label}>
-                      <Link
-                        to={link.href}
-                        onClick={(e) => handleLinkClick(e, link)}
-                        className="text-[13.5px] font-medium text-slate-600 hover:text-slate-950 hover:translate-x-0.5 inline-flex items-center gap-1.5 transition-all duration-150 group"
-                      >
-                        <span>{link.label}</span>
-                        <ArrowUpRight
-                          size={12}
-                          className="opacity-0 group-hover:opacity-75 transition-opacity"
-                        />
-                      </Link>
+                      {link.external ? (
+                        <a
+                          href={link.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[13.5px] font-medium text-slate-600 hover:text-slate-950 hover:translate-x-0.5 inline-flex items-center gap-1.5 transition-all duration-150 group"
+                        >
+                          <span>{link.label}</span>
+                          <ArrowUpRight
+                            size={12}
+                            className="opacity-0 group-hover:opacity-75 transition-opacity"
+                          />
+                        </a>
+                      ) : (
+                        <Link
+                          to={link.href}
+                          onClick={(e) => handleLinkClick(e, link)}
+                          className="text-[13.5px] font-medium text-slate-600 hover:text-slate-950 hover:translate-x-0.5 inline-flex items-center gap-1.5 transition-all duration-150 group"
+                        >
+                          <span>{link.label}</span>
+                          <ArrowUpRight
+                            size={12}
+                            className="opacity-0 group-hover:opacity-75 transition-opacity"
+                          />
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>

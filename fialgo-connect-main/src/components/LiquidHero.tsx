@@ -1,6 +1,7 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Check, MessageSquare, Bell } from "lucide-react";
+import { useTradifiveDiscordUrl } from "@/lib/communityLinks";
 
 interface LiquidHeroProps {
   onStart: () => void;
@@ -8,6 +9,7 @@ interface LiquidHeroProps {
 }
 
 export default function LiquidHero({ onStart, onSignIn }: LiquidHeroProps) {
+  const discordUrl = useTradifiveDiscordUrl();
   return (
     <section 
       style={{ 
@@ -128,7 +130,7 @@ export default function LiquidHero({ onStart, onSignIn }: LiquidHeroProps) {
               </button>
 
               <button
-                onClick={() => window.open("https://discord.gg/tradifive", "_blank")}
+                onClick={() => window.open(discordUrl, "_blank", "noopener,noreferrer")}
                 style={{
                   background: "#ffffff",
                   color: "#0f172a",
