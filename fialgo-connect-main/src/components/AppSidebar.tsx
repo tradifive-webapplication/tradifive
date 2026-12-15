@@ -25,15 +25,6 @@ import WorkspaceSwitcher from "./WorkspaceSwitcher";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { VerifiedBadge } from "./VerifiedBadge";
 import { CURRENT_APP_VERSION, fetchChangelogReleases, getLatestMajorVersion } from "@/lib/changelog";
-import { DiscordLogoIcon } from "@/components/icons/DiscordLogoIcon";
-import { useTradifiveDiscordUrl } from "@/lib/communityLinks";
-
-const SidebarIconDiscord = (props: any) => (
-  <DiscordLogoIcon
-    size={props.size || 17}
-    className={props.className}
-  />
-);
 
 import React, { useState, useEffect, useRef } from "react";
 
@@ -1268,15 +1259,11 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
 
 
-  const discordUrl = useTradifiveDiscordUrl();
-
   const communicationMenu = [
 
     { path: "/inbox", icon: SidebarIconMessage, label: "Inbox", badge: (unreadDMs > 0 ? String(unreadDMs) : undefined) },
 
     { path: "/notifications", icon: SidebarIconNotification, label: "Notifications", badge: (unreadNotifications > 0 ? (unreadNotifications > 15 ? "15+" : String(unreadNotifications)) : undefined) },
-
-    { path: "#discord", externalHref: discordUrl, icon: SidebarIconDiscord, label: "Discord", badge: "Join" },
 
   ];
 
@@ -1556,14 +1543,6 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
 
             return;
 
-          }
-
-          if (item.externalHref) {
-            window.open(item.externalHref, "_blank", "noopener,noreferrer");
-            if (isMobile) {
-              toggleCollapse?.();
-            }
-            return;
           }
 
           if (item.path && item.path !== "#") {
@@ -2566,31 +2545,6 @@ export default function AppSidebar({ isCollapsed = false, toggleCollapse, isFull
                   </div>
                 </button>
               </div>
-
-              <a
-                href={discordUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => toggleCollapse?.()}
-                className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[#EEF2FF] hover:bg-[#E0E7FF] dark:bg-[#5865F2]/15 dark:hover:bg-[#5865F2]/25 border border-indigo-200/80 dark:border-[#5865F2]/30 transition-all active:scale-[0.98]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-xl bg-[#5865F2] text-white flex items-center justify-center shrink-0">
-                    <DiscordLogoIcon size={14} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[12px] font-bold text-slate-900 dark:text-white leading-tight truncate">
-                      TradiFive Discord
-                    </div>
-                    <div className="text-[10px] font-semibold text-[#4338CA] dark:text-indigo-300 leading-tight truncate">
-                      Live trader community
-                    </div>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-[#5865F2] text-white text-[10.5px] font-bold shrink-0">
-                  Join
-                </span>
-              </a>
 
 
 

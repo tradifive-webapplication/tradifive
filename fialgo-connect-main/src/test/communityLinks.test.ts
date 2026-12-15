@@ -17,13 +17,13 @@ describe("TradiFive Discord community showcase", () => {
     expect(normalizeDiscordInviteUrl("javascript:alert(1)")).toBe(DEFAULT_TRADIFIVE_DISCORD_URL);
   });
 
-  it("wires official Discord CTAs across Landing, Footer, Contact, Sidebar, and Home", () => {
+  it("wires official Discord CTAs across Landing, Footer, Contact, Bottom Bar, and Home (not Sidebar nav)", () => {
     const root = process.cwd();
     const filesToCheck = [
       "src/pages/Landing.tsx",
       "src/components/PublicFooter.tsx",
       "src/pages/ContactPublic.tsx",
-      "src/components/AppSidebar.tsx",
+      "src/components/FloatingHelpButton.tsx",
       "src/pages/Home.tsx",
     ];
     for (const rel of filesToCheck) {
@@ -31,5 +31,8 @@ describe("TradiFive Discord community showcase", () => {
       expect(content).toContain("useTradifiveDiscordUrl");
       expect(content).toContain("DiscordLogoIcon");
     }
+    const sidebarContent = fs.readFileSync(path.resolve(root, "src/components/AppSidebar.tsx"), "utf8");
+    expect(sidebarContent).not.toContain("useTradifiveDiscordUrl");
+    expect(sidebarContent).not.toContain("DiscordLogoIcon");
   });
 });

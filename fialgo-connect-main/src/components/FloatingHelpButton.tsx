@@ -33,10 +33,13 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import ReportProblemModal from "./ReportProblemModal";
 import SuggestFeatureModal from "./SuggestFeatureModal";
+import { DiscordLogoIcon } from "@/components/icons/DiscordLogoIcon";
+import { useTradifiveDiscordUrl } from "@/lib/communityLinks";
 
 export default function FloatingHelpButton() {
   const location = useLocation();
   const navigate = useNavigate();
+  const discordUrl = useTradifiveDiscordUrl();
   const [isOpen, setIsOpen] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
   const [showSuggestModal, setShowSuggestModal] = useState(false);
@@ -565,6 +568,34 @@ export default function FloatingHelpButton() {
 
   return (
     <>
+      {/* Centered Bottom Discord Community Link */}
+      <a
+        href={discordUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Join Official TradiFive Discord Community"
+        className="hidden md:inline-flex items-center gap-1.5 transition-colors"
+        style={{
+          position: "fixed",
+          bottom: 4,
+          left: "50%",
+          transform: "translateX(-50%)",
+          zIndex: 9988,
+          fontSize: 11,
+          fontWeight: 600,
+          letterSpacing: "-0.01em",
+          color: isDark ? "rgba(255, 255, 255, 0.55)" : "#64748b",
+          userSelect: "none",
+        }}
+        onMouseEnter={(e) => (e.currentTarget.style.color = isDark ? "#ffffff" : "#4338CA")}
+        onMouseLeave={(e) =>
+          (e.currentTarget.style.color = isDark ? "rgba(255, 255, 255, 0.55)" : "#64748b")
+        }
+      >
+        <DiscordLogoIcon size={12.5} className="text-[#5865F2]" />
+        <span>Join Discord</span>
+      </a>
+
       {/* Bottom Floating Action Dock (Report, Suggest, Help - matches requested layout & Picture 3) */}
       {/* ── 1. Bottom Footer Action Strip (Down below the white page, refined compact size & uniform monochrome aesthetic) ── */}
       <div
