@@ -33,3 +33,20 @@
   --music "Reels Project\style\bg.mp3" `
   --output "Reels Project\export\final_reel.mp4"
 ```
+
+## HyperFrames Motion Graphics (`hyperframes`)
+- Installed locally in `Reels Project/node_modules` with `run-hyperframes.mjs` automatically wiring `HYPERFRAMES_FFMPEG_PATH` and `HYPERFRAMES_FFPROBE_PATH` to the global `Gyan.FFmpeg` (`9.1-full_build`) binaries.
+- Preview a composition:
+```powershell
+npm --prefix "Reels Project" run preview -- "Reels Project\style\my-composition"
+```
+- Render a composition to MP4:
+```powershell
+npm --prefix "Reels Project" run render -- "Reels Project\style\my-composition" --output "Reels Project\export\reel.mp4"
+```
+- Check installed engines:
+```powershell
+node "Reels Project\run-hyperframes.mjs" --version
+ffmpeg -version
+ffprobe -version
+```

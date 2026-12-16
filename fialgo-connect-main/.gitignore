@@ -61,5 +61,6 @@ release/
 
 # Reels Video Editing Heavy Runtime & Media
 Reels Project/.venv/
+Reels Project/node_modules/
 Reels Project/raw/
 Reels Project/export/

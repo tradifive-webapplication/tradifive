@@ -1,0 +1,14 @@
+{
+  "name": "tradifive-reels-project",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TradiFive Instagram Reels video editing & HyperFrames workspace",
+  "scripts": {
+    "hyperframes": "node run-hyperframes.mjs",
+    "preview": "node run-hyperframes.mjs preview",
+    "render": "node run-hyperframes.mjs render"
+  },
+  "dependencies": {
+    "hyperframes": "^0.10.46"
+  }
+}
