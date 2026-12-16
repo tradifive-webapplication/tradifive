@@ -77,3 +77,13 @@ ffprobe -version
   --watermark `
   --loudnorm
 ```
+
+## Free AI Avatar + Voice Clone (Google Colab T4 GPU — $0)
+1. Upload `Reels Project/TradiFive_Free_Avatar_Colab.ipynb` to [colab.research.google.com](https://colab.research.google.com) (**Runtime → Change runtime type → T4 GPU**).
+2. Run **Step 1** (installs Chatterbox TTS + SadTalker 512px cleanly in isolated `uv` environments).
+3. In **Step 2**, upload your photo (`Reels Project/raw/nikil .jpeg`) + 14s clean voice reference (`Reels Project/style/nikhil_voice_ref.wav`).
+4. Paste your daily script in **Step 3** and run **Step 4** to download `avatar_talking.mp4` into `Reels Project/raw/`.
+5. Strip background cleanly for bottom-of-Reel overlays:
+```powershell
+node "Reels Project\run-hyperframes.mjs" remove-background "Reels Project\raw\avatar_talking.mp4" -o "Reels Project\style\avatar_cutout.webm"
+```
