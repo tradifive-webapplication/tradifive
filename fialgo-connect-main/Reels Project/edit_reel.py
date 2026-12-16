@@ -8,6 +8,7 @@ Pillow title/hook overlays, optional Faster-Whisper auto-captions, and audio mix
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import re
@@ -153,6 +154,64 @@ def fmt_ass_time(sec: float) -> str:
     return f"{h}:{m:02d}:{s:05.2f}"
 
 
+def write_ass_file(
+    events: List[Tuple[float, float, str]],
+    out_ass: Path,
+    style: dict,
+) -> Path:
+    """Write timed caption events to a styled ASS subtitle file."""
+    cap_cfg = style.get("captions", {})
+    w = int(style["output"]["width"])
+    h = int(style["output"]["height"])
+    font_name = cap_cfg.get("font_name", "Arial")
+    font_size = int(cap_cfg.get("font_size", 62))
+    bold_flag = -1 if cap_cfg.get("bold", True) else 0
+    prim = cap_cfg.get("primary_color", "&H00FFFFFF")
+    outl = cap_cfg.get("outline_color", "&H00000000")
+    back = cap_cfg.get("back_color", "&H80000000")
+    outl_w = int(cap_cfg.get("outline_width", 4))
+    shad = int(cap_cfg.get("shadow_depth", 1))
+    align = int(cap_cfg.get("alignment", 2))
+    margin_v = int(cap_cfg.get("margin_v", 410))
+
+    header = "\n".join(
+        [
+            "[Script Info]",
+            "ScriptType: v4.00+",
+            f"PlayResX: {w}",
+            f"PlayResY: {h}",
+            "WrapStyle: 2",
+            "",
+            "[V4+ Styles]",
+            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+            f"Style: Default,{font_name},{font_size},{prim},{prim},{outl},{back},{bold_flag},0,0,0,100,100,0,0,1,{outl_w},{shad},{align},60,60,{margin_v},1",
+            "",
+            "[Events]",
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+        ]
+    )
+    dialogue_lines = [
+        f"Dialogue: 0,{fmt_ass_time(start)},{fmt_ass_time(end)},Default,,0,0,0,,{txt.replace('{', '(').replace('}', ')')}"
+        for start, end, txt in events
+        if txt.strip()
+    ]
+    out_ass.write_text(header + "\n" + "\n".join(dialogue_lines) + "\n", encoding="utf-8")
+    return out_ass
+
+
+def group_word_events(
+    word_events: List[Tuple[float, float, str]], max_words: int
+) -> List[Tuple[float, float, str]]:
+    """Group individual timed words into multi-word subtitle chunks."""
+    grouped: List[Tuple[float, float, str]] = []
+    for i in range(0, len(word_events), max_words):
+        chunk = word_events[i : i + max_words]
+        txt = " ".join(item[2].strip() for item in chunk).strip()
+        if txt:
+            grouped.append((chunk[0][0], chunk[-1][1], txt))
+    return grouped
+
+
 def generate_ass_captions(
     ffmpeg_exe: str,
     input_media: Path,
@@ -186,59 +245,105 @@ def generate_ass_captions(
     segments, _ = model.transcribe(str(wav_path), word_timestamps=True)
 
     max_words = int(cap_cfg.get("max_words_per_line", 4))
-    dialogue_lines: List[str] = []
+    events: List[Tuple[float, float, str]] = []
 
     for seg in segments:
         words = list(getattr(seg, "words", []) or [])
         if words:
-            for i in range(0, len(words), max_words):
-                chunk = words[i : i + max_words]
-                start_t = fmt_ass_time(chunk[0].start)
-                end_t = fmt_ass_time(chunk[-1].end)
-                txt = " ".join(w.word.strip() for w in chunk).strip()
-                txt = txt.replace("{", "(").replace("}", ")")
-                if txt:
-                    dialogue_lines.append(
-                        f"Dialogue: 0,{start_t},{end_t},Default,,0,0,0,,{txt}"
-                    )
-        else:
-            txt = (seg.text or "").strip().replace("{", "(").replace("}", ")")
-            if txt:
-                dialogue_lines.append(
-                    f"Dialogue: 0,{fmt_ass_time(seg.start)},{fmt_ass_time(seg.end)},Default,,0,0,0,,{txt}"
+            events.extend(
+                group_word_events(
+                    [(w.start, w.end, w.word) for w in words], max_words
                 )
+            )
+        elif (seg.text or "").strip():
+            events.append((seg.start, seg.end, seg.text.strip()))
 
-    w = int(style["output"]["width"])
-    h = int(style["output"]["height"])
-    font_name = cap_cfg.get("font_name", "Arial")
-    font_size = int(cap_cfg.get("font_size", 62))
-    bold_flag = -1 if cap_cfg.get("bold", True) else 0
-    prim = cap_cfg.get("primary_color", "&H00FFFFFF")
-    outl = cap_cfg.get("outline_color", "&H00000000")
-    back = cap_cfg.get("back_color", "&H80000000")
-    outl_w = int(cap_cfg.get("outline_width", 4))
-    shad = int(cap_cfg.get("shadow_depth", 1))
-    align = int(cap_cfg.get("alignment", 2))
-    margin_v = int(cap_cfg.get("margin_v", 410))
+    return write_ass_file(events, out_ass, style)
 
-    header = "\n".join(
-        [
-            "[Script Info]",
-            "ScriptType: v4.00+",
-            f"PlayResX: {w}",
-            f"PlayResY: {h}",
-            "WrapStyle: 2",
-            "",
-            "[V4+ Styles]",
-            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-            f"Style: Default,{font_name},{font_size},{prim},{prim},{outl},{back},{bold_flag},0,0,0,100,100,0,0,1,{outl_w},{shad},{align},60,60,{margin_v},1",
-            "",
-            "[Events]",
-            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-        ]
+
+async def _synthesize_edge_tts_async(
+    text: str,
+    out_mp3: Path,
+    out_srt: Optional[Path],
+    voice: str,
+    rate: str,
+    pitch: str,
+) -> List[Tuple[float, float, str]]:
+    import edge_tts
+    from edge_tts.constants import TICKS_PER_SECOND
+
+    communicate = edge_tts.Communicate(
+        text, voice, rate=rate, pitch=pitch, boundary="WordBoundary"
     )
-    out_ass.write_text(header + "\n" + "\n".join(dialogue_lines) + "\n", encoding="utf-8")
-    return out_ass
+    submaker = edge_tts.SubMaker()
+    word_events: List[Tuple[float, float, str]] = []
+
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_mp3, "wb") as audio_file:
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                audio_file.write(chunk["data"])
+            elif chunk["type"] in ("WordBoundary", "SentenceBoundary"):
+                submaker.feed(chunk)
+                start_s = chunk["offset"] / TICKS_PER_SECOND
+                end_s = (chunk["offset"] + chunk["duration"]) / TICKS_PER_SECOND
+                word_events.append((start_s, end_s, chunk["text"]))
+
+    if out_srt is not None:
+        out_srt.parent.mkdir(parents=True, exist_ok=True)
+        out_srt.write_text(submaker.get_srt(), encoding="utf-8")
+
+    return word_events
+
+
+def generate_tts_voiceover(
+    text: str,
+    out_mp3: Path,
+    out_ass: Optional[Path],
+    out_srt: Optional[Path],
+    style: dict,
+    voice: Optional[str] = None,
+    rate: Optional[str] = None,
+    pitch: Optional[str] = None,
+) -> Tuple[Path, Optional[Path]]:
+    """Synthesize MP3 voiceover (and optional captions) using Microsoft Edge TTS."""
+    tts_cfg = style.get("tts", {})
+    chosen_voice = voice or tts_cfg.get("default_voice", "en-IN-PrabhatNeural")
+    chosen_rate = rate or tts_cfg.get("rate", "+0%")
+    chosen_pitch = pitch or tts_cfg.get("pitch", "+0Hz")
+
+    word_events = asyncio.run(
+        _synthesize_edge_tts_async(
+            text=text,
+            out_mp3=out_mp3,
+            out_srt=out_srt,
+            voice=chosen_voice,
+            rate=chosen_rate,
+            pitch=chosen_pitch,
+        )
+    )
+
+    ass_path: Optional[Path] = None
+    if out_ass is not None and word_events:
+        max_words = int(style.get("captions", {}).get("max_words_per_line", 4))
+        grouped = group_word_events(word_events, max_words)
+        ass_path = write_ass_file(grouped, out_ass, style)
+
+    return out_mp3, ass_path
+
+
+def list_edge_voices(locale_filter: str = "") -> None:
+    """Print available Microsoft Edge TTS voices filtered by locale or name."""
+    import edge_tts
+
+    voices = asyncio.run(edge_tts.list_voices())
+    filt = locale_filter.strip().lower()
+    for v in voices:
+        short = v.get("ShortName", "")
+        locale = v.get("Locale", "")
+        gender = v.get("Gender", "")
+        if not filt or filt in short.lower() or filt in locale.lower():
+            print(f"{short:32s}  {gender:8s}  {locale}")
 
 
 def concat_inputs(
@@ -278,6 +383,17 @@ def escape_ffmpeg_filter_path(p: Path) -> str:
     return s.replace(":", "\\:")
 
 
+def resolve_tts_text(args: argparse.Namespace) -> Optional[str]:
+    if args.tts_text:
+        return args.tts_text.strip()
+    if args.tts_file:
+        p = resolve_project_path(args.tts_file)
+        if not p.exists():
+            raise FileNotFoundError(f"TTS script file not found: {p}")
+        return p.read_text(encoding="utf-8").strip()
+    return None
+
+
 def render_reel(args: argparse.Namespace) -> Path:
     ffmpeg_exe = get_ffmpeg()
     style = load_style(resolve_project_path(args.style))
@@ -285,6 +401,29 @@ def render_reel(args: argparse.Namespace) -> Path:
     width = int(out_cfg["width"])
     height = int(out_cfg["height"])
     fps = int(args.fps or out_cfg["fps"])
+
+    tts_text = resolve_tts_text(args)
+    if args.tts_only:
+        if not tts_text:
+            raise ValueError("--tts-only requires --tts-text or --tts-file")
+        mp3_out = (
+            resolve_project_path(args.output)
+            if args.output
+            else PROJECT_DIR / "raw" / "voiceover.mp3"
+        )
+        srt_out = mp3_out.with_suffix(".srt")
+        generate_tts_voiceover(
+            text=tts_text,
+            out_mp3=mp3_out,
+            out_ass=None,
+            out_srt=srt_out,
+            style=style,
+            voice=args.voice,
+            rate=args.tts_rate,
+            pitch=args.tts_pitch,
+        )
+        print(f"Generated SRT -> {srt_out}")
+        return mp3_out
 
     raw_inputs = [resolve_project_path(p) for p in (args.inputs or [args.input])]
     for p in raw_inputs:
@@ -314,15 +453,32 @@ def render_reel(args: argparse.Namespace) -> Path:
 
         input_has_audio = has_audio_stream(ffmpeg_exe, working_input)
 
-        # Subtitle file (user SRT/ASS or auto-generated via Faster-Whisper)
+        tts_audio_path: Optional[Path] = None
+        tts_ass_path: Optional[Path] = None
+        if tts_text:
+            tts_audio_path, tts_ass_path = generate_tts_voiceover(
+                text=tts_text,
+                out_mp3=tmp_dir / "tts_voiceover.mp3",
+                out_ass=(tmp_dir / "tts_captions.ass") if args.auto_captions else None,
+                out_srt=None,
+                style=style,
+                voice=args.voice,
+                rate=args.tts_rate,
+                pitch=args.tts_pitch,
+            )
+
+        # Subtitle file (user SRT/ASS, Edge TTS timed captions, or Faster-Whisper auto-captions)
         subtitle_path: Optional[Path] = None
         if args.captions:
             subtitle_path = resolve_project_path(args.captions)
+        elif tts_ass_path is not None:
+            subtitle_path = tts_ass_path
         elif args.auto_captions:
-            if not input_has_audio:
+            caption_source = tts_audio_path if tts_audio_path is not None else working_input
+            if tts_audio_path is None and not input_has_audio:
                 raise RuntimeError("Cannot run --auto-captions on a silent video with no audio stream.")
             subtitle_path = generate_ass_captions(
-                ffmpeg_exe, working_input, tmp_dir / "captions.ass", style, tmp_dir
+                ffmpeg_exe, caption_source, tmp_dir / "captions.ass", style, tmp_dir
             )
 
         # Build FFmpeg filtergraph
@@ -342,6 +498,12 @@ def render_reel(args: argparse.Namespace) -> Path:
             hook_png = render_hook_card(args.hook, tmp_dir / "hook.png", style)
             cmd.extend(["-i", str(hook_png)])
             hook_idx = extra_inputs
+            extra_inputs += 1
+
+        tts_idx: Optional[int] = None
+        if tts_audio_path is not None:
+            cmd.extend(["-i", str(tts_audio_path)])
+            tts_idx = extra_inputs
             extra_inputs += 1
 
         music_idx: Optional[int] = None
@@ -396,10 +558,21 @@ def render_reel(args: argparse.Namespace) -> Path:
 
         # Audio pipeline
         a_out_label: Optional[str] = None
-        if input_has_audio:
+        loud = f"loudnorm=I={out_cfg.get('target_lufs', -14)}:TP=-1.5:LRA=11," if args.loudnorm else ""
+        has_voice_track = (tts_idx is not None) or input_has_audio
+
+        if tts_idx is not None and input_has_audio and not args.replace_audio:
             atempo = f"atempo={speed}," if abs(speed - 1.0) > 0.001 else ""
-            loud = f"loudnorm=I={out_cfg.get('target_lufs', -14)}:TP=-1.5:LRA=11," if args.loudnorm else ""
+            filters.append(f"[0:a]{atempo}volume=0.35,aformat=sample_rates=48000:channel_layouts=stereo[a_orig]")
+            filters.append(f"[{tts_idx}:a]{loud}aformat=sample_rates=48000:channel_layouts=stereo[a_tts]")
+            filters.append("[a_orig][a_tts]amix=inputs=2:duration=first:dropout_transition=2[a_voice]")
+        elif tts_idx is not None:
+            filters.append(f"[{tts_idx}:a]{loud}aformat=sample_rates=48000:channel_layouts=stereo[a_voice]")
+        elif input_has_audio:
+            atempo = f"atempo={speed}," if abs(speed - 1.0) > 0.001 else ""
             filters.append(f"[0:a]{atempo}{loud}aformat=sample_rates=48000:channel_layouts=stereo[a_voice]")
+
+        if has_voice_track:
             if music_idx is not None:
                 mvol = float(style.get("audio", {}).get("bg_music_volume", 0.12))
                 filters.append(f"[{music_idx}:a]volume={mvol:.3f},aformat=sample_rates=48000:channel_layouts=stereo[a_mus]")
@@ -442,7 +615,7 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="TradiFive Reels Video Editor")
     p.add_argument("--input", help="Single raw video path")
     p.add_argument("--inputs", nargs="+", help="Multiple raw clips to merge")
-    p.add_argument("--output", help="Output MP4 path (defaults into export/)")
+    p.add_argument("--output", help="Output MP4 (or MP3 with --tts-only) path")
     p.add_argument("--style", default=str(DEFAULT_STYLE_PATH), help="Path to style_config.json")
     p.add_argument("--framing", choices=["cover", "contain-blur"], default="cover")
     p.add_argument("--trim", nargs=2, type=float, metavar=("START", "END"))
@@ -451,15 +624,33 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--hook", help="Hook headline banner for opening 3s")
     p.add_argument("--watermark", action="store_true", help="Overlay TradiFive logo watermark")
     p.add_argument("--captions", help="Path to existing .srt or .ass subtitles")
-    p.add_argument("--auto-captions", action="store_true", help="Transcribe speech & burn subtitles")
+    p.add_argument("--auto-captions", action="store_true", help="Transcribe speech (or use Edge TTS timing) & burn subtitles")
     p.add_argument("--music", help="Background music audio file")
     p.add_argument("--loudnorm", action="store_true", help="Normalize voice audio to -14 LUFS")
+    p.add_argument("--tts-text", help="Generate Microsoft Edge TTS voiceover from text")
+    p.add_argument("--tts-file", help="Generate Microsoft Edge TTS voiceover from a text file")
+    p.add_argument("--voice", help="Edge TTS voice name (e.g. en-IN-PrabhatNeural, en-US-AndrewNeural)")
+    p.add_argument("--tts-rate", help="Edge TTS speaking rate (e.g. +10%%, -5%%)")
+    p.add_argument("--tts-pitch", help="Edge TTS pitch shift (e.g. +0Hz, +4Hz)")
+    p.add_argument("--replace-audio", action="store_true", help="Mute raw clip audio when adding Edge TTS voiceover")
+    p.add_argument("--tts-only", action="store_true", help="Only generate Edge TTS MP3 + SRT without video input")
+    p.add_argument("--list-voices", nargs="?", const="", help="List available Edge TTS voices (optional filter, e.g. en-IN)")
     args = p.parse_args()
+    if args.list_voices is not None:
+        return args
+    if args.tts_only:
+        if not args.tts_text and not args.tts_file:
+            p.error("--tts-only requires --tts-text or --tts-file")
+        return args
     if not args.input and not args.inputs:
-        p.error("Provide --input or --inputs")
+        p.error("Provide --input, --inputs, --tts-only, or --list-voices")
     return args
 
 
 if __name__ == "__main__":
-    out = render_reel(parse_args())
-    print(f"Rendered Reel -> {out}")
+    parsed = parse_args()
+    if parsed.list_voices is not None:
+        list_edge_voices(parsed.list_voices)
+    else:
+        out = render_reel(parsed)
+        print(f"Rendered Reel -> {out}")

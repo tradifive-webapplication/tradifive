@@ -50,3 +50,30 @@ node "Reels Project\run-hyperframes.mjs" --version
 ffmpeg -version
 ffprobe -version
 ```
+
+## Edge TTS AI Voiceovers (`edge-tts`)
+- Installed inside `Reels Project\.venv` (`edge-tts`) and built into `edit_reel.py`.
+- List available voices (e.g. Indian English or US English):
+```powershell
+& "Reels Project\.venv\Scripts\python.exe" "Reels Project\edit_reel.py" --list-voices en-IN
+```
+- Generate a standalone MP3 + SRT voiceover:
+```powershell
+& "Reels Project\.venv\Scripts\python.exe" "Reels Project\edit_reel.py" `
+  --tts-only `
+  --voice en-IN-PrabhatNeural `
+  --tts-text "Day 8 of building TradiFive. Today we cleaned up live journal sync." `
+  --output "Reels Project\raw\day8_voice.mp3"
+```
+- Render a Reel with Edge TTS voiceover + timed auto-captions directly:
+```powershell
+& "Reels Project\.venv\Scripts\python.exe" "Reels Project\edit_reel.py" `
+  --input "Reels Project\raw\my_clip.mp4" `
+  --framing contain-blur `
+  --tts-text "Here is how TradiFive tracks your disciplined trading streaks." `
+  --voice en-IN-PrabhatNeural `
+  --replace-audio `
+  --auto-captions `
+  --watermark `
+  --loudnorm
+```

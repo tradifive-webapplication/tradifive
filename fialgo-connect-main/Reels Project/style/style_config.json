@@ -51,5 +51,10 @@
   "audio": {
     "bg_music_volume": 0.12,
     "loudnorm": true
+  },
+  "tts": {
+    "default_voice": "en-IN-PrabhatNeural",
+    "rate": "+0%",
+    "pitch": "+0Hz"
   }
 }
