@@ -58,3 +58,8 @@ release/
 *.tmp
 *.dat
 *.dll
+
+# Reels Video Editing Heavy Runtime & Media
+Reels Project/.venv/
+Reels Project/raw/
+Reels Project/export/

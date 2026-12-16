@@ -1,0 +1,55 @@
+{
+  "project_name": "TradiFive Reels",
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "video_codec": "libx264",
+    "pixel_format": "yuv420p",
+    "crf": 18,
+    "preset": "medium",
+    "audio_codec": "aac",
+    "audio_bitrate": "192k",
+    "target_lufs": -14
+  },
+  "safe_zone": {
+    "top_px": 220,
+    "bottom_px": 390,
+    "left_px": 64,
+    "right_px": 140
+  },
+  "branding": {
+    "logo_path": "style/tradifive-logo-white.png",
+    "icon_path": "style/tf-icon.png",
+    "logo_width_px": 180,
+    "logo_margin_top_px": 96,
+    "logo_margin_x_px": 56,
+    "cta_text": "tradifive.in"
+  },
+  "hook_banner": {
+    "duration_sec": 3.2,
+    "top_px": 240,
+    "bg_color": [11, 15, 25, 225],
+    "border_color": [59, 130, 246, 220],
+    "text_color": [255, 255, 255, 255],
+    "font_size": 46
+  },
+  "captions": {
+    "font_name": "Arial",
+    "font_size": 62,
+    "bold": true,
+    "primary_color": "&H00FFFFFF",
+    "outline_color": "&H00000000",
+    "back_color": "&H80000000",
+    "outline_width": 4,
+    "shadow_depth": 1,
+    "alignment": 2,
+    "margin_v": 410,
+    "max_words_per_line": 4,
+    "whisper_model": "base"
+  },
+  "audio": {
+    "bg_music_volume": 0.12,
+    "loudnorm": true
+  }
+}
